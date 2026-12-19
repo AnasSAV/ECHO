@@ -104,7 +104,9 @@ def test_one_whisper_copy_serves_every_feature():
     assert not hasattr(mls, "get_whisper_base_models")
     assert not hasattr(mls, "get_whisper_large_models")
     source = Path(mls.__file__).read_text()
-    assert source.count("from_pretrained(model_id") == 1 + 1  # Whisper processor + model, nothing else
+    # Whisper weights are loaded in exactly one place: WhisperBundle
+    assert source.count("WhisperProcessor.from_pretrained(") == 1
+    assert source.count("WhisperForConditionalGeneration.from_pretrained(") == 1
 
 
 # --- Large model runs in fp16: inputs must follow ------------------------------------
@@ -131,7 +133,7 @@ def test_whisper_large_embeddings_and_saliency_work(speechlike_wav):
 # --- Shared models are never mutated --------------------------------------------------
 
 def test_wav2vec2_saliency_oom_retry_keeps_model_on_device(speechlike_wav, monkeypatch):
-    device_before = next(mls.emo_model.parameters()).device
+    device_before = next(mls.get_emotion().model.parameters()).device
     calls = []
     real_attribute = saliency_service.IntegratedGradients.attribute
 
@@ -146,7 +148,7 @@ def test_wav2vec2_saliency_oom_retry_keeps_model_on_device(speechlike_wav, monke
 
     assert calls == [32, 8]
     assert result["segments"]
-    assert next(mls.emo_model.parameters()).device == device_before
+    assert next(mls.get_emotion().model.parameters()).device == device_before
 
 
 def test_whisper_saliency_does_not_change_model_state(speechlike_wav):
@@ -161,7 +163,7 @@ def test_shared_models_are_used_under_a_lock(speechlike_wav, monkeypatch):
     """Two threads never run the emotion model at the same time."""
     active, peak = [0], [0]
     guard = threading.Lock()
-    real_forward = mls.emo_model.forward
+    real_forward = mls.get_emotion().model.forward
 
     def counting_forward(*args, **kwargs):
         with guard:
@@ -173,7 +175,7 @@ def test_shared_models_are_used_under_a_lock(speechlike_wav, monkeypatch):
             with guard:
                 active[0] -= 1
 
-    monkeypatch.setattr(mls.emo_model, "forward", counting_forward)
+    monkeypatch.setattr(mls.get_emotion().model, "forward", counting_forward)
     threads = [threading.Thread(target=mls.predict_emotion_wave2vec, args=(str(speechlike_wav),)) for _ in range(6)]
     for th in threads:
         th.start()

@@ -15,10 +15,7 @@ from app.services.model_loader_service import (
     predict_emotion_wave2vec,
     WHISPER_MODEL_IDS,
     get_whisper,
-    feature_extractor,
-    emo_model,
-    emo_device,
-    emo_lock,
+    get_emotion,
 )
 
 logger = logging.getLogger(__name__)
@@ -313,21 +310,20 @@ def _whisper_saliency(bundle, audio_file_path: str, model_size: str, method: str
 
 def generate_wav2vec2_saliency(audio_file_path: str, method: str = "gradcam", existing_prediction: Dict = None) -> Dict:
     # The emotion model is shared by all requests
-    with emo_lock:
-        return _wav2vec2_saliency(audio_file_path, method)
+    emo = get_emotion()
+    with emo.lock:
+        return _wav2vec2_saliency(emo, audio_file_path, method)
 
 
-def _wav2vec2_saliency(audio_file_path: str, method: str) -> Dict:
+def _wav2vec2_saliency(emo, audio_file_path: str, method: str) -> Dict:
+    emo_model = emo.model
     audio, rate = librosa.load(audio_file_path, sr=16000)
     # Crop to safe max duration to bound memory
     max_seconds = MAX_SALIENCY_SECONDS_SHAP if method == "shap" else MAX_SALIENCY_SECONDS
     max_len = int(max_seconds * rate)
     if len(audio) > max_len:
         audio = audio[:max_len]
-    inputs = feature_extractor(audio, sampling_rate=rate, return_tensors="pt", padding=True)
-    
-    input_values = inputs.input_values.to(emo_device)
-    attention_mask = inputs.attention_mask.to(emo_device) if "attention_mask" in inputs else None
+    input_values, attention_mask = emo.inputs(audio, rate)
     
     input_values.requires_grad_(True)
     

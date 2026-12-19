@@ -45,9 +45,9 @@ def _tone(seconds=1.0, freq=220.0, sr=16000):
 # --- Emotion model -----------------------------------------------------------------
 
 def test_emotion_head_uses_trained_checkpoint_weights():
-    weights = torch.load(hf_hub_download(mls._EMO_MODEL_ID, "pytorch_model.bin"),
+    weights = torch.load(hf_hub_download(mls.EMOTION_MODEL_ID, "pytorch_model.bin"),
                          map_location="cpu", weights_only=True)
-    head = mls.emo_model.classifier
+    head = mls.get_emotion().model.classifier
     for name in ["dense.weight", "dense.bias", "out_proj.weight", "out_proj.bias"]:
         expected = weights[f"classifier.{name}"]
         actual = head.get_parameter(name).detach().cpu().to(expected.dtype)
@@ -59,7 +59,7 @@ def test_emotion_prediction_is_deterministic_and_well_formed(upload_files):
     a = mls.predict_emotion_wave2vec(str(path))
     b = mls.predict_emotion_wave2vec(str(path))
     assert a == b
-    assert set(a["probabilities"]) == set(mls.emo_model.config.id2label.values())
+    assert set(a["probabilities"]) == set(mls.get_emotion().model.config.id2label.values())
     assert sum(a["probabilities"].values()) == pytest.approx(1.0, abs=1e-4)
     assert a["confidence"] == pytest.approx(a["probabilities"][a["predicted_emotion"]])
     assert "attention" not in a
@@ -70,7 +70,7 @@ def test_emotion_attention_is_the_models_own(upload_files):
     path = upload_files(_tone(1.0))
     result = mls.predict_emotion_wave2vec(str(path), return_attention=True)
     att = np.array(result["attention"])
-    cfg = mls.emo_model.config
+    cfg = mls.get_emotion().model.config
     assert att.shape[0] == cfg.num_hidden_layers
     assert att.shape[1] == min(cfg.num_attention_heads, mls._MAX_ATTENTION_HEADS)
     assert att.shape[2] == att.shape[3] <= mls._MAX_ATTENTION_FRAMES
@@ -80,17 +80,17 @@ def test_emotion_attention_is_the_models_own(upload_files):
 
 def test_emotion_attention_is_none_not_invented_when_model_returns_none(upload_files, monkeypatch):
     path = upload_files(_tone())
-    real_forward = mls.emo_model.forward
+    real_forward = mls.get_emotion().model.forward
 
     def forward_without_attention(*args, **kwargs):
         out = real_forward(*args, **kwargs)
         out.attentions = None
         return out
 
-    monkeypatch.setattr(mls.emo_model, "forward", forward_without_attention)
+    monkeypatch.setattr(mls.get_emotion().model, "forward", forward_without_attention)
     result = mls.predict_emotion_wave2vec(str(path), return_attention=True)
     assert result["attention"] is None
-    assert result["predicted_emotion"] in mls.emo_model.config.id2label.values()
+    assert result["predicted_emotion"] in mls.get_emotion().model.config.id2label.values()
 
 
 def test_no_substitute_models_or_synthetic_patterns_in_source():
