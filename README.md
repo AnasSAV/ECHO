@@ -119,6 +119,8 @@ uvicorn app.main:app --reload
 ### 5. Access the Application
 Open your browser and navigate to [http://localhost:8080](http://localhost:8080)
 
+In development the frontend sends API calls to `/api`, and the Vite dev server forwards them to the backend on port 8000. Only port 8080 needs to be reachable from your browser, which matters when you work over SSH or VS Code port forwarding. To point the dev server at a backend elsewhere, set `VITE_PROXY_TARGET`. To skip the proxy and have the browser call a backend directly (for example in a production build), set `VITE_API_BASE_URL`.
+
 
 ## Project Structure
 
