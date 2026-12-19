@@ -89,6 +89,11 @@ async def upload_audio_file(request: Request, background_tasks: BackgroundTasks,
 
         # Header-only metadata read, off the event loop
         duration, sample_rate = await asyncio.to_thread(_audio_info, file_path)
+        if not duration:
+            # Not decodable audio (or empty): don't keep it
+            file_path.unlink(missing_ok=True)
+            await r.forget_upload(request.state.sid, unique_filename)
+            raise HTTPException(status_code=400, detail="The file is not readable audio.")
 
         try:
             prediction = await run_inference(model, str(file_path))

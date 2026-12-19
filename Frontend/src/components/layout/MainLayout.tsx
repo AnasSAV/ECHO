@@ -83,7 +83,7 @@ export const MainLayout = () => {
       setPredictionError(null);
 
       try {
-        let requestBody: any = {
+        const requestBody: any = {
           file_path: perturbationResult.perturbed_file
         };
 
@@ -148,7 +148,7 @@ export const MainLayout = () => {
       setPredictionError(null);
 
       try {
-        let requestBody: any = {};
+        const requestBody: any = {};
         
         if (selectedFile) {
           // Check if this is an uploaded file - more precise detection
@@ -212,7 +212,7 @@ export const MainLayout = () => {
         }
       } catch (err) {
         // Ignore abort errors
-        if (err.name === 'AbortError') return;
+        if (err instanceof DOMException && err.name === 'AbortError') return;
         
         const errorMessage = err instanceof Error ? err.message : "Unknown error";
         setPredictionError(errorMessage);
@@ -260,7 +260,7 @@ export const MainLayout = () => {
       setPredictionError(null);
 
       try {
-        let requestBody: any = {
+        const requestBody: any = {
           model: model
         };
         
@@ -268,7 +268,7 @@ export const MainLayout = () => {
         
         if (selectedFile) {
           // Check if this is an uploaded file - more precise detection
-          isUploadedFile = selectedFile.file_path && (
+          isUploadedFile = !!selectedFile.file_path && (
             selectedFile.file_path.includes('uploads/') || 
             selectedFile.file_path.startsWith('uploads/') ||
             selectedFile.message === "Perturbed file" ||

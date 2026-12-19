@@ -209,7 +209,7 @@ export const PredictionDisplay = ({
                     </div>
                     {whisperPrediction.ground_truth && whisperPrediction.ground_truth.trim() !== "" ? (
                       // Show metrics when ground truth is available
-                      whisperPrediction.accuracy_percentage !== null && whisperPrediction.word_error_rate !== null ? (
+                      whisperPrediction.accuracy_percentage !== null && whisperPrediction.word_error_rate !== null && whisperPrediction.character_error_rate !== null ? (
                         <div className="mt-2 grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
                           <div className="p-2 bg-gray-50 rounded border text-gray-700">
                             <div className="text-[10px] text-gray-500">WER</div>
@@ -366,27 +366,9 @@ export const PredictionDisplay = ({
             )}
           </div>
         ) : !model?.includes("whisper") && model !== "wav2vec2" ? (
-          // Display placeholder/mock data for other models
-          [
-            { label: "Neutral", probability: 0.87, isTrue: true, isPredicted: true },
-            { label: "Happy", probability: 0.08, isTrue: false, isPredicted: false },
-            { label: "Sad", probability: 0.03, isTrue: false, isPredicted: false },
-            { label: "Angry", probability: 0.02, isTrue: false, isPredicted: false },
-          ].map((item, idx) => (
-            <div key={idx} className="flex items-center justify-between text-xs">
-              <div className="flex items-center gap-2">
-                <span>{item.label}</span>
-                {item.isPredicted && <Badge variant="default" className="text-[10px] px-1">P</Badge>}
-                {item.isTrue && <Badge variant="outline" className="text-[10px] px-1">T</Badge>}
-              </div>
-              <div className="flex items-center gap-2 flex-1 max-w-[120px]">
-                <Progress value={item.probability * 100} className="h-2" />
-                <span className="text-muted-foreground min-w-[2rem]">
-                  {(item.probability * 100).toFixed(0)}%
-                </span>
-              </div>
-            </div>
-          ))
+          <div className="text-xs-tight text-gray-500 p-2 bg-gray-50 rounded border">
+            No predictions are available for this model.
+          </div>
         ) : null}
       </CardContent>
     </Card>

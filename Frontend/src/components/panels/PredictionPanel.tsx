@@ -198,7 +198,7 @@ export const PredictionPanel = ({ selectedFile, selectedEmbeddingFile, model, da
       setError(null);
 
       try {
-        let requestBody: any = {};
+        const requestBody: any = {};
         
         if (selectedFile) {
           // Check if this is an uploaded file - more precise detection
@@ -261,7 +261,7 @@ export const PredictionPanel = ({ selectedFile, selectedEmbeddingFile, model, da
         }
       } catch (err) {
         // Ignore abort errors
-        if (err.name === 'AbortError') return;
+        if (err instanceof DOMException && err.name === 'AbortError') return;
         
         const errorMessage = err instanceof Error ? err.message : "Unknown error";
         if (isMounted) {
@@ -285,7 +285,7 @@ export const PredictionPanel = ({ selectedFile, selectedEmbeddingFile, model, da
 
   // Fetch whisper prediction when model includes whisper and file is selected
   useEffect(() => {
-    let isMounted = true;
+    const isMounted = true;
     
     const fetchWhisperPrediction = async () => {
       if (!model?.includes("whisper") || (!selectedFile && !selectedEmbeddingFile)) {
@@ -301,7 +301,7 @@ export const PredictionPanel = ({ selectedFile, selectedEmbeddingFile, model, da
       setError(null);
 
       try {
-        let requestBody: any = {
+        const requestBody: any = {
           model: model
         };
         
@@ -309,7 +309,7 @@ export const PredictionPanel = ({ selectedFile, selectedEmbeddingFile, model, da
         
         if (selectedFile) {
           // Check if this is an uploaded file - more precise detection
-          isUploadedFile = selectedFile.file_path && (
+          isUploadedFile = !!selectedFile.file_path && (
             selectedFile.file_path.includes('uploads/') || 
             selectedFile.file_path.startsWith('uploads/') ||
             selectedFile.message === "Perturbed file" ||
@@ -446,7 +446,7 @@ export const PredictionPanel = ({ selectedFile, selectedEmbeddingFile, model, da
           <TabsContent value="perturbation" className="m-0 h-full">
             <div className="p-3">
               <PerturbationTools
-                selectedFile={selectedFile}
+                selectedFile={selectedFile ?? null}
                 onPerturbationComplete={handlePerturbationComplete}
                 onPredictionRefresh={onPredictionRefresh}
                 model={model}

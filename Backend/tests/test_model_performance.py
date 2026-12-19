@@ -256,3 +256,16 @@ def test_attention_paths_switch_to_eager_and_back(speechlike_wav):
     result = mls.transcribe_whisper_with_timestamps(str(speechlike_wav), "base")
     assert "chunks" in result
     assert bundle.model.config._attn_implementation == "sdpa"
+
+
+async def test_upload_rejects_unreadable_audio_and_keeps_nothing(client):
+    before = set(UPLOAD_DIR.iterdir())
+    await client.get("/session")
+    resp = await client.post(
+        "/upload",
+        files={"file": ("clip.wav", b"fake audio data", "audio/wav")},
+        data={"model": "wav2vec2"},
+    )
+    assert resp.status_code == 400
+    assert set(UPLOAD_DIR.iterdir()) == before
+    assert (await client.get("/upload/list")).json()["files"] == []

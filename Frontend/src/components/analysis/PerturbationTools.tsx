@@ -153,7 +153,7 @@ export const PerturbationTools: React.FC<PerturbationToolsProps> = ({
     setError(null);
 
     try {
-      const perturbations = [];
+      const perturbations: { type: string; params: Record<string, number> }[] = [];
       
       if (selectedPerturbations.noise) {
         perturbations.push({

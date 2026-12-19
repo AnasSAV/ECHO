@@ -1,7 +1,7 @@
 services:
   redis:
     image: redis:7-alpine
-    container_name: lit-redis
+    container_name: echo-redis
     command: ["redis-server", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
     ports: 
       - "6379:6379"

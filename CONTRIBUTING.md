@@ -1,6 +1,6 @@
-# Contributing to LIT for Voice
+# Contributing to ECHO
 
-Thank you for your interest in contributing to LIT for Voice! This document provides guidelines and instructions to help you get started with contributing to this project.
+Thank you for your interest in contributing to ECHO! This document provides guidelines and instructions to help you get started with contributing to this project.
 
 ## Table of Contents
 
@@ -38,8 +38,8 @@ This project follows our [Code of Conduct](CODE_OF_CONDUCT.md). By participating
 
 1. **Fork and clone the repository**:
    ```bash
-   git clone https://github.com/YOUR_USERNAME/LIT-for-Voice.git
-   cd LIT-for-Voice
+   git clone https://github.com/YOUR_USERNAME/ECHO.git
+   cd ECHO
    ```
 
 2. **Set up the Frontend**:
@@ -111,16 +111,17 @@ This project follows our [Code of Conduct](CODE_OF_CONDUCT.md). By participating
 
 ### Testing
 
-- **Frontend**: We use Jest for testing React components. Run tests with:
+- **Frontend**: We use Vitest and Testing Library for React components and helpers. Run tests and the type check with:
   ```bash
   cd Frontend
   npm run test
+  npm run typecheck
   ```
 
 - **Backend**: We use pytest for testing API endpoints and services. Run tests with:
   ```bash
   cd Backend
-  pytest
+  .venv/bin/python -m pytest            # add -m "not slow" to skip the model-accuracy runs
   ```
 
 ### Code Style and Linting
@@ -168,4 +169,4 @@ We welcome feature requests! Please provide:
 - Any potential implementation ideas you might have
 - Mockups or examples if applicable
 
-Thank you for contributing to LIT for Voice!
+Thank you for contributing to ECHO!

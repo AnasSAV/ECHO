@@ -159,7 +159,7 @@ async def list_custom_datasets(request: Request):
         )
         
     except Exception as e:
-        logger.error(f"Error listing datasets for session {session_id}: {e}")
+        logger.error(f"Error listing datasets: {e}")
         raise HTTPException(status_code=500, detail=f"Failed to list datasets: {str(e)}")
 
 
@@ -308,5 +308,5 @@ async def cleanup_session(request: Request):
         )
         
     except Exception as e:
-        logger.error(f"Error cleaning up session {session_id}: {e}")
+        logger.error(f"Error cleaning up session datasets: {e}")
         raise HTTPException(status_code=500, detail=f"Failed to cleanup session: {str(e)}")

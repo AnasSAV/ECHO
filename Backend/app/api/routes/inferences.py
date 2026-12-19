@@ -143,12 +143,11 @@ async def run_inference(
 ):
     """Internal function for running inference - can be called directly or via HTTP endpoint"""
     logger.info(
-        "inferences.run model=%s file_path=%s dataset=%s dataset_file=%s session_id=%s",
+        "inferences.run model=%s file_path=%s dataset=%s dataset_file=%s",
         model,
         file_path,
         dataset,
         dataset_file,
-        session_id,
     )
 
     func = MODEL_FUNCTIONS.get(model)
@@ -302,7 +301,7 @@ async def batch_whisper_analysis(request: Request):
                     all_words.extend(filtered_words)
                     
             except Exception as file_error:
-                print(f"Error processing {filename}: {file_error}")
+                logger.exception(f"Error processing {filename}")
                 missing_count += 1
                 continue
         
@@ -344,7 +343,7 @@ async def batch_whisper_analysis(request: Request):
     except HTTPException:
         raise
     except Exception as e:
-        print(f"Error in batch whisper analysis: {e}")
+        logger.exception("Error in batch whisper analysis")
         raise HTTPException(status_code=500, detail=f"Batch analysis failed: {str(e)}")
 
 
@@ -382,7 +381,7 @@ async def get_whisper_accuracy(request: Request):
         
         if cached_result is None:
             # If not cached, run inference first
-            print(f"DEBUG: No cached result found, running inference for {dataset_file}")
+            logger.debug(f"No cached result found, running inference for {dataset_file}")
             try:
                 # Run inference to get the prediction and cache it
                 if dataset and dataset_file:
@@ -396,7 +395,7 @@ async def get_whisper_accuracy(request: Request):
                     # If still not cached, use the inference result directly
                     cached_result = {"prediction": inference_result}
             except Exception as e:
-                print(f"DEBUG: Failed to run inference: {e}")
+                logger.warning("Failed to run inference for %s", dataset_file, exc_info=True)
                 raise HTTPException(status_code=500, detail=f"Failed to run inference for {dataset_file}: {str(e)}")
         
         # Extract transcript from cached result
@@ -448,7 +447,7 @@ async def get_whisper_accuracy(request: Request):
         # If ground truth is not available, we'll return None for metrics but still provide the prediction
         has_ground_truth = bool(ground_truth)
         if not ground_truth:
-            print(f"DEBUG: No ground truth found for dataset: {dataset}, file: {dataset_file}. Continuing without accuracy metrics.")
+            logger.debug(f"No ground truth found for dataset: {dataset}, file: {dataset_file}. Continuing without accuracy metrics.")
         
         # Calculate accuracy metrics
         def calculate_accuracy(predicted, ground_truth):
@@ -562,7 +561,7 @@ async def get_whisper_accuracy(request: Request):
     except HTTPException:
         raise
     except Exception as e:
-        print(f"Error in whisper accuracy calculation: {e}")
+        logger.exception("Error in whisper accuracy calculation")
         raise HTTPException(status_code=500, detail=f"Accuracy calculation failed: {str(e)}")
 
 
@@ -632,7 +631,7 @@ async def batch_wav2vec2_prediction(request: Request):
                 predicted_emotions.append(result["predicted_emotion"])
                     
             except Exception as file_error:
-                print(f"Error processing {filename}: {file_error}")
+                logger.exception(f"Error processing {filename}")
                 continue
         
         if not individual_predictions:
@@ -671,7 +670,7 @@ async def batch_wav2vec2_prediction(request: Request):
     except HTTPException:
         raise
     except Exception as e:
-        print(f"Error in batch wav2vec2 prediction: {e}")
+        logger.exception("Error in batch wav2vec2 prediction")
         raise HTTPException(status_code=500, detail=f"Batch prediction failed: {str(e)}")
 
 
@@ -1016,7 +1015,6 @@ async def batch_audio_frequency_analysis(request: Request):
             raise HTTPException(status_code=400, detail="Too many files. Maximum 50 files per batch.")
         
         session_id = get_session_id(request)
-        logger.info(f"Session ID: {session_id}")
         
         # Process each file
         individual_analyses = []
@@ -1066,7 +1064,7 @@ async def batch_audio_frequency_analysis(request: Request):
                 all_features.append(features)
                     
             except Exception as file_error:
-                print(f"Error processing {filename}: {file_error}")
+                logger.exception(f"Error processing {filename}")
                 continue
         
         if not individual_analyses:
@@ -1158,7 +1156,7 @@ async def batch_audio_frequency_analysis(request: Request):
     except HTTPException:
         raise
     except Exception as e:
-        print(f"Error in batch audio frequency analysis: {e}")
+        logger.exception("Error in batch audio frequency analysis")
         raise HTTPException(status_code=500, detail=f"Audio frequency analysis failed: {str(e)}")
 
 
@@ -1253,14 +1251,10 @@ async def extract_attention_pairs_endpoint(
     })
 ):
     """Extract word-to-word attention relationships and timestamp-level attention from Whisper model"""
-    logger.info("=== ATTENTION PAIRS ENDPOINT START ===")
     try:
-        logger.info("=== INSIDE TRY BLOCK ===")
-        logger.info(f"Request body: {request}")
         
         # Get session ID following the exact pattern as other endpoints
         session_id = get_session_id(http_request)
-        logger.info(f"Extracted session_id: {session_id}")
         
         # Extract parameters
         model = request.get("model", "whisper-base")
@@ -1281,17 +1275,12 @@ async def extract_attention_pairs_endpoint(
             resolved_path = _upload_path_or_404(file_path)
         elif dataset and dataset_file:
             try:
-                print(f">>> RESOLVING FILE: dataset='{dataset}', file='{dataset_file}', session='{session_id}'")
                 resolved_path = resolve_file(dataset, dataset_file, session_id)
-                print(f">>> RESOLVED TO: {resolved_path}")
             except FileNotFoundError as e:
-                print(f">>> RESOLVE FILE NOT FOUND: {e}")
                 raise HTTPException(status_code=404, detail=str(e))
             except ValueError as e:
-                print(f">>> RESOLVE VALUE ERROR: {e}")
                 raise HTTPException(status_code=404, detail=str(e))
             except Exception as e:
-                print(f">>> RESOLVE UNEXPECTED ERROR: {e}")
                 raise HTTPException(status_code=404, detail=f"File resolution error: {str(e)}")
         else:
             raise HTTPException(
@@ -1381,7 +1370,6 @@ async def extract_attention_pairs_endpoint(
         return attention_pairs_data
         
     except HTTPException:
-        logger.info("=== HTTPException caught and re-raised ===")
         raise
     except Exception as e:
         logger.error(f"=== UNEXPECTED EXCEPTION: {e} ===")

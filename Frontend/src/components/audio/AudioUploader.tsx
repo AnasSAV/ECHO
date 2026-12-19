@@ -6,7 +6,8 @@ import { toast } from "sonner";
 import { API_BASE } from '@/lib/api';
 
 interface AudioUploaderProps {
-  onUploadSuccess?: (uploadResponse) => void;
+  // Response of POST /upload
+  onUploadSuccess?: (uploadResponse: any) => void;
   model?: string;
 }
 
@@ -40,7 +41,7 @@ export const AudioUploader = ({ onUploadSuccess, model }: AudioUploaderProps) =>
       return data;
     } catch (error) {
       console.error('Upload error:', error);
-      toast.error(`Failed to upload ${file.name}: ${error.message || 'Unknown error'}`);
+      toast.error(`Failed to upload ${file.name}: ${error instanceof Error ? error.message : 'Unknown error'}`);
       throw error;
     }
   };
