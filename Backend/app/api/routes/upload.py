@@ -1,11 +1,12 @@
 from fastapi import APIRouter, UploadFile, File, Form, HTTPException, Request
-from fastapi.responses import JSONResponse, FileResponse
+from fastapi.responses import JSONResponse
 from pathlib import Path
 import uuid
 import librosa
 from .inferences import run_inference
 from ...core import redis as r
 from ...core.security import UPLOAD_DIR, resolve_upload_path, save_upload_with_limit
+from ...core.file_responses import ranged_file_response
 
 router = APIRouter()
 
@@ -124,23 +125,17 @@ async def delete_uploaded_file(request: Request, file_id: str):
 
 @router.get("/upload/file/{file_id}")
 @router.head("/upload/file/{file_id}")
-async def serve_audio_file(file_id: str):
+async def serve_audio_file(request: Request, file_id: str):
     """
-    Serve an uploaded audio file for playback
+    Serve an uploaded audio file for playback (supports Range requests for seeking)
     """
     file_path = _uploaded_file(file_id)
     media_type = MEDIA_TYPES.get(file_path.suffix.lower(), 'application/octet-stream')
-
-    return FileResponse(
-        path=file_path,
-        media_type=media_type,
-        headers={
-            'Accept-Ranges': 'bytes',
-            'Cache-Control': 'private, max-age=3600',
-            'Content-Disposition': f'inline; filename="{file_path.name}"',
-            'X-Content-Type-Options': 'nosniff',
-        }
-    )
+    return ranged_file_response(request, file_path, media_type, headers={
+        'Cache-Control': 'private, max-age=3600',
+        'Content-Disposition': f'inline; filename="{file_path.name}"',
+        'X-Content-Type-Options': 'nosniff',
+    })
 
 @router.get("/upload/metadata/{file_id}")
 async def get_audio_metadata(file_id: str):
