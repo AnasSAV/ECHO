@@ -1,4 +1,6 @@
 import logging
+import threading
+from contextlib import contextmanager
 import torch
 from transformers import (
     pipeline,
@@ -7,10 +9,7 @@ from transformers import (
     Wav2Vec2Model,
     Wav2Vec2PreTrainedModel,
     WhisperProcessor,
-    WhisperModel,
     WhisperForConditionalGeneration,
-    AutoProcessor,
-    AutoModel,
 )
 import librosa
 import numpy as np
@@ -23,289 +22,114 @@ import umap
 logger = logging.getLogger(__name__)
 
 
-def transcribe_whisper(model_id, audio_file, chunk_length_s=30, batch_size=8, return_timestamps=False, return_attention=False):
-    device = 0 if torch.cuda.is_available() else -1
-    torch_dtype = torch.float16 if torch.cuda.is_available() else torch.float32
-    # Load audio
-    audio, sample_rate = librosa.load(audio_file, sr=16000)
-    audio = audio.astype(np.float32)
+WHISPER_MODEL_IDS = {"base": "openai/whisper-base", "large": "openai/whisper-large-v3"}
+_DEVICE = "cuda:0" if torch.cuda.is_available() else "cpu"
 
-    # For attention extraction, we need to use the raw model, not the pipeline
-    if return_attention:
-        
-        processor = WhisperProcessor.from_pretrained(model_id)
-        # CRITICAL FIX: Use eager attention to support output_attentions=True
-        model = WhisperForConditionalGeneration.from_pretrained(model_id, attn_implementation="eager")
-        model = model.to("cuda:0" if torch.cuda.is_available() else "cpu")
-        
-        # Process audio to input features
-        input_features = processor(audio, sampling_rate=sample_rate, return_tensors="pt").input_features
-        input_features = input_features.to(model.device)
-        
-        with torch.no_grad():
-            # First, try to get a simple forward pass with attention
-            logger.info("Attempting Whisper attention extraction...")
-            
-            # Generate transcript first
-            generated_ids = model.generate(
-                input_features,
-                max_length=448,
-                num_beams=1,
-                do_sample=False,
-            )
-            transcript = processor.batch_decode(generated_ids, skip_special_tokens=True)[0]
-            logger.info(f"Generated transcript: '{transcript}'")
-            
-            # Try multiple approaches for attention extraction
-            attention_data = []
-            
-            # Method 1: Use generated IDs as decoder input
-            try:
-                logger.info("Method 1: Using generated IDs for attention...")
-                decoder_input_ids = generated_ids[:, :-1]  # Remove last token
-                logger.info(f"Decoder input shape: {decoder_input_ids.shape}")
-                
-                outputs = model(
-                    input_features,
-                    decoder_input_ids=decoder_input_ids,
-                    output_attentions=True,
-                    output_hidden_states=True,
-                    return_dict=True
-                )
-                
-                logger.info(f"Model outputs keys: {list(outputs.keys())}")
-                
-                # Check all possible attention attributes
-                for attr in ['decoder_attentions', 'attentions', 'cross_attentions', 'encoder_attentions']:
-                    attr_value = getattr(outputs, attr, None)
-                    if attr_value is not None:
-                        logger.info(f"Found {attr}: type={type(attr_value)}, len={len(attr_value) if hasattr(attr_value, '__len__') else 'N/A'}")
-                        if hasattr(attr_value, '__len__') and len(attr_value) > 0:
-                            first_layer = attr_value[0]
-                            logger.info(f"{attr} first layer shape: {first_layer.shape if hasattr(first_layer, 'shape') else 'No shape'}")
-                            
-                            # Convert to list format
-                            for layer_idx, layer_att in enumerate(attr_value):
-                                if layer_att is not None and hasattr(layer_att, 'shape'):
-                                    # Take first batch item and convert to list
-                                    att_matrix = layer_att[0].cpu().numpy().tolist()
-                                    attention_data.append(att_matrix)
-                                    logger.info(f"Added layer {layer_idx} with shape {layer_att.shape}")
-                            break
-                    else:
-                        logger.info(f"No {attr} found")
-                        
-            except Exception as e:
-                logger.error(f"Method 1 failed: {e}")
-            
-            # Method 2: If no attention found, try with minimal decoder input
-            if not attention_data:
-                try:
-                    logger.info("Method 2: Using minimal decoder input...")
-                    # Use just the start token
-                    start_token_id = processor.tokenizer.convert_tokens_to_ids("<|startoftranscript|>")
-                    decoder_input_ids = torch.tensor([[start_token_id]], device=model.device)
-                    
-                    outputs = model(
-                        input_features,
-                        decoder_input_ids=decoder_input_ids,
-                        output_attentions=True,
-                        return_dict=True
-                    )
-                    
-                    # Check again for attention
-                    if hasattr(outputs, 'decoder_attentions') and outputs.decoder_attentions:
-                        logger.info(f"Method 2 found decoder_attentions: {len(outputs.decoder_attentions)} layers")
-                        for layer_att in outputs.decoder_attentions:
-                            if layer_att is not None:
-                                attention_data.append(layer_att[0].cpu().numpy().tolist())
-                    
-                except Exception as e:
-                    logger.error(f"Method 2 failed: {e}")
-            
-            logger.info(f"Final attention data layers: {len(attention_data)}")
-            
-            # If no real attention data found, try a more direct approach
-            if not attention_data:
-                logger.info("Attempting direct attention extraction...")
-                try:
-                    # Load model specifically for attention (reuse existing processor)
-                    from transformers import WhisperModel
-                    
-                    whisper_model = WhisperModel.from_pretrained(model_id)
-                    # Use the processor that's already defined above
-                    
-                    # Move to same device
-                    whisper_model = whisper_model.to(device)
-                    
-                    # Process audio using existing processor
-                    input_features = processor(audio, sampling_rate=16000, return_tensors="pt").input_features
-                    input_features = input_features.to(device)
-                    
-                    # Get encoder outputs with attention
-                    logger.info(f"Calling encoder with input shape: {input_features.shape}")
-                    encoder_outputs = whisper_model.encoder(
-                        input_features,
-                        output_attentions=True,
-                        return_dict=True
-                    )
-                    
-                    logger.info(f"Encoder outputs type: {type(encoder_outputs)}")
-                    logger.info(f"Encoder outputs keys: {list(encoder_outputs.keys()) if hasattr(encoder_outputs, 'keys') else 'No keys'}")
-                    logger.info(f"Has attentions attr: {hasattr(encoder_outputs, 'attentions')}")
-                    
-                    # Check if we got encoder attention
-                    if hasattr(encoder_outputs, 'attentions') and encoder_outputs.attentions is not None:
-                        encoder_attentions = encoder_outputs.attentions
-                        logger.info(f"Got encoder attentions: {len(encoder_attentions)} layers")
-                        
-                        # Convert encoder attention to our format
-                        for layer_idx, layer_att in enumerate(encoder_attentions):
-                            if layer_att is not None:
-                                # layer_att shape: [batch_size, num_heads, seq_len, seq_len]
-                                # Convert to [num_heads, seq_len, seq_len] format
-                                layer_data = []
-                                batch_att = layer_att[0]  # Take first batch
-                                num_heads = batch_att.shape[0]
-                                
-                                for head_idx in range(num_heads):
-                                    head_att = batch_att[head_idx].cpu().numpy()
-                                    layer_data.append(head_att.tolist())
-                                
-                                attention_data.append(layer_data)
-                                logger.info(f"Added encoder layer {layer_idx}: {batch_att.shape}")
-                        
-                        logger.info(f"Successfully extracted real attention: {len(attention_data)} layers")
-                    else:
-                        logger.warning("No encoder attentions found")
-                        if hasattr(encoder_outputs, 'attentions'):
-                            logger.warning(f"Attentions is None: {encoder_outputs.attentions}")
-                        
-                except Exception as e:
-                    logger.error(f"Direct attention extraction failed: {e}")
-                    import traceback
-                    logger.error(f"Full traceback: {traceback.format_exc()}")
-                    
-            # If attention extraction failed, try a robust transformer-based approach
-            if not attention_data:
-                logger.info("Primary attention extraction failed, trying robust method...")
-                try:
-                    # Use already imported classes (no need to re-import)
-                    processor = None
-                    model_for_attention = None
-                    
-                    try:
-                        from transformers import AutoProcessor, AutoModel
-                        processor = AutoProcessor.from_pretrained(model_id)
-                        # CRITICAL FIX: Use eager attention for output_attentions=True
-                        model_for_attention = AutoModel.from_pretrained(model_id, attn_implementation="eager")
-                        logger.info("Using AutoProcessor and AutoModel with eager attention")
-                    except Exception as auto_error:
-                        logger.info(f"AutoProcessor failed: {auto_error}, trying WhisperProcessor")
-                        processor = WhisperProcessor.from_pretrained(model_id)  
-                        # CRITICAL FIX: Use eager attention for output_attentions=True
-                        model_for_attention = WhisperModel.from_pretrained(model_id, attn_implementation="eager")
-                    
-                    if device and device != "cpu":
-                        model_for_attention = model_for_attention.to(device)
-                    
-                    # Process audio properly
-                    inputs = processor(audio, sampling_rate=sample_rate, return_tensors="pt")
-                    input_features = inputs.input_features
-                    
-                    if device and device != "cpu":
-                        input_features = input_features.to(device)
-                    
-                    # Extract attention with proper error handling
-                    with torch.no_grad():
-                        outputs = model_for_attention.encoder(input_features, output_attentions=True, return_dict=True)
-                    
-                    if hasattr(outputs, 'attentions') and outputs.attentions:
-                        for layer_idx, layer_att in enumerate(outputs.attentions):
-                            if layer_att is not None:
-                                batch_att = layer_att[0].cpu().detach()  # Ensure CPU and detached
-                                num_heads = batch_att.shape[0]
-                                
-                                layer_data = []
-                                for head_idx in range(num_heads):
-                                    head_attention = batch_att[head_idx].numpy()
-                                    layer_data.append(head_attention.tolist())
-                                
-                                attention_data.append(layer_data)
-                        
-                        logger.info(f"Successfully extracted attention via transformers: {len(attention_data)} layers")
-                    
-                except Exception as transformer_error:
-                    logger.warning(f"Transformers attention extraction failed: {transformer_error}")
-                    
-                    # No real attention could be extracted. Report none rather than
-                    # inventing a pattern: this is an interpretability tool.
-                    attention_data = None
-            
-            # Final check
-            if not attention_data:
-                logger.error("All attention extraction methods failed")
-                attention_data = None
-            
-            result_dict = {
-                "text": transcript,
-                "attention": attention_data if attention_data else None
-            }
-            
-            logger.info(f"Whisper result: text='{transcript[:50]}...', attention_layers={len(attention_data) if attention_data else 0}")
-            
-            if return_timestamps:
-                result_dict.update({
-                    "audio": audio,
-                    "sample_rate": sample_rate
-                })
-            
-            return result_dict
-    
-    # For regular transcription without attention, use pipeline
-    try:
-        pipe = pipeline(
+
+class WhisperBundle:
+    """
+    One loaded Whisper model, shared by transcription, attention, embeddings and saliency.
+
+    Runs with SDPA attention (about twice as fast as eager); calls that need attention
+    weights (attention maps, word timestamps) switch to eager for their duration via
+    `eager_attention()`. `lock` serialises use of the model across request threads.
+    """
+
+    def __init__(self, model_id: str):
+        # large-v3 in fp16 on GPU (as before); base stays fp32
+        self.dtype = torch.float16 if (torch.cuda.is_available() and "large" in model_id) else torch.float32
+        self.lock = threading.RLock()
+        self.processor = WhisperProcessor.from_pretrained(model_id)
+        self.model = WhisperForConditionalGeneration.from_pretrained(
+            model_id, dtype=self.dtype, attn_implementation="sdpa"
+        ).to(_DEVICE).eval()
+        self.pipe = pipeline(
             "automatic-speech-recognition",
-            model=model_id,
-            torch_dtype=torch_dtype,
-            device=device,
+            model=self.model,
+            tokenizer=self.processor.tokenizer,
+            feature_extractor=self.processor.feature_extractor,
+            dtype=self.dtype,
+            device=self.model.device,
         )
-    except NotImplementedError as e:
-        if "meta tensor" in str(e):
-            # Fallback for meta tensor issue: load on CPU first then move to CUDA
-            pipe = pipeline(
-                "automatic-speech-recognition",
-                model=model_id,
-                torch_dtype=torch_dtype,
-                device=-1,  # Force CPU first
-            )
-            if torch.cuda.is_available():
-                try:
-                    pipe.model = pipe.model.to("cuda:0")
-                except Exception:
-                    pass  # Stay on CPU if move fails
-        else:
-            raise
+
+    @contextmanager
+    def eager_attention(self):
+        """Eager attention while attention weights are needed. Hold `lock` around it."""
+        self.model.set_attn_implementation("eager")
+        try:
+            yield
+        finally:
+            self.model.set_attn_implementation("sdpa")
+
+    def features(self, audio: np.ndarray, sample_rate: int = 16000) -> torch.Tensor:
+        """Log-mel input features on the model's device and dtype."""
+        feats = self.processor(audio, sampling_rate=sample_rate, return_tensors="pt").input_features
+        return feats.to(self.model.device, self.dtype)
+
+
+_whisper_bundles: dict = {}
+_whisper_load_locks: dict = {}
+_whisper_bundles_lock = threading.Lock()
+
+
+def get_whisper(model_id: str) -> WhisperBundle:
+    """Load each Whisper model once per process and reuse it."""
+    bundle = _whisper_bundles.get(model_id)
+    if bundle is not None:
+        return bundle
+    with _whisper_bundles_lock:
+        load_lock = _whisper_load_locks.setdefault(model_id, threading.Lock())
+    # One lock per model, so loading whisper-large doesn't hold up whisper-base requests
+    with load_lock:
+        bundle = _whisper_bundles.get(model_id)
+        if bundle is None:
+            logger.info("Loading %s", model_id)
+            bundle = _whisper_bundles[model_id] = WhisperBundle(model_id)
+        return bundle
+
+
+def _whisper_id(model_size: str) -> str:
+    if model_size not in WHISPER_MODEL_IDS:
+        raise ValueError(f"Unsupported model size: {model_size}")
+    return WHISPER_MODEL_IDS[model_size]
+
+
+def transcribe_whisper(model_id, audio_file, chunk_length_s=30, batch_size=8, return_timestamps=False, return_attention=False):
     audio, sample_rate = librosa.load(audio_file, sr=16000)
     audio = audio.astype(np.float32)
+    bundle = get_whisper(model_id)
 
-    if return_timestamps:
-        
-        result = pipe(
-            audio,
-            return_timestamps="word",  # Get word-level timestamps instead of chunk-level
-            chunk_length_s=5,  # Use smaller chunks (5 seconds instead of 30)
-            batch_size=batch_size,
-        )
-    else:
-        # For regular transcription, use original parameters
-        result = pipe(
-            audio,
-            return_timestamps=return_timestamps,
-            chunk_length_s=chunk_length_s,
-            batch_size=batch_size,
-        )
-    
+    if return_attention:
+        # Decoder self-attention of the model while it reads back its own transcript
+        with bundle.lock, torch.no_grad():
+            input_features = bundle.features(audio, sample_rate)
+            generated_ids = bundle.model.generate(input_features, max_length=448, num_beams=1, do_sample=False)
+            transcript = bundle.processor.batch_decode(generated_ids, skip_special_tokens=True)[0]
+            decoder_input_ids = generated_ids[:, :-1] if generated_ids.shape[1] > 1 else generated_ids
+            with bundle.eager_attention():
+                outputs = bundle.model(
+                    input_features, decoder_input_ids=decoder_input_ids, output_attentions=True, return_dict=True
+                )
+        attention_data = [
+            layer[0].float().cpu().numpy().tolist()  # [heads, tokens, tokens]
+            for layer in (outputs.decoder_attentions or ())
+            if layer is not None
+        ] or None
+        if attention_data is None:
+            logger.warning("Whisper returned no decoder attention for %s", audio_file)
+        result_dict = {"text": transcript, "attention": attention_data}
+        if return_timestamps:
+            result_dict.update({"audio": audio, "sample_rate": sample_rate})
+        return result_dict
+
+    with bundle.lock:
+        if return_timestamps:
+            # Word-level timestamps over small chunks (aligned from cross-attention weights)
+            with bundle.eager_attention():
+                result = bundle.pipe(audio, return_timestamps="word", chunk_length_s=5, batch_size=batch_size)
+        else:
+            result = bundle.pipe(audio, return_timestamps=False, chunk_length_s=chunk_length_s, batch_size=batch_size)
+
     if return_timestamps:
         return {
             "text": result["text"],
@@ -324,14 +148,12 @@ def transcribe_whisper_base(audio_file_path):
     return transcribe_whisper(model_id, audio_file_path)
 
 def transcribe_whisper_with_timestamps(audio_file_path, model_size="base"):
-    model_id = "openai/whisper-base" if model_size == "base" else "openai/whisper-large-v3"
-    return transcribe_whisper(model_id, audio_file_path, return_timestamps=True)
+    return transcribe_whisper(_whisper_id(model_size), audio_file_path, return_timestamps=True)
 
 def transcribe_whisper_with_attention(audio_file_path, model_size="base"):
     """Transcribe audio and return attention weights"""
     logger.info(f"transcribe_whisper_with_attention called: file={audio_file_path}, model_size={model_size}")
-    model_id = "openai/whisper-base" if model_size == "base" else "openai/whisper-large-v3"
-    result = transcribe_whisper(model_id, audio_file_path, return_attention=True)
+    result = transcribe_whisper(_whisper_id(model_size), audio_file_path, return_attention=True)
     logger.info(f"transcribe_whisper_with_attention result: has_attention={bool(result.get('attention'))}")
     return result
 
@@ -426,6 +248,8 @@ feature_extractor = Wav2Vec2FeatureExtractor.from_pretrained(_EMO_MODEL_ID)
 emo_model = _load_emotion_model(_EMO_MODEL_ID)
 emo_device = "cuda:0" if torch.cuda.is_available() else "cpu"
 emo_model = emo_model.to(emo_device)
+# Serialises use of the shared emotion model across request threads
+emo_lock = threading.RLock()
 
 _MAX_ATTENTION_HEADS = 16   # heads returned per layer
 _MAX_ATTENTION_FRAMES = 100  # frames kept per axis, to bound response size
@@ -444,7 +268,7 @@ def predict_emotion_wave2vec(audio_path, return_attention=False):
     input_values = inputs.input_values.to(emo_device)
     attention_mask = inputs.attention_mask.to(emo_device) if "attention_mask" in inputs else None
 
-    with torch.no_grad():
+    with emo_lock, torch.no_grad():
         outputs = emo_model(
             input_values=input_values,
             attention_mask=attention_mask,
@@ -497,41 +321,6 @@ def wave2vec(audio_file_path: str, return_probabilities: bool = False):
         return result["predicted_emotion"]
 
 
-# Whisper embeddings - Load models for embedding extraction
-_whisper_processor_base = None
-_whisper_model_base = None
-_whisper_processor_large = None
-_whisper_model_large = None
-
-def get_whisper_base_models():
-    global _whisper_processor_base, _whisper_model_base
-    if _whisper_processor_base is None:
-        device = "cuda:0" if torch.cuda.is_available() else "cpu"
-        _whisper_processor_base = WhisperProcessor.from_pretrained("openai/whisper-base")
-        _whisper_model_base = WhisperModel.from_pretrained("openai/whisper-base")
-        _whisper_model_base = _whisper_model_base.to(device)
-    return _whisper_processor_base, _whisper_model_base
-
-def get_whisper_large_models():
-    global _whisper_processor_large, _whisper_model_large
-    if _whisper_processor_large is None:
-        device = "cuda:0" if torch.cuda.is_available() else "cpu"
-        _whisper_processor_large = WhisperProcessor.from_pretrained("openai/whisper-large-v3")
-        try:
-            _whisper_model_large = WhisperModel.from_pretrained(
-                "openai/whisper-large-v3",
-                torch_dtype=torch.float16 if torch.cuda.is_available() else torch.float32,
-            )
-            _whisper_model_large = _whisper_model_large.to(device)
-        except NotImplementedError as e:
-            if "meta tensor" in str(e):
-                # Handle meta tensor issue for embeddings model too
-                _whisper_model_large = WhisperModel.from_pretrained("openai/whisper-large-v3")
-                _whisper_model_large = _whisper_model_large.to(device)
-            else:
-                raise
-    return _whisper_processor_large, _whisper_model_large
-
 def extract_whisper_embeddings(audio_file_path: str, model_size: str = "base") -> np.ndarray:
     """
     Extract Whisper encoder embeddings from audio file.
@@ -548,22 +337,12 @@ def extract_whisper_embeddings(audio_file_path: str, model_size: str = "base") -
     audio, sample_rate = librosa.load(audio_file_path, sr=16000)
     audio = audio.astype(np.float32)
     
-    if model_size == "base":
-        processor, model = get_whisper_base_models()
-    elif model_size == "large":
-        processor, model = get_whisper_large_models()
-    else:
-        raise ValueError(f"Unsupported model size: {model_size}")
+    bundle = get_whisper(_whisper_id(model_size))
     
-    device = next(model.parameters()).device
-    
-    # Process audio to log-mel spectrogram
-    input_features = processor(audio, sampling_rate=sample_rate, return_tensors="pt").input_features
-    input_features = input_features.to(device)
-    
-    with torch.no_grad():
-        # Get encoder outputs
-        encoder_outputs = model.encoder(input_features)
+    with bundle.lock, torch.no_grad():
+        # Log-mel features in the model's dtype (whisper-large runs in fp16 on GPU)
+        input_features = bundle.features(audio, sample_rate)
+        encoder_outputs = bundle.model.model.encoder(input_features)
         # encoder_outputs.last_hidden_state shape: [batch, time_frames, hidden_size]
         hidden_states = encoder_outputs.last_hidden_state
         
@@ -571,7 +350,7 @@ def extract_whisper_embeddings(audio_file_path: str, model_size: str = "base") -
         pooled_embeddings = torch.mean(hidden_states, dim=1)  # [batch, hidden_size]
         
         # Convert to numpy
-        embeddings = pooled_embeddings.cpu().numpy().squeeze()  # [hidden_size]
+        embeddings = pooled_embeddings.float().cpu().numpy().squeeze()  # [hidden_size]
     
     return embeddings
 
@@ -596,7 +375,7 @@ def extract_wav2vec2_embeddings(audio_file_path: str) -> np.ndarray:
     input_values = inputs.input_values.to(emo_device)
     attention_mask = inputs.attention_mask.to(emo_device) if "attention_mask" in inputs else None
     
-    with torch.no_grad():
+    with emo_lock, torch.no_grad():
         # Get hidden states (before classification head)
         outputs = emo_model.wav2vec2(input_values=input_values, attention_mask=attention_mask)
         # outputs.last_hidden_state shape: [batch, time_frames, hidden_size]
