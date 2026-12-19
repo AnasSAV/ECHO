@@ -283,6 +283,7 @@ export const EmbeddingPanel = ({ model = "whisper-base", dataset = "common-voice
 
       const response = await fetch(`${API_BASE}/inferences/audio-frequency-batch`, {
         method: "POST",
+        credentials: 'include',
         headers: {
           "Content-Type": "application/json",
         },

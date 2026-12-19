@@ -107,7 +107,7 @@ const onModelChange = (value: string) => {
   const onDatasetChange = (value: string) => {
     setDataset(value);
     
-    // Check if this is a custom dataset (formatted as custom:session_id:dataset_name)
+    // Check if this is a custom dataset (formatted as custom:dataset_name)
     const isCustomDataset = value.startsWith('custom:');
     
     // Trigger batch inference when dataset changes (except for custom datasets)

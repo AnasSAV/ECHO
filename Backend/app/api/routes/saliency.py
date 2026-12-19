@@ -7,11 +7,13 @@ from pydantic import BaseModel
 from app.services.saliency_service import generate_saliency
 from app.services.dataset_service import resolve_file
 from app.core.redis import get_result, cache_result
+from app.core.security import resolve_upload_path
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
 
 UPLOAD_DIR = Path("uploads")
+ALLOWED_MODELS = ("whisper-base", "whisper-large", "wav2vec2")
 SALIENCY_SCHEMA_VERSION = "v2"  # bump to bust stale caches after logic changes
 
 class SaliencyRequest(BaseModel):
@@ -36,14 +38,17 @@ def get_session_id(request: Request) -> Optional[str]:
 
 @router.post("/saliency/generate", response_model=SaliencyResponse)
 async def generate_saliency_endpoint(http_request: Request, request: SaliencyRequest):
-    if not request.model:
-        raise HTTPException(status_code=400, detail="Model is required")
+    if request.model not in ALLOWED_MODELS:
+        raise HTTPException(status_code=400, detail=f"Unsupported model. Use one of: {', '.join(ALLOWED_MODELS)}")
     
     session_id = get_session_id(http_request)
     
     resolved_path = None
     if request.file_path:
-        resolved_path = Path(request.file_path)
+        try:
+            resolved_path = resolve_upload_path(request.file_path)
+        except FileNotFoundError:
+            raise HTTPException(status_code=404, detail="Audio file not found")
     elif request.dataset and request.dataset_file:
         try:
             resolved_path = resolve_file(request.dataset, request.dataset_file, session_id)
@@ -56,7 +61,7 @@ async def generate_saliency_endpoint(http_request: Request, request: SaliencyReq
         )
     
     if not resolved_path.exists():
-        raise HTTPException(status_code=404, detail=f"Audio file not found: {resolved_path}")
+        raise HTTPException(status_code=404, detail="Audio file not found")
     
     import hashlib
     # Include file size and modification time for better cache key uniqueness

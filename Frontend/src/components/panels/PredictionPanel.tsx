@@ -121,6 +121,7 @@ export const PredictionPanel = ({ selectedFile, selectedEmbeddingFile, model, da
 
         response = await fetch(`${API_BASE}/inferences/wav2vec2-detailed`, {
           method: "POST",
+          credentials: 'include',
           headers: {
             "Content-Type": "application/json",
           },
@@ -140,6 +141,7 @@ export const PredictionPanel = ({ selectedFile, selectedEmbeddingFile, model, da
 
         response = await fetch(`${API_BASE}/inferences/whisper-accuracy`, {
           method: "POST",
+          credentials: 'include',
           headers: {
             "Content-Type": "application/json",
           },

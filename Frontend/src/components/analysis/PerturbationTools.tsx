@@ -211,6 +211,7 @@ export const PerturbationTools: React.FC<PerturbationToolsProps> = ({
 
       const response = await fetch(`${API_BASE}/perturb`, {
         method: "POST",
+        credentials: 'include',
         headers: {
           "Content-Type": "application/json",
         },
@@ -249,6 +250,7 @@ export const PerturbationTools: React.FC<PerturbationToolsProps> = ({
 
           const inferenceResponse = await fetch(`${API_BASE}/inferences/run`, {
             method: 'POST',
+            credentials: 'include',
             headers: {
               'Content-Type': 'application/json',
             },

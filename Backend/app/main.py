@@ -2,6 +2,8 @@ import os
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from .core.session import SessionMiddleware
+from .core.limits import BodySizeLimitMiddleware
+from .core.settings import settings
 
 from .api.routes import session as session_routes, results as results_routes, inferences as inferences_routes, upload as upload_routes, health as health_routes
 from .api.routes import datasets as datasets_routes, saliency as saliency_routes, perturbations as perturbations_routes, dataset_management as dataset_management_routes, debug as debug_routes
@@ -20,14 +22,19 @@ else:
         "http://127.0.0.1:8080"
     ]
 
+# Starlette runs the last-added middleware first: CORS is outermost so that every
+# response (including 413s from the size limit) carries CORS headers.
+app.add_middleware(BodySizeLimitMiddleware, max_bytes=settings.MAX_REQUEST_MB * 1024 * 1024)
+app.add_middleware(SessionMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=origins,       
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["Content-Length", "Content-Range", "Accept-Ranges"],
 )
-app.add_middleware(SessionMiddleware)
+
 
 app.include_router(session_routes.router, tags=["Session"])
 app.include_router(results_routes.router, tags=["Results"])
@@ -38,4 +45,5 @@ app.include_router(datasets_routes.router, tags=["Datasets"])
 app.include_router(saliency_routes.router, tags=["Saliency"])
 app.include_router(perturbations_routes.router, tags=["Perturbations"])
 app.include_router(health_routes.router, tags=["Health"])
-app.include_router(debug_routes.router, tags=["Debug"])
+if settings.ENABLE_DEBUG_ROUTES:
+    app.include_router(debug_routes.router, tags=["Debug"])
