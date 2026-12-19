@@ -1,14 +1,18 @@
-from fastapi import APIRouter, UploadFile, File, Form, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, UploadFile, File, Form, HTTPException, Request
 from fastapi.responses import JSONResponse
+import asyncio
+import logging
 from pathlib import Path
 import uuid
 import librosa
+import soundfile as sf
 from .inferences import run_inference
 from ...core import redis as r
 from ...core.security import UPLOAD_DIR, resolve_upload_path, save_upload_with_limit
 from ...core.file_responses import ranged_file_response
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 
 # Ensure uploads directory exists
 UPLOAD_DIR.mkdir(exist_ok=True)
@@ -30,13 +34,38 @@ def _uploaded_file(file_id: str) -> Path:
         raise HTTPException(status_code=404, detail="File not found")
 
 
+def _audio_info(file_path: Path) -> tuple:
+    """(duration seconds, native sample rate) without decoding the whole file; (0, 0) if unreadable."""
+    try:
+        info = sf.info(str(file_path))
+        return float(info.duration), int(info.samplerate)
+    except Exception:
+        pass
+    try:
+        # Formats libsndfile can't read (e.g. m4a): decode once
+        return float(librosa.get_duration(path=str(file_path))), int(librosa.get_samplerate(str(file_path)))
+    except Exception:
+        return 0, 0
+
+
+async def _warm_embedding(model: str, file_path: str) -> None:
+    """Compute and cache the upload's embedding so the embeddings panel finds it ready."""
+    from app.api.routes.inferences import get_or_compute_embedding
+    if not (model.startswith("whisper") or model == "wav2vec2"):
+        return
+    try:
+        await get_or_compute_embedding(model, Path(file_path))
+    except Exception:
+        logger.warning("Embedding generation failed for %s", file_path, exc_info=True)
+
+
 @router.get("/upload/test")
 async def test_upload_endpoint():
     """Test endpoint to verify upload service is working"""
     return {"status": "Upload service is working"}
 
 @router.post("/upload")
-async def upload_audio_file(request: Request, file: UploadFile = File(...), model: str = Form(...)):
+async def upload_audio_file(request: Request, background_tasks: BackgroundTasks, file: UploadFile = File(...), model: str = Form(...)):
     """
     Upload an audio file and return the file path for processing
     """
@@ -58,32 +87,18 @@ async def upload_audio_file(request: Request, file: UploadFile = File(...), mode
         file_size = await save_upload_with_limit(file, file_path)
         await r.record_upload(request.state.sid, unique_filename)
 
-        # Get audio metadata
-        try:
-            audio_data, sample_rate = librosa.load(file_path, sr=None)
-            duration = librosa.get_duration(y=audio_data, sr=sample_rate)
-        except Exception:
-            # If we can't read audio metadata, use basic file info
-            duration = 0
-            sample_rate = 0
+        # Header-only metadata read, off the event loop
+        duration, sample_rate = await asyncio.to_thread(_audio_info, file_path)
 
         try:
             prediction = await run_inference(model, str(file_path))
-        except Exception as e:
-            print("Prediction API failed:", e)
+        except Exception:
+            logger.exception("Prediction failed for upload %s", unique_filename)
             prediction = {}
 
-        # Generate embeddings for the uploaded file
-        try:
-            from app.api.routes.inferences import extract_single_embedding_endpoint
-            embedding_request = {
-                "model": model,
-                "file_path": str(file_path)
-            }
-            await extract_single_embedding_endpoint(embedding_request)
-            print(f"Generated embeddings for {file.filename}")
-        except Exception as e:
-            print(f"Embedding generation failed for {file.filename}:", e)
+        # Embeddings aren't part of the response: compute them after it is sent
+        background_tasks.add_task(_warm_embedding, model, str(file_path))
+
         return JSONResponse(
             status_code=200,
             content={
@@ -145,7 +160,7 @@ async def get_audio_metadata(file_id: str):
     file_path = _uploaded_file(file_id)
 
     try:
-        audio_data, sample_rate = librosa.load(file_path, sr=None)
+        audio_data, sample_rate = await asyncio.to_thread(librosa.load, file_path, sr=None, mono=False)
         duration = librosa.get_duration(y=audio_data, sr=sample_rate)
         file_size = file_path.stat().st_size
 

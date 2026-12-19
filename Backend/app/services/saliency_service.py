@@ -13,11 +13,12 @@ from app.services.model_loader_service import (
     transcribe_whisper_large,
     transcribe_whisper_with_timestamps,
     predict_emotion_wave2vec,
-    get_whisper_base_models,
-    get_whisper_large_models,
+    WHISPER_MODEL_IDS,
+    get_whisper,
     feature_extractor,
     emo_model,
-    emo_device
+    emo_device,
+    emo_lock,
 )
 
 logger = logging.getLogger(__name__)
@@ -35,6 +36,15 @@ def detect_model_type(model: str) -> str:
 
 #################################################################################################################
 def generate_whisper_saliency(audio_file_path: str, model_size: str = "base", method: str = "gradcam", existing_prediction: Dict = None) -> Dict:
+    if model_size not in WHISPER_MODEL_IDS:
+        raise ValueError(f"Unsupported model size: {model_size}")
+    bundle = get_whisper(WHISPER_MODEL_IDS[model_size])
+    # The Whisper model is shared by all requests; attribution runs many forward/backward passes on it
+    with bundle.lock:
+        return _whisper_saliency(bundle, audio_file_path, model_size, method, existing_prediction)
+
+
+def _whisper_saliency(bundle, audio_file_path: str, model_size: str, method: str, existing_prediction: Dict = None) -> Dict:
     logger.info(f"Generating Whisper saliency for {audio_file_path} using {method} method")
     
     if existing_prediction and "chunks" in existing_prediction:
@@ -60,14 +70,9 @@ def generate_whisper_saliency(audio_file_path: str, model_size: str = "base", me
             # Keep only chunks inside the window
             chunks = [c for c in chunks if c.get("timestamp", [0, 0])[0] < max_seconds]
     
-    if model_size == "base":
-        processor, model = get_whisper_base_models()
-    else:
-        processor, model = get_whisper_large_models()
-    
-    device = next(model.parameters()).device
-    input_features = processor(audio, sampling_rate=16000, return_tensors="pt").input_features
-    input_features = input_features.to(device)
+    model = bundle.model.model  # WhisperModel (encoder + decoder)
+    # Features in the model's dtype: whisper-large runs in fp16 on GPU
+    input_features = bundle.features(audio, 16000)
     input_features.requires_grad_(True)
     
     def model_forward(inputs):
@@ -78,10 +83,6 @@ def generate_whisper_saliency(audio_file_path: str, model_size: str = "base", me
     if method == "gradcam":
         # Optimize memory usage for GPU
         torch.cuda.empty_cache()
-        
-        # Use gradient checkpointing to save memory
-        if hasattr(model, "gradient_checkpointing_enable"):
-            model.gradient_checkpointing_enable()
         
         # Use smaller batch size and fewer steps to fit in GPU memory
         n_steps = 16  # Reduced from 32 to 16
@@ -159,7 +160,7 @@ def generate_whisper_saliency(audio_file_path: str, model_size: str = "base", me
     
     # Reduce to 1D timeline and normalize to [0,1] for visible intensities
     if attributions is not None:
-        saliency_np = attributions.detach().cpu().numpy().squeeze()
+        saliency_np = attributions.detach().float().cpu().numpy().squeeze()
         if saliency_np.ndim == 2:
             if saliency_np.shape[0] in (64, 80, 128):
                 agg = np.mean(np.abs(saliency_np), axis=0)
@@ -185,7 +186,7 @@ def generate_whisper_saliency(audio_file_path: str, model_size: str = "base", me
         logger.info("Using Whisper energy-map fallback for saliency")
         with torch.no_grad():
             enc = model.encoder(input_features).last_hidden_state  # [B, T, H]
-            energy = enc.abs().mean(dim=2).squeeze(0).detach().cpu().numpy()
+            energy = enc.abs().mean(dim=2).squeeze(0).detach().float().cpu().numpy()
         if energy.size > 0:
             e_min, e_ptp = float(np.min(energy)), float(np.ptp(energy))
             saliency_scores = (energy - e_min) / (e_ptp + 1e-9)
@@ -311,6 +312,12 @@ def generate_whisper_saliency(audio_file_path: str, model_size: str = "base", me
 ################################################################################################################
 
 def generate_wav2vec2_saliency(audio_file_path: str, method: str = "gradcam", existing_prediction: Dict = None) -> Dict:
+    # The emotion model is shared by all requests
+    with emo_lock:
+        return _wav2vec2_saliency(audio_file_path, method)
+
+
+def _wav2vec2_saliency(audio_file_path: str, method: str) -> Dict:
     audio, rate = librosa.load(audio_file_path, sr=16000)
     # Crop to safe max duration to bound memory
     max_seconds = MAX_SALIENCY_SECONDS_SHAP if method == "shap" else MAX_SALIENCY_SECONDS
@@ -344,28 +351,19 @@ def generate_wav2vec2_saliency(audio_file_path: str, method: str = "gradcam", ex
                 internal_batch_size=1,
             )
         except RuntimeError as e:
-            if "CUDA out of memory" in str(e):
-                logger.warning("CUDA OOM during Wav2Vec2 saliency. Falling back to CPU with fewer steps.")
-                try:
-                    if torch.cuda.is_available():
-                        torch.cuda.empty_cache()
-                    cpu_device = torch.device("cpu")
-                    # Move model and inputs to CPU
-                    if hasattr(emo_model, 'to'):
-                        emo_model.to(cpu_device)
-                    input_values_cpu = input_values.detach().to(cpu_device)
-                    input_values_cpu.requires_grad_(True)
-                    attention_mask_cpu = attention_mask.detach().to(cpu_device) if attention_mask is not None else None
-                    attributions = ig.attribute(
-                        input_values_cpu,
-                        additional_forward_args=(attention_mask_cpu, target_idx),
-                        n_steps=16,
-                        internal_batch_size=1,
-                    )
-                except Exception:
-                    raise
-            else:
+            if "out of memory" not in str(e).lower():
                 raise
+            # Retry with fewer steps on the same device. The model is shared, so it is
+            # never moved off its device here.
+            logger.warning("CUDA OOM during Wav2Vec2 saliency; retrying with fewer steps")
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
+            attributions = ig.attribute(
+                input_values,
+                additional_forward_args=(attention_mask, target_idx),
+                n_steps=8,
+                internal_batch_size=1,
+            )
     elif method == "lime":
         lime = Lime(model_forward)
         attributions = lime.attribute(input_values, additional_forward_args=(attention_mask, target_idx))

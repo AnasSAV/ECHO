@@ -924,6 +924,29 @@ async def extract_embeddings_endpoint(
     return response
 
 
+async def get_or_compute_embedding(model: str, resolved_path: Path) -> np.ndarray:
+    """Pooled embedding of one audio file for `model`, cached by file content for 24 h."""
+    file_content_hash = file_fingerprint(resolved_path)
+    cache_key = f"{model}_embeddings_{file_content_hash}"
+    
+    cached_embeddings = await get_result(model, cache_key)
+    if cached_embeddings is not None:
+        logger.info(f"Using cached embeddings for {resolved_path}")
+        return np.array(cached_embeddings.get("embedding"))
+    
+    if model.startswith("whisper"):
+        model_size = "base" if "base" in model else "large"
+        embedding = await asyncio.to_thread(extract_whisper_embeddings, str(resolved_path), model_size)
+    elif model == "wav2vec2":
+        embedding = await asyncio.to_thread(extract_wav2vec2_embeddings, str(resolved_path))
+    else:
+        raise ValueError(f"Embedding extraction not supported for model: {model}")
+    
+    await cache_result(model, cache_key, {"embedding": embedding.tolist()}, ttl=24*60*60)
+    logger.info(f"Cached embeddings for {resolved_path}")
+    return embedding
+
+
 @router.post("/inferences/embeddings/single")
 async def extract_single_embedding_endpoint(
     http_request: Request,
@@ -963,33 +986,9 @@ async def extract_single_embedding_endpoint(
     if not resolved_path.exists():
         raise HTTPException(status_code=404, detail="Audio file not found")
     
-    # Create cache key for embeddings
-    file_content_hash = file_fingerprint(resolved_path)
-    cache_key = f"{model}_embeddings_{file_content_hash}"
-    
-    # Check if embeddings are cached
-    cached_embeddings = await get_result(model, cache_key)
-    
-    if cached_embeddings is not None:
-        embedding = cached_embeddings.get("embedding")
-        logger.info(f"Using cached embeddings for {resolved_path}")
-    else:
-        # Extract embeddings based on model type
-        if model.startswith("whisper"):
-            model_size = "base" if "base" in model else "large"
-            embedding = await asyncio.to_thread(extract_whisper_embeddings, str(resolved_path), model_size)
-        elif model == "wav2vec2":
-            embedding = await asyncio.to_thread(extract_wav2vec2_embeddings, str(resolved_path))
-        else:
-            raise HTTPException(status_code=400, detail=f"Embedding extraction not supported for model: {model}")
-        
-        # Cache the embeddings (24 hours TTL)
-        await cache_result(model, cache_key, {"embedding": embedding.tolist()}, ttl=24*60*60)
-        logger.info(f"Cached embeddings for {resolved_path}")
-    
-    # Convert back to numpy array if it was cached as list
-    if isinstance(embedding, list):
-        embedding = np.array(embedding)
+    if not (model.startswith("whisper") or model == "wav2vec2"):
+        raise HTTPException(status_code=400, detail=f"Embedding extraction not supported for model: {model}")
+    embedding = await get_or_compute_embedding(model, resolved_path)
     
     return {
         "model": model,
@@ -1327,7 +1326,7 @@ async def extract_attention_pairs_endpoint(
         model_size = "base" if "base" in model else "large"
         
         # Use your existing attention function as base
-        attention_result = transcribe_whisper_with_attention(str(resolved_path), model_size)
+        attention_result = await asyncio.to_thread(transcribe_whisper_with_attention, str(resolved_path), model_size)
         
         # Check if attention extraction failed (returns None for research integrity)
         if attention_result is None:
@@ -1345,7 +1344,7 @@ async def extract_attention_pairs_endpoint(
             raise HTTPException(status_code=422, detail="Attention data not available for this model/file combination")
         
         # Also get timestamps separately since attention result doesn't include them
-        timestamp_result = transcribe_whisper_with_timestamps(str(resolved_path), model_size)
+        timestamp_result = await asyncio.to_thread(transcribe_whisper_with_timestamps, str(resolved_path), model_size)
         
         # Combine attention and timestamp data
         combined_result = {
