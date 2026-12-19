@@ -85,11 +85,8 @@ const StaticWaveform = ({ audioUrl, duration }: StaticWaveformProps) => {
         audioContext.close();
       } catch (error) {
         console.warn('Failed to generate waveform:', error);
-        // Fallback: create a simple placeholder waveform
-        const fallbackWaveform = Array.from({ length: 100 }, (_, i) => 
-          Math.sin(i * 0.1) * 0.3 + 0.1 + Math.random() * 0.1
-        );
-        setWaveformData(fallbackWaveform);
+        // Draw no waveform rather than an invented one
+        setWaveformData(null);
       } finally {
         setLoading(false);
       }
@@ -282,7 +279,9 @@ export const SaliencyVisualization = ({ selectedFile, model, dataset, originalDa
         try {
           const err = await response.json();
           detail = err?.detail || '';
-        } catch {}
+        } catch {
+          // Body wasn't JSON: fall back to the status code
+        }
         throw new Error(detail || `HTTP error! status: ${response.status}`);
       }
 

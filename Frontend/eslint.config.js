@@ -24,6 +24,8 @@ export default tseslint.config(
         { allowConstantExport: true },
       ],
       "@typescript-eslint/no-unused-vars": "off",
+      // Many API responses are still untyped; flag new `any`s without failing the lint
+      "@typescript-eslint/no-explicit-any": "warn",
     },
   }
 );

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import Plot from 'react-plotly.js';
+import Plot from './Plot';
 import { useEmbedding } from '@/contexts/EmbeddingContext';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -344,17 +344,17 @@ export const ScalersVisualization = ({ model, dataset }: ScalersVisualizationPro
     showlegend: false,
     font: { size: 10, color: '#374151' },
     xaxis: { 
-      title: 'Component 1',
+      title: { text: 'Component 1' },
       gridcolor: '#e5e7eb',
       showgrid: true
     },
     yaxis: { 
-      title: 'Component 2',
+      title: { text: 'Component 2' },
       gridcolor: '#e5e7eb',
       showgrid: true
     },
-    dragmode: selectionMode === 'box' ? 'select' : 'lasso',
-    selectdirection: 'any'
+    dragmode: (selectionMode === 'box' ? 'select' : 'lasso') as 'select' | 'lasso',
+    selectdirection: 'any' as const
   };
 
   const config = {

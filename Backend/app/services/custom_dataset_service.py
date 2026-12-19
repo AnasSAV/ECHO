@@ -52,7 +52,7 @@ class CustomDatasetManager:
         with metadata_file.open("w") as f:
             json.dump(metadata, f, indent=2)
         
-        logger.info(f"Created custom dataset '{dataset_name}' for session {self.session_id}")
+        logger.info(f"Created custom dataset '{dataset_name}'")
         return metadata
     
     def add_file_to_dataset(self, dataset_name: str, filename: str, file_data: bytes) -> Dict:
@@ -109,7 +109,7 @@ class CustomDatasetManager:
         with metadata_file.open("w") as f:
             json.dump(metadata, f, indent=2)
         
-        logger.info(f"Added file '{filename}' to dataset '{dataset_name}' in session {self.session_id}")
+        logger.info(f"Added file '{filename}' to dataset '{dataset_name}'")
         return file_metadata
     
     def list_datasets(self) -> List[Dict]:
@@ -159,7 +159,7 @@ class CustomDatasetManager:
         # Remove all files in the dataset
         try:
             shutil.rmtree(dataset_dir)
-            logger.info(f"Deleted custom dataset '{dataset_name}' from session {self.session_id}")
+            logger.info(f"Deleted custom dataset '{dataset_name}'")
             return True
         except Exception as e:
             logger.error(f"Could not delete dataset {dataset_name}: {e}")
@@ -213,10 +213,10 @@ def cleanup_session_datasets(session_id: str) -> bool:
     
     try:
         shutil.rmtree(session_dir)
-        logger.info(f"Cleaned up session datasets for session {session_id}")
+        logger.info("Cleaned up session datasets")
         return True
     except Exception as e:
-        logger.error(f"Could not cleanup session {session_id}: {e}")
+        logger.error(f"Could not clean up session datasets: {e}")
         return False
 
 

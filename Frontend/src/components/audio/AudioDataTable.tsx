@@ -229,7 +229,7 @@ export const AudioDataTable = ({ selectedRow, onRowSelect, searchQuery, apiData,
   }, [model, dataset]);
 
   const datasetColumnsCommonVoice: ColumnDef<unknown, unknown>[] = useMemo(() => {
-    const baseColumns = [
+    const baseColumns: ColumnDef<unknown, unknown>[] = [
       {
         id: "filename",
         header: "Filename",
@@ -297,7 +297,7 @@ export const AudioDataTable = ({ selectedRow, onRowSelect, searchQuery, apiData,
   }, [getFrom, model, predictionMap, inferenceStatus, shouldShowGroundTruth]);
 
   const datasetColumnsRavdess: ColumnDef<unknown, unknown>[] = useMemo(() => {
-    const baseColumns = [
+    const baseColumns: ColumnDef<unknown, unknown>[] = [
       {
         id: "filename",
         header: "Filename",

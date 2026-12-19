@@ -643,7 +643,7 @@ export const AudioDatasetPanel = ({
       </div>
       
       {/* Upload overlay */}
-      <AudioUploader onUploadSuccess={onUploadSuccess} model={model} />
+      <AudioUploader onUploadSuccess={onUploadSuccess} model={model ?? undefined} />
     </div>
     </TooltipProvider>
   );

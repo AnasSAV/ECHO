@@ -168,11 +168,14 @@ ECHO/
 - `npm run dev` - Start development server
 - `npm run build` - Build for production
 - `npm run lint` - Run ESLint
+- `npm run typecheck` - Type-check (TypeScript strict mode)
+- `npm test` - Run the Vitest component and helper tests
 - `npm run preview` - Preview production build
 
 ### Backend
-- `pytest` - Run backend tests
+- `pytest` - Run backend tests (`pytest -m "not slow"` skips the model-accuracy runs)
 - `uvicorn app.main:app --reload` - Start the API server in development mode
+- Set `LOG_LEVEL=DEBUG` (default `INFO`) for more detailed backend logs
 
 ## Usage
 

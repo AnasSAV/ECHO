@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, useCallback, useMemo } from "react";
-import Plot from "react-plotly.js";
+import { useEffect, useState, useCallback, useMemo } from "react";
+import Plot from "./Plot";
 import { useEmbedding } from "../../contexts/EmbeddingContext";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -32,7 +32,6 @@ interface EmbeddingPlotContentProps {
 
 const EmbeddingPlotContent = ({ selectedMethod, is3D, onPointSelect, onAngleRangeSelect, selectedFile, selectionMode = 'box', onSelectionChange }: EmbeddingPlotContentProps) => {
   const { embeddingData, isLoading, error } = useEmbedding();
-  const plotRef = useRef<any>(null);
   const [selectedPlane, setSelectedPlane] = useState<PlaneType>('none');
   const [angleMin, setAngleMin] = useState<number>(40);
   const [angleMax, setAngleMax] = useState<number>(50);
@@ -45,24 +44,6 @@ const EmbeddingPlotContent = ({ selectedMethod, is3D, onPointSelect, onAngleRang
       setSelectedByAngle([]);
     }
   }, [is3D]);
-
-  // Generate mock data as fallback
-  const generateMockData = () => {
-    const n = 50;
-    const x = [];
-    const y = [];
-    const colors = [];
-    const text = [];
-    
-    for (let i = 0; i < n; i++) {
-      x.push(Math.random() * 20 - 10);
-      y.push(Math.random() * 20 - 10);
-      colors.push(['neutral', 'happy', 'sad', 'angry'][Math.floor(Math.random() * 4)]);
-      text.push(`Sample ${i + 1}`);
-    }
-    
-    return { x, y, colors, text };
-  };
 
   // Handle point selection
   const handlePointClick = useCallback((event: any) => {
@@ -94,7 +75,7 @@ const EmbeddingPlotContent = ({ selectedMethod, is3D, onPointSelect, onAngleRang
     }
   }, [is3D, onSelectionChange]);
 
-  // Use real embedding data if available, otherwise fall back to mock data
+  // Coordinates of the reduced embeddings, if any have been computed
   const getPlotData = () => {
     if (embeddingData && embeddingData.reduced_embeddings && embeddingData.reduced_embeddings.length > 0) {
       const x = embeddingData.reduced_embeddings.map(point => point.coordinates[0]);
@@ -147,13 +128,9 @@ const EmbeddingPlotContent = ({ selectedMethod, is3D, onPointSelect, onAngleRang
       return { x, y, z, colors, text };
     }
     
-    const mockData = generateMockData();
-    if (is3D) {
-      // Generate mock Z coordinates
-      const z = mockData.x.map(() => Math.random() * 20 - 10);
-      return { ...mockData, z };
-    }
-    return mockData;
+    // No embeddings yet: plot nothing rather than invented points
+    const empty = { x: [] as number[], y: [] as number[], colors: [] as string[], text: [] as string[] };
+    return is3D ? { ...empty, z: [] as number[] } : empty;
   };
 
   // Create transparent plane surfaces for 3D visualization
@@ -297,6 +274,16 @@ const EmbeddingPlotContent = ({ selectedMethod, is3D, onPointSelect, onAngleRang
         <div className="text-xs text-red-500 text-center">
           <div className="font-medium">⚠️ Error loading embeddings</div>
           <div className="mt-1">{error}</div>
+        </div>
+      </div>
+    );
+  }
+
+  if (x.length === 0) {
+    return (
+      <div className="h-full flex items-center justify-center p-4">
+        <div className="text-xs text-muted-foreground text-center">
+          No embeddings to plot yet. Select files and run an embedding analysis.
         </div>
       </div>
     );
@@ -586,7 +573,6 @@ const EmbeddingPlotContent = ({ selectedMethod, is3D, onPointSelect, onAngleRang
       )}
       
       <Plot
-        ref={plotRef}
         data={traces}
         layout={layout}
         onClick={handlePointClick}
