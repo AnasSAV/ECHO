@@ -8,6 +8,7 @@ from app.services.saliency_service import generate_saliency
 from app.services.dataset_service import resolve_file
 from app.core.redis import get_result, cache_result
 from app.core.security import resolve_upload_path
+from app.core.cache_keys import file_fingerprint
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -63,12 +64,8 @@ async def generate_saliency_endpoint(http_request: Request, request: SaliencyReq
     if not resolved_path.exists():
         raise HTTPException(status_code=404, detail="Audio file not found")
     
-    import hashlib
-    # Include file size and modification time for better cache key uniqueness
-    file_stat = resolved_path.stat()
-    file_content_hash = hashlib.md5(
-        f"{str(resolved_path)}_{file_stat.st_size}_{file_stat.st_mtime}".encode()
-    ).hexdigest()
+    # Same content fingerprint the inference routes use, so cached predictions are reused
+    file_content_hash = file_fingerprint(resolved_path)
     cache_key = f"saliency_{SALIENCY_SCHEMA_VERSION}_{request.model}_{request.method}_{file_content_hash}"
     
     if not request.no_cache:
