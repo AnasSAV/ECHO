@@ -1,5 +1,6 @@
 from fastapi import APIRouter, HTTPException, UploadFile, File, Form, Request, Depends
-from fastapi.responses import JSONResponse, FileResponse
+from fastapi.responses import JSONResponse
+from app.core.file_responses import ranged_file_response
 from typing import List, Optional
 import logging
 from pathlib import Path
@@ -254,6 +255,7 @@ async def delete_custom_dataset(request: Request, dataset_name: str):
 
 
 @router.get("/dataset/{dataset_name}/files/{filename}")
+@router.head("/dataset/{dataset_name}/files/{filename}")
 async def serve_dataset_file(
     request: Request, 
     dataset_name: str, 
@@ -276,15 +278,11 @@ async def serve_dataset_file(
         }
         media_type = media_type_map.get(file_extension, 'audio/*')
         
-        return FileResponse(
-            path=file_path,
-            media_type=media_type,
-            headers={
-                'Accept-Ranges': 'bytes',
-                'Cache-Control': 'private, max-age=3600',
-                'Content-Disposition': f'inline; filename="{file_path.name}"'
-            }
-        )
+        return ranged_file_response(request, file_path, media_type, headers={
+            'Cache-Control': 'private, max-age=3600',
+            'Content-Disposition': f'inline; filename="{file_path.name}"',
+            'X-Content-Type-Options': 'nosniff',
+        })
         
     except (FileNotFoundError, ValueError):
         raise HTTPException(status_code=404, detail=f"File '{filename}' not found in dataset '{dataset_name}'")

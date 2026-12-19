@@ -1,13 +1,36 @@
+import logging
 import torch
-import torchaudio
-import os
 import uuid
 import librosa
 import numpy as np
+import soundfile as sf
 from pathlib import Path
 from typing import List, Dict, Any, Tuple
 from .dataset_service import resolve_file
 from app.core.security import resolve_upload_path
+
+logger = logging.getLogger(__name__)
+
+MAX_SHIFT_SEMITONES = 6
+MAX_EFFECT_SECONDS = 30  # pitch shift / time stretch input cap, keeps requests bounded
+
+
+def load_audio(path) -> Tuple[torch.Tensor, int]:
+    """Load audio as a float32 tensor [channels, time] without torchaudio/FFmpeg."""
+    try:
+        data, sample_rate = sf.read(str(path), dtype="float32", always_2d=True)  # [time, channels]
+        return torch.from_numpy(np.ascontiguousarray(data.T)), sample_rate
+    except Exception:
+        # Formats libsndfile can't decode (e.g. .m4a) go through librosa/audioread
+        data, sample_rate = librosa.load(str(path), sr=None, mono=False)
+        data = np.atleast_2d(data).astype(np.float32)
+        return torch.from_numpy(data), int(sample_rate)
+
+
+def save_wav(path, waveform: torch.Tensor, sample_rate: int) -> None:
+    """Write a [channels, time] tensor as 16-bit PCM WAV, clipping to [-1, 1]."""
+    audio = waveform.detach().cpu().clamp(-1.0, 1.0).numpy().T  # [time, channels]
+    sf.write(str(path), audio, sample_rate, subtype="PCM_16", format="WAV")
 
 def add_gaussian_noise(waveform, noise_level=0.005):
     """
@@ -42,128 +65,50 @@ def apply_frequency_masking(waveform, sample_rate, mask_freq_start, mask_freq_en
     mask_freq_start: Start frequency in Hz
     mask_freq_end: End frequency in Hz
     """
-    # Convert to frequency domain
-    fft = torch.fft.fft(waveform, dim=-1)
-    freqs = torch.fft.fftfreq(waveform.shape[-1], 1/sample_rate)
-    
-    # Create frequency mask
+    # Real FFT: one bin per non-negative frequency, so zeroing a bin removes it entirely
+    # (a complex FFT would also need the mirrored negative-frequency bins zeroed)
+    n = waveform.shape[-1]
+    spectrum = torch.fft.rfft(waveform, dim=-1)
+    freqs = torch.fft.rfftfreq(n, 1 / sample_rate)
     freq_mask = (freqs >= mask_freq_start) & (freqs <= mask_freq_end)
-    fft[:, freq_mask] = 0
-    
-    # Convert back to time domain
-    masked_waveform = torch.fft.ifft(fft, dim=-1).real
-    
-    return masked_waveform
+    spectrum[:, freq_mask] = 0
+    return torch.fft.irfft(spectrum, n=n, dim=-1)
+
+def _per_channel(waveform, effect) -> torch.Tensor:
+    """Run a librosa effect on each channel; lengths are trimmed to the shortest."""
+    outputs = [effect(channel.numpy()) for channel in waveform]
+    length = min(len(o) for o in outputs)
+    return torch.from_numpy(np.stack([o[:length] for o in outputs]).astype(np.float32))
+
 
 def apply_pitch_shift(waveform, sample_rate, pitch_shift_semitones):
     """
-    Apply pitch shifting to the waveform
-    waveform: Tensor [channels, time]
-    sample_rate: Sample rate of the audio
-    pitch_shift_semitones: Number of semitones to shift (positive = higher, negative = lower)
+    Shift pitch by a number of semitones (clamped to +/-6), keeping duration.
+    waveform: Tensor [channels, time]. Errors propagate so the caller reports them.
     """
-    print(f"DEBUG: apply_pitch_shift called with pitch_shift_semitones={pitch_shift_semitones}, sample_rate={sample_rate}")
-    print(f"DEBUG: Input waveform shape: {waveform.shape}")
-    
-    # Limit pitch shift to reasonable range to avoid performance issues
-    pitch_shift_semitones = max(-6, min(6, pitch_shift_semitones))
-    
-    # Skip if no shift needed
-    if abs(pitch_shift_semitones) < 0.1:
-        print("DEBUG: Skipping pitch shift - too small")
+    n_steps = max(-MAX_SHIFT_SEMITONES, min(MAX_SHIFT_SEMITONES, float(pitch_shift_semitones)))
+    if abs(n_steps) < 0.1:
         return waveform
-    
-    # Limit audio length to prevent infinite processing
-    max_length = sample_rate * 30  # 30 seconds max
-    if waveform.shape[-1] > max_length:
-        print(f"DEBUG: Truncating audio to {max_length} samples to prevent long processing")
-        waveform = waveform[..., :max_length]
-    
-    try:
-        # Use librosa directly as it's more reliable and faster
-        # Convert to numpy for librosa
-        if waveform.dim() > 1:
-            # Take first channel if stereo
-            audio_np = waveform[0].numpy()
-        else:
-            audio_np = waveform.numpy()
-        
-        print(f"DEBUG: Using librosa.effects.pitch_shift with n_steps={pitch_shift_semitones}")
-        print(f"DEBUG: Audio length: {len(audio_np)} samples")
-        
-        # Apply pitch shift using librosa with timeout protection
-        import signal
-        import time
-        
-        def timeout_handler(signum, frame):
-            raise TimeoutError("Pitch shift operation timed out")
-        
-        # Set a timeout of 30 seconds
-        signal.signal(signal.SIGALRM, timeout_handler)
-        signal.alarm(30)
-        
-        try:
-            shifted_audio = librosa.effects.pitch_shift(
-                y=audio_np, 
-                sr=sample_rate, 
-                n_steps=pitch_shift_semitones
-            )
-            signal.alarm(0)  # Cancel the alarm
-            
-            # Convert back to torch tensor
-            result = torch.from_numpy(shifted_audio).unsqueeze(0)  # Add channel dimension
-            print(f"DEBUG: Librosa pitch shift completed successfully, output shape: {result.shape}")
-            return result
-            
-        except TimeoutError:
-            signal.alarm(0)  # Cancel the alarm
-            print("DEBUG: Pitch shift timed out, returning original waveform")
-            return waveform
-            
-    except Exception as e:
-        print(f"DEBUG: Pitch shift failed with error: {e}")
-        print("DEBUG: Returning original waveform")
-        return waveform
+    waveform = waveform[..., : sample_rate * MAX_EFFECT_SECONDS]
+    return _per_channel(waveform, lambda y: librosa.effects.pitch_shift(y=y, sr=sample_rate, n_steps=n_steps))
 
-def apply_time_stretch(waveform, stretch_factor):
+
+def apply_time_stretch(waveform, stretch_factor, sample_rate=None):
     """
-    Apply time stretching to the waveform
-    waveform: Tensor [channels, time]
-    stretch_factor: Factor to stretch time (1.0 = no change, >1.0 = slower, <1.0 = faster)
+    Change duration without changing pitch. stretch_factor is the new duration as a
+    fraction of the original, matching the UI: 0.5 = half as long (2x faster),
+    2.0 = twice as long (2x slower). librosa's rate is the inverse (rate > 1 = faster).
+    waveform: Tensor [channels, time]. Errors propagate so the caller reports them.
     """
-    print(f"DEBUG: apply_time_stretch called with stretch_factor={stretch_factor}")
-    print(f"DEBUG: Input waveform shape: {waveform.shape}")
-    
-    # Skip if no stretch needed
-    if abs(stretch_factor - 1.0) < 0.01:
-        print("DEBUG: Skipping time stretch - factor too close to 1.0")
+    factor = float(stretch_factor)
+    if factor <= 0:
+        raise ValueError("stretch_factor must be positive")
+    if abs(factor - 1.0) < 0.01:
         return waveform
-    
-    try:
-        # Use librosa for time stretching as it's more reliable
-        # Convert to numpy for librosa
-        if waveform.dim() > 1:
-            # Take first channel if stereo
-            audio_np = waveform[0].numpy()
-        else:
-            audio_np = waveform.numpy()
-        
-        print(f"DEBUG: Using librosa.effects.time_stretch with rate={stretch_factor}")
-        # Apply time stretch using librosa
-        stretched_audio = librosa.effects.time_stretch(
-            y=audio_np, 
-            rate=stretch_factor
-        )
-        
-        # Convert back to torch tensor
-        result = torch.from_numpy(stretched_audio).unsqueeze(0)  # Add channel dimension
-        print(f"DEBUG: Time stretch completed successfully, output shape: {result.shape}")
-        return result
-        
-    except Exception as e:
-        print(f"DEBUG: Time stretch failed with error: {e}")
-        print("DEBUG: Returning original waveform")
-        return waveform
+    rate = 1.0 / factor
+    if sample_rate:
+        waveform = waveform[..., : sample_rate * MAX_EFFECT_SECONDS]
+    return _per_channel(waveform, lambda y: librosa.effects.time_stretch(y=y, rate=rate))
 
 def apply_perturbations(waveform, sample_rate, perturbations: List[Dict[str, Any]]) -> Tuple[torch.Tensor, List[Dict[str, Any]]]:
     """
@@ -212,18 +157,16 @@ def apply_perturbations(waveform, sample_rate, perturbations: List[Dict[str, Any
                 
             elif perturbation_type == "pitch_shift":
                 pitch_shift_semitones = params.get("pitch_shift_semitones", 2)
-                print(f"DEBUG: Processing pitch_shift perturbation with {pitch_shift_semitones} semitones")
                 perturbed_waveform = apply_pitch_shift(perturbed_waveform, sample_rate, pitch_shift_semitones)
                 applied_perturbations.append({
                     "type": "pitch_shift",
                     "params": {"pitch_shift_semitones": pitch_shift_semitones},
                     "status": "applied"
                 })
-                print(f"DEBUG: Pitch shift perturbation completed")
                 
             elif perturbation_type == "time_stretch":
                 stretch_factor = params.get("stretch_factor", 1.1)
-                perturbed_waveform = apply_time_stretch(perturbed_waveform, stretch_factor)
+                perturbed_waveform = apply_time_stretch(perturbed_waveform, stretch_factor, sample_rate)
                 applied_perturbations.append({
                     "type": "time_stretch",
                     "params": {"stretch_factor": stretch_factor},
@@ -279,7 +222,7 @@ def perturb_and_save(file_path: str, perturbations: List[Dict[str, Any]], output
     
     # Load the audio file
     try:
-        waveform, sample_rate = torchaudio.load(str(resolved_path))
+        waveform, sample_rate = load_audio(resolved_path)
     except Exception as e:
         return {
             "original_file": file_path,
@@ -296,14 +239,15 @@ def perturb_and_save(file_path: str, perturbations: List[Dict[str, Any]], output
     perturbed_waveform, applied_perturbations = apply_perturbations(waveform, sample_rate, perturbations)
     
     # Generate output filename
-    output_filename = f"{resolved_path.stem}_perturbed_{uuid.uuid4().hex[:8]}{resolved_path.suffix}"
+    # Always WAV: lossless and writable for every input format
+    output_filename = f"{resolved_path.stem}_perturbed_{uuid.uuid4().hex[:8]}.wav"
     output_path = Path(output_dir) / output_filename
     
     # Ensure output directory exists
     Path(output_dir).mkdir(parents=True, exist_ok=True)
     
     # Save the perturbed audio
-    torchaudio.save(str(output_path), perturbed_waveform, sample_rate)
+    save_wav(output_path, perturbed_waveform, sample_rate)
     
     # Calculate duration
     duration_ms = int(perturbed_waveform.shape[-1] / sample_rate * 1000)

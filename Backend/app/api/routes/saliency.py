@@ -7,13 +7,12 @@ from pydantic import BaseModel
 from app.services.saliency_service import generate_saliency
 from app.services.dataset_service import resolve_file
 from app.core.redis import get_result, cache_result
-from app.core.security import resolve_upload_path
+from app.core.security import UPLOAD_DIR, resolve_upload_path
 from app.core.cache_keys import file_fingerprint
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
 
-UPLOAD_DIR = Path("uploads")
 ALLOWED_MODELS = ("whisper-base", "whisper-large", "wav2vec2")
 SALIENCY_SCHEMA_VERSION = "v2"  # bump to bust stale caches after logic changes
 
@@ -98,8 +97,13 @@ async def generate_saliency_endpoint(http_request: Request, request: SaliencyReq
 
 @router.get("/saliency/{method}/{model}/{file_id}")
 async def get_saliency(method: str, model: str, file_id: str):
-    import hashlib
-    cache_key = f"saliency_{model}_{method}_{file_id}"
+    """Return a previously generated saliency result for an uploaded file, if cached."""
+    try:
+        resolved_path = resolve_upload_path(str(UPLOAD_DIR / file_id))
+    except FileNotFoundError:
+        raise HTTPException(status_code=404, detail="Audio file not found")
+    # Must match the key built by /saliency/generate
+    cache_key = f"saliency_{SALIENCY_SCHEMA_VERSION}_{model}_{method}_{file_fingerprint(resolved_path)}"
     
     cached_result = await get_result("saliency", cache_key)
     if cached_result is None:

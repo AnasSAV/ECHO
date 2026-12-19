@@ -57,7 +57,7 @@ ECHO extends the interpretability paradigm to audio models, providing researcher
   - npm or bun package manager
 
 - **Backend**:
-  - Python 3.11
+  - Python 3.11 or newer
   - Docker (for Redis)
 
 ## Installation
@@ -91,9 +91,15 @@ python -m venv .venv
 .venv\Scripts\activate  # On Windows
 source .venv/bin/activate  # On Unix or MacOS
 python -m pip install --upgrade pip
+# NVIDIA GPU: install the matching CUDA build of PyTorch first, e.g. for CUDA 13
+# (also covers ARM64 machines such as DGX Spark):
+#   pip install torch --index-url https://download.pytorch.org/whl/cu130
 pip install -r requirements.txt
+./scripts/get_datasets.sh   # restores the Common Voice and RAVDESS subsets into Backend/data
 uvicorn app.main:app --reload
 ```
+
+The datasets are kept out of the working tree (`Backend/data/` is gitignored) but are stored in the repository history; `scripts/get_datasets.sh` restores them. The RAVDESS subset is licensed CC BY-NC-SA 4.0 (non-commercial use only); Common Voice is CC0.
 
 #### Using Miniconda (alternative)
 ```bash
@@ -103,14 +109,16 @@ conda init cmd.exe
 # Navigate to your project folder
 cd Backend
 
-# Create the environment with Python 3.10
-conda create -n ECHO python=3.10 -y
+# Create the environment with Python 3.11
+conda create -n ECHO python=3.11 -y
 
 # Activate the environment
 conda activate ECHO
 
-# Install dependencies
-conda install -c pytorch -c nvidia -c conda-forge fastapi uvicorn starlette httpx python-multipart python-dotenv pydantic-settings anyio numpy pandas librosa pysoundfile transformers pytorch torchvision torchaudio pytorch-cuda=12.1 redis-py pytest pytest-asyncio requests -y
+# Install PyTorch (pick the CUDA build for your GPU, see pytorch.org), then the rest
+pip install torch --index-url https://download.pytorch.org/whl/cu130
+pip install -r requirements.txt
+./scripts/get_datasets.sh   # on Windows, run this from Git Bash
 
 # Start the backend server
 uvicorn app.main:app --reload
