@@ -8,4 +8,12 @@ class Settings(BaseSettings):
     COOKIE_SAMESITE: str = "lax"  # use "none" on cross-site + https
     COOKIE_DOMAIN: str | None = None
 
+    # Uploads (relative to the backend's working directory)
+    UPLOAD_DIR: str = "uploads"
+    MAX_UPLOAD_MB: int = 100          # per audio file
+    MAX_REQUEST_MB: int = 500         # whole request body (multi-file dataset uploads)
+
+    # Exposes request headers and cookies; never enable outside local debugging.
+    ENABLE_DEBUG_ROUTES: bool = False
+
 settings = Settings()

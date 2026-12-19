@@ -5,6 +5,9 @@ from typing import Dict, List, Optional
 from datetime import datetime
 import librosa
 import hashlib
+import shutil
+
+from app.core.security import is_valid_sid, validate_dataset_name, safe_filename, safe_join
 
 logger = logging.getLogger(__name__)
 
@@ -15,16 +18,22 @@ class CustomDatasetManager:
     """Manages session-based custom datasets"""
     
     def __init__(self, session_id: str):
+        if not is_valid_sid(session_id):
+            raise ValueError("Invalid session")
         self.session_id = session_id
         self.session_dir = SESSIONS_BASE_DIR / session_id
         self.datasets_dir = self.session_dir / "datasets"
         
         # Ensure directories exist
         self.datasets_dir.mkdir(parents=True, exist_ok=True)
+
+    def _dataset_dir(self, dataset_name: str) -> Path:
+        """Validated directory for a dataset; never resolves outside this session."""
+        return safe_join(self.datasets_dir, validate_dataset_name(dataset_name))
     
     def create_dataset(self, dataset_name: str) -> Dict:
         """Create a new custom dataset"""
-        dataset_dir = self.datasets_dir / dataset_name
+        dataset_dir = self._dataset_dir(dataset_name)
         
         if dataset_dir.exists():
             raise ValueError(f"Dataset '{dataset_name}' already exists in this session")
@@ -35,7 +44,6 @@ class CustomDatasetManager:
         metadata = {
             "dataset_name": dataset_name,
             "created_at": datetime.utcnow().isoformat(),
-            "session_id": self.session_id,
             "files": [],
             "total_files": 0
         }
@@ -49,7 +57,7 @@ class CustomDatasetManager:
     
     def add_file_to_dataset(self, dataset_name: str, filename: str, file_data: bytes) -> Dict:
         """Add a file to an existing custom dataset"""
-        dataset_dir = self.datasets_dir / dataset_name
+        dataset_dir = self._dataset_dir(dataset_name)
         metadata_file = dataset_dir / "dataset_metadata.json"
         
         if not dataset_dir.exists() or not metadata_file.exists():
@@ -59,10 +67,11 @@ class CustomDatasetManager:
         with metadata_file.open("r") as f:
             metadata = json.load(f)
         
-        # Generate unique filename to avoid conflicts
+        # Keep only a safe base name, then make it unique within the dataset
+        original_filename = filename
+        filename = safe_filename(filename)
         file_path = dataset_dir / filename
         counter = 1
-        original_filename = filename
         name, ext = Path(filename).stem, Path(filename).suffix
         
         while file_path.exists():
@@ -116,6 +125,7 @@ class CustomDatasetManager:
                     try:
                         with metadata_file.open("r") as f:
                             metadata = json.load(f)
+                            metadata.pop("session_id", None)  # never expose the session token
                             datasets.append(metadata)
                     except Exception as e:
                         logger.warning(f"Could not read metadata for dataset {dataset_dir.name}: {e}")
@@ -124,7 +134,7 @@ class CustomDatasetManager:
     
     def get_dataset_metadata(self, dataset_name: str) -> Optional[Dict]:
         """Get metadata for a specific dataset"""
-        dataset_dir = self.datasets_dir / dataset_name
+        dataset_dir = self._dataset_dir(dataset_name)
         metadata_file = dataset_dir / "dataset_metadata.json"
         
         if not metadata_file.exists():
@@ -132,21 +142,22 @@ class CustomDatasetManager:
         
         try:
             with metadata_file.open("r") as f:
-                return json.load(f)
+                metadata = json.load(f)
+            metadata.pop("session_id", None)  # never expose the session token
+            return metadata
         except Exception as e:
             logger.error(f"Could not read metadata for dataset {dataset_name}: {e}")
             return None
     
     def delete_dataset(self, dataset_name: str) -> bool:
         """Delete a custom dataset and all its files"""
-        dataset_dir = self.datasets_dir / dataset_name
+        dataset_dir = self._dataset_dir(dataset_name)
         
         if not dataset_dir.exists():
             return False
         
         # Remove all files in the dataset
         try:
-            import shutil
             shutil.rmtree(dataset_dir)
             logger.info(f"Deleted custom dataset '{dataset_name}' from session {self.session_id}")
             return True
@@ -156,10 +167,13 @@ class CustomDatasetManager:
     
     def resolve_file_path(self, dataset_name: str, filename: str) -> Path:
         """Resolve the full path to a file in a custom dataset"""
-        dataset_dir = self.datasets_dir / dataset_name
-        file_path = dataset_dir / filename
+        dataset_dir = self._dataset_dir(dataset_name)
+        try:
+            file_path = safe_join(dataset_dir, safe_filename(filename))
+        except ValueError:
+            raise FileNotFoundError(f"File '{filename}' not found in dataset '{dataset_name}'")
         
-        if not file_path.exists():
+        if not file_path.is_file():
             raise FileNotFoundError(f"File '{filename}' not found in dataset '{dataset_name}'")
         
         return file_path
@@ -190,13 +204,14 @@ def get_custom_dataset_manager(session_id: str) -> CustomDatasetManager:
 
 def cleanup_session_datasets(session_id: str) -> bool:
     """Clean up all datasets for a session (called when session expires)"""
+    if not is_valid_sid(session_id):
+        return False
     session_dir = SESSIONS_BASE_DIR / session_id
     
     if not session_dir.exists():
         return True
     
     try:
-        import shutil
         shutil.rmtree(session_dir)
         logger.info(f"Cleaned up session datasets for session {session_id}")
         return True
@@ -210,18 +225,25 @@ def is_custom_dataset(dataset_name: str) -> bool:
     return dataset_name.startswith("custom:")
 
 
-def parse_custom_dataset_name(dataset_name: str) -> tuple[str, str]:
-    """Parse custom dataset name format 'custom:session_id:dataset_name'"""
+def parse_custom_dataset_name(dataset_name: str) -> tuple[Optional[str], str]:
+    """
+    Parse a custom dataset name.
+
+    Current format is 'custom:<dataset_name>' (resolved against the caller's session).
+    The legacy 'custom:<session_id>:<dataset_name>' format is still accepted; callers
+    must check that the embedded session ID matches the request's session.
+    Returns (session_id_or_None, dataset_name).
+    """
     if not is_custom_dataset(dataset_name):
         raise ValueError(f"Not a custom dataset name: {dataset_name}")
-    
-    parts = dataset_name.split(":", 2)
-    if len(parts) != 3:
-        raise ValueError(f"Invalid custom dataset name format: {dataset_name}")
-    
-    return parts[1], parts[2]  # session_id, dataset_name
+
+    rest = dataset_name[len("custom:"):]
+    if ":" in rest:
+        embedded_sid, name = rest.split(":", 1)
+        return embedded_sid, validate_dataset_name(name)
+    return None, validate_dataset_name(rest)
 
 
-def format_custom_dataset_name(session_id: str, dataset_name: str) -> str:
-    """Format a custom dataset name for external use"""
-    return f"custom:{session_id}:{dataset_name}"
+def format_custom_dataset_name(dataset_name: str) -> str:
+    """Format a custom dataset name for external use (no session ID: it is a credential)."""
+    return f"custom:{dataset_name}"

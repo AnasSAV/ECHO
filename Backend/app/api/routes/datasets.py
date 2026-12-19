@@ -17,10 +17,7 @@ logger = logging.getLogger(__name__)
 
 def get_session_id(request: Request) -> str:
     """Extract session ID from request (optional for backwards compatibility)"""
-    session_id = getattr(request.state, 'sid', None)
-    logger.info(f"get_session_id: extracted session_id='{session_id}' from request.state")
-    logger.info(f"get_session_id: request.cookies = {dict(request.cookies)}")
-    return session_id
+    return getattr(request.state, 'sid', None)
 
 
 @router.get("/{dataset}/metadata")
@@ -41,7 +38,6 @@ async def get_dataset_metadata(dataset: str, request: Request) -> JSONResponse:
 
 @router.get("/{dataset}/file/{file_path:path}")
 @router.head("/{dataset}/file/{file_path:path}")
-@router.options("/{dataset}/file/{file_path:path}")
 async def serve_dataset_file(dataset: str, file_path: str, request: Request):
     logger.info(f"serve_dataset_file called: dataset='{dataset}', file_path='{file_path}'")
     try:
@@ -49,7 +45,6 @@ async def serve_dataset_file(dataset: str, file_path: str, request: Request):
         dataset = unquote(dataset)
         logger.info(f"After URL decode: dataset='{dataset}'")
         session_id = get_session_id(request)
-        logger.info(f"Session ID: {session_id}")
         audio_path = resolve_file(dataset, file_path, session_id)
         logger.info(f"Resolved audio path: {audio_path}")
     except ValueError as e:
@@ -68,18 +63,6 @@ async def serve_dataset_file(dataset: str, file_path: str, request: Request):
 
     safe_name = audio_path.name
     file_size = audio_path.stat().st_size
-    
-    # Handle OPTIONS request for CORS preflight
-    if request.method == "OPTIONS":
-        return JSONResponse(
-            content="",
-            headers={
-                "Access-Control-Allow-Origin": "*",
-                "Access-Control-Allow-Methods": "GET, HEAD, OPTIONS",
-                "Access-Control-Allow-Headers": "Range, Accept-Encoding, Origin, X-Requested-With, Content-Type, Accept, Authorization",
-                "Access-Control-Allow-Credentials": "true",
-            }
-        )
     
     # Handle Range requests for better streaming support
     range_header = request.headers.get('range')
@@ -111,11 +94,6 @@ async def serve_dataset_file(dataset: str, file_path: str, request: Request):
                 "Accept-Ranges": "bytes",
                 "Content-Range": f"bytes {start}-{end}/{file_size}",
                 "Content-Length": str(content_length),
-                "Access-Control-Allow-Origin": "*",
-                "Access-Control-Allow-Methods": "GET, HEAD, OPTIONS",
-                "Access-Control-Allow-Headers": "Range, Accept-Encoding, Origin, X-Requested-With, Content-Type, Accept, Authorization",
-                "Access-Control-Allow-Credentials": "true",
-                "Access-Control-Expose-Headers": "Content-Length, Content-Range, Accept-Ranges",
                 "Content-Disposition": f"inline; filename=\"{safe_name}\"",
                 "X-Content-Type-Options": "nosniff",
             }
@@ -136,12 +114,7 @@ async def serve_dataset_file(dataset: str, file_path: str, request: Request):
         media_type=media_type,
         headers={
             "Accept-Ranges": "bytes",
-            "Cache-Control": "public, max-age=3600",
-            "Access-Control-Allow-Origin": "*",
-            "Access-Control-Allow-Methods": "GET, HEAD, OPTIONS",
-            "Access-Control-Allow-Headers": "Range, Accept-Encoding, Origin, X-Requested-With, Content-Type, Accept, Authorization",
-            "Access-Control-Allow-Credentials": "true",
-            "Access-Control-Expose-Headers": "Content-Length, Content-Range, Accept-Ranges",
+            "Cache-Control": "private, max-age=3600",
             "Content-Disposition": f"inline; filename=\"{safe_name}\"",
             "X-Content-Type-Options": "nosniff",
         },

@@ -26,6 +26,7 @@ from app.services.model_loader_service import (
 )
 from app.services.dataset_service import resolve_file
 from app.core.redis import get_result, cache_result
+from app.core.security import resolve_upload_path
 
 router = APIRouter()
 
@@ -39,6 +40,14 @@ DATASET_DIRS = {
     "ravdess": DATA_DIR / "ravdess_subset",
 }
 logger = logging.getLogger(__name__)
+
+
+def _upload_path_or_404(file_path: str) -> Path:
+    """Client-supplied paths may only point at files directly inside uploads/."""
+    try:
+        return resolve_upload_path(file_path)
+    except FileNotFoundError:
+        raise HTTPException(status_code=404, detail="Audio file not found")
 
 
 def get_session_id(request: Request) -> Optional[str]:
@@ -149,7 +158,7 @@ async def run_inference(
     resolved_path: Optional[Path] = None
 
     if file_path:
-        resolved_path = Path(file_path)
+        resolved_path = _upload_path_or_404(file_path)
     elif dataset and dataset_file:
         try:
             # Resolve using service (enforces allowed datasets and basename-only)
@@ -166,7 +175,7 @@ async def run_inference(
         )
 
     if not resolved_path.exists():
-        raise HTTPException(status_code=404, detail=f"Audio file not found: {resolved_path}")
+        raise HTTPException(status_code=404, detail="Audio file not found")
 
     # Create cache key based on model and file path
     file_content_hash = hashlib.md5(str(resolved_path).encode()).hexdigest()
@@ -374,7 +383,7 @@ async def get_whisper_accuracy(request: Request):
         
         # Get file path
         if file_path:
-            resolved_path = Path(file_path)
+            resolved_path = _upload_path_or_404(file_path)
         else:
             resolved_path = resolve_file(dataset, dataset_file, session_id)
         
@@ -701,7 +710,7 @@ async def get_wav2vec2_detailed_prediction(
     # Resolve file path
     resolved_path = None
     if file_path:
-        resolved_path = Path(file_path)
+        resolved_path = _upload_path_or_404(file_path)
     elif dataset and dataset_file:
         try:
             resolved_path = resolve_file(dataset, dataset_file, session_id)
@@ -714,7 +723,7 @@ async def get_wav2vec2_detailed_prediction(
         )
     
     if not resolved_path.exists():
-        raise HTTPException(status_code=404, detail=f"Audio file not found: {resolved_path}")
+        raise HTTPException(status_code=404, detail="Audio file not found")
     
     # Create cache key for detailed predictions (v3 after fixing attention extraction)
     file_content_hash = hashlib.md5(str(resolved_path).encode()).hexdigest()
@@ -953,7 +962,7 @@ async def extract_single_embedding_endpoint(
     # Resolve file path
     resolved_path = None
     if file_path:
-        resolved_path = Path(file_path)
+        resolved_path = _upload_path_or_404(file_path)
     elif dataset and dataset_file:
         try:
             resolved_path = resolve_file(dataset, dataset_file, session_id)
@@ -966,7 +975,7 @@ async def extract_single_embedding_endpoint(
         )
     
     if not resolved_path.exists():
-        raise HTTPException(status_code=404, detail=f"Audio file not found: {resolved_path}")
+        raise HTTPException(status_code=404, detail="Audio file not found")
     
     # Create cache key for embeddings
     file_content_hash = hashlib.md5(str(resolved_path).encode()).hexdigest()
@@ -1191,7 +1200,7 @@ async def get_whisper_with_attention(
     # Resolve file path
     resolved_path = None
     if file_path:
-        resolved_path = Path(file_path)
+        resolved_path = _upload_path_or_404(file_path)
     elif dataset and dataset_file:
         try:
             resolved_path = resolve_file(dataset, dataset_file, session_id)
@@ -1204,7 +1213,7 @@ async def get_whisper_with_attention(
         )
     
     if not resolved_path.exists():
-        raise HTTPException(status_code=404, detail=f"Audio file not found: {resolved_path}")
+        raise HTTPException(status_code=404, detail="Audio file not found")
     
     # Create cache key for attention predictions (v2 to avoid old cache)
     file_content_hash = hashlib.md5(str(resolved_path).encode()).hexdigest()
@@ -1244,11 +1253,6 @@ async def get_whisper_with_attention(
         raise HTTPException(status_code=500, detail=f"Transcription with attention failed: {str(e)}")
 
 
-@router.get("/inferences/attention-pairs-test")
-async def test_attention_pairs():
-    """Test endpoint to verify attention pairs routing works"""
-    return {"status": "Attention pairs endpoint is accessible", "message": "Server is working"}
-
 @router.post("/inferences/attention-pairs")
 async def extract_attention_pairs_endpoint(
     http_request: Request,
@@ -1287,7 +1291,7 @@ async def extract_attention_pairs_endpoint(
         resolved_path: Optional[Path] = None
         
         if file_path:
-            resolved_path = Path(file_path)
+            resolved_path = _upload_path_or_404(file_path)
         elif dataset and dataset_file:
             try:
                 print(f">>> RESOLVING FILE: dataset='{dataset}', file='{dataset_file}', session='{session_id}'")
@@ -1313,7 +1317,7 @@ async def extract_attention_pairs_endpoint(
         
         if not resolved_path.exists():
             logger.error(f"Attention pairs: Audio file not found at {resolved_path}")
-            raise HTTPException(status_code=404, detail=f"Audio file not found: {resolved_path}")
+            raise HTTPException(status_code=404, detail="Audio file not found")
         
         # Additional validation for uploaded files
         if file_path and str(resolved_path).startswith("uploads/"):

@@ -10,6 +10,7 @@ from app.services.custom_dataset_service import (
     format_custom_dataset_name,
     cleanup_session_datasets
 )
+from app.core.security import read_upload_with_limit
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -36,7 +37,7 @@ async def create_custom_dataset(
         metadata = manager.create_dataset(dataset_name)
         
         # Return the formatted dataset name that can be used in other APIs
-        formatted_name = format_custom_dataset_name(session_id, dataset_name)
+        formatted_name = format_custom_dataset_name(dataset_name)
         
         return JSONResponse(
             status_code=201,
@@ -44,7 +45,6 @@ async def create_custom_dataset(
                 "message": "Dataset created successfully",
                 "dataset_name": formatted_name,
                 "original_name": dataset_name,
-                "session_id": session_id,
                 "metadata": metadata
             }
         )
@@ -91,7 +91,7 @@ async def upload_files_to_dataset(
         for file in files:
             try:
                 # Read file data
-                file_data = await file.read()
+                file_data = await read_upload_with_limit(file)
                 
                 # Add file to dataset
                 file_metadata = manager.add_file_to_dataset(
@@ -101,6 +101,8 @@ async def upload_files_to_dataset(
                 )
                 uploaded_files.append(file_metadata)
                 
+            except HTTPException:
+                raise
             except Exception as e:
                 error_msg = f"Failed to upload {file.filename}: {str(e)}"
                 errors.append(error_msg)
@@ -108,7 +110,7 @@ async def upload_files_to_dataset(
         
         # Get updated dataset metadata
         dataset_metadata = manager.get_dataset_metadata(dataset_name)
-        formatted_name = format_custom_dataset_name(session_id, dataset_name)
+        formatted_name = format_custom_dataset_name(dataset_name)
         
         response_data = {
             "message": f"Uploaded {len(uploaded_files)} files successfully",
@@ -145,15 +147,11 @@ async def list_custom_datasets(request: Request):
         
         # Add formatted names for each dataset
         for dataset in datasets:
-            dataset["formatted_name"] = format_custom_dataset_name(
-                session_id, 
-                dataset["dataset_name"]
-            )
+            dataset["formatted_name"] = format_custom_dataset_name(dataset["dataset_name"])
         
         return JSONResponse(
             status_code=200,
             content={
-                "session_id": session_id,
                 "datasets": datasets,
                 "total_datasets": len(datasets)
             }
@@ -177,7 +175,7 @@ async def get_dataset_metadata(request: Request, dataset_name: str):
             raise HTTPException(status_code=404, detail=f"Dataset '{dataset_name}' not found")
         
         # Add formatted name
-        metadata["formatted_name"] = format_custom_dataset_name(session_id, dataset_name)
+        metadata["formatted_name"] = format_custom_dataset_name(dataset_name)
         
         return JSONResponse(
             status_code=200,
@@ -186,6 +184,8 @@ async def get_dataset_metadata(request: Request, dataset_name: str):
         
     except HTTPException:
         raise
+    except ValueError:
+        raise HTTPException(status_code=404, detail=f"Dataset '{dataset_name}' not found")
     except Exception as e:
         logger.error(f"Error getting metadata for dataset {dataset_name}: {e}")
         raise HTTPException(status_code=500, detail=f"Failed to get dataset metadata: {str(e)}")
@@ -203,7 +203,7 @@ async def list_dataset_files(request: Request, dataset_name: str):
         if not metadata:
             raise HTTPException(status_code=404, detail=f"Dataset '{dataset_name}' not found")
         
-        formatted_name = format_custom_dataset_name(session_id, dataset_name)
+        formatted_name = format_custom_dataset_name(dataset_name)
         
         return JSONResponse(
             status_code=200,
@@ -217,6 +217,8 @@ async def list_dataset_files(request: Request, dataset_name: str):
         
     except HTTPException:
         raise
+    except ValueError:
+        raise HTTPException(status_code=404, detail=f"Dataset '{dataset_name}' not found")
     except Exception as e:
         logger.error(f"Error listing files for dataset {dataset_name}: {e}")
         raise HTTPException(status_code=500, detail=f"Failed to list dataset files: {str(e)}")
@@ -238,13 +240,14 @@ async def delete_custom_dataset(request: Request, dataset_name: str):
             status_code=200,
             content={
                 "message": f"Dataset '{dataset_name}' deleted successfully",
-                "dataset_name": dataset_name,
-                "session_id": session_id
+                "dataset_name": dataset_name
             }
         )
         
     except HTTPException:
         raise
+    except ValueError:
+        raise HTTPException(status_code=404, detail=f"Dataset '{dataset_name}' not found")
     except Exception as e:
         logger.error(f"Error deleting dataset {dataset_name}: {e}")
         raise HTTPException(status_code=500, detail=f"Failed to delete dataset: {str(e)}")
@@ -278,15 +281,12 @@ async def serve_dataset_file(
             media_type=media_type,
             headers={
                 'Accept-Ranges': 'bytes',
-                'Cache-Control': 'public, max-age=3600',
-                'Access-Control-Allow-Origin': '*',
-                'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS',
-                'Access-Control-Allow-Headers': 'Range, Accept-Encoding',
-                'Content-Disposition': f'inline; filename="{filename}"'
+                'Cache-Control': 'private, max-age=3600',
+                'Content-Disposition': f'inline; filename="{file_path.name}"'
             }
         )
         
-    except FileNotFoundError:
+    except (FileNotFoundError, ValueError):
         raise HTTPException(status_code=404, detail=f"File '{filename}' not found in dataset '{dataset_name}'")
     except Exception as e:
         logger.error(f"Error serving file {filename} from dataset {dataset_name}: {e}")
@@ -305,7 +305,6 @@ async def cleanup_session(request: Request):
             status_code=200,
             content={
                 "message": f"Session cleanup {'successful' if success else 'failed'}",
-                "session_id": session_id,
                 "success": success
             }
         )

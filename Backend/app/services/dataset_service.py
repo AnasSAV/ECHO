@@ -40,23 +40,26 @@ def calculate_audio_duration(audio_path: Path) -> float:
         logger.warning(f"Could not calculate duration for {audio_path}: {e}")
         return 0.0
 
+def _custom_manager(dataset: str, session_id: Optional[str]):
+    """
+    Return (manager, dataset_name) for a custom dataset owned by the caller's session.
+    A dataset is only ever resolved inside the requesting session; a legacy name that
+    embeds a different session ID is treated as not found.
+    """
+    if not session_id:
+        raise ValueError("session_id is required for custom datasets")
+    embedded_sid, dataset_name = parse_custom_dataset_name(dataset)
+    if embedded_sid is not None and embedded_sid != session_id:
+        raise FileNotFoundError(f"Custom dataset not found: {dataset_name}")
+    return get_custom_dataset_manager(session_id), dataset_name
+
+
 def load_metadata(dataset: str, session_id: Optional[str] = None) -> List[Dict[str, str]]:
     """Load metadata for both global and custom datasets"""
     
     # Handle custom datasets
     if is_custom_dataset(dataset):
-        if not session_id:
-            raise ValueError("session_id is required for custom datasets")
-        
-        session_id_from_name, dataset_name = parse_custom_dataset_name(dataset)
-        logger.info(f"Custom dataset metadata: session_id_from_name='{session_id_from_name}', current_session_id='{session_id}'")
-        if session_id_from_name != session_id:
-            logger.warning(f"Session ID mismatch in metadata: dataset has '{session_id_from_name}' but request has '{session_id}'")
-            # Use the dataset's session ID instead
-            manager = get_custom_dataset_manager(session_id_from_name)
-            return manager.get_dataset_files_as_csv_format(dataset_name)
-        
-        manager = get_custom_dataset_manager(session_id)
+        manager, dataset_name = _custom_manager(dataset, session_id)
         return manager.get_dataset_files_as_csv_format(dataset_name)
     
     # Handle global datasets (existing logic)
@@ -107,22 +110,7 @@ def resolve_file(dataset: str, file_path: str, session_id: Optional[str] = None)
     
     # Handle custom datasets
     if is_custom_dataset(dataset):
-        if not session_id:
-            raise ValueError("session_id is required for custom datasets")
-        
-        session_id_from_name, dataset_name = parse_custom_dataset_name(dataset)
-        logger.info(f"Custom dataset: session_id_from_name='{session_id_from_name}', current_session_id='{session_id}'")
-        if session_id_from_name != session_id:
-            logger.warning(f"Session ID mismatch: dataset has '{session_id_from_name}' but request has '{session_id}'")
-            # For debugging, let's check if the file exists with the dataset's session ID
-            manager = get_custom_dataset_manager(session_id_from_name)
-            try:
-                return manager.resolve_file_path(dataset_name, file_path)
-            except Exception as e:
-                logger.error(f"Could not resolve file with dataset session ID: {e}")
-                raise ValueError(f"Session ID mismatch for custom dataset. Dataset session: {session_id_from_name}, Request session: {session_id}")
-        
-        manager = get_custom_dataset_manager(session_id)
+        manager, dataset_name = _custom_manager(dataset, session_id)
         return manager.resolve_file_path(dataset_name, file_path)
     
     # Handle global datasets (existing logic)

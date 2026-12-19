@@ -184,7 +184,10 @@ class TestResultsCachePerformance:
     async def test_cache_batch_operations(self, client):
         """Test cache performance with batch operations."""
         batch_size = 10
-        
+
+        # Results are scoped per session: establish one before firing concurrent requests
+        await client.get("/session")
+
         # Store batch of results
         store_tasks = []
         for i in range(batch_size):

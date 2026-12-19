@@ -7,6 +7,7 @@ import numpy as np
 from pathlib import Path
 from typing import List, Dict, Any, Tuple
 from .dataset_service import resolve_file
+from app.core.security import resolve_upload_path
 
 def add_gaussian_noise(waveform, noise_level=0.005):
     """
@@ -258,15 +259,13 @@ def perturb_and_save(file_path: str, perturbations: List[Dict[str, Any]], output
     """
     # Resolve the file path - handle both dataset files and uploaded files
     try:
-        if dataset and not Path(file_path).is_absolute():
-            # This is a dataset file, resolve it using the dataset service
+        if dataset:
+            # Dataset file: resolved by name inside that dataset (built-in or own custom)
             resolved_path = resolve_file(dataset, file_path, session_id)
         else:
-            # This is an uploaded file or absolute path
-            resolved_path = Path(file_path)
-            if not resolved_path.exists():
-                raise FileNotFoundError(f"Audio file not found: {file_path}")
-    except FileNotFoundError as e:
+            # Uploaded file: must sit directly inside uploads/
+            resolved_path = resolve_upload_path(file_path)
+    except (FileNotFoundError, ValueError) as e:
         return {
             "original_file": file_path,
             "perturbed_file": "",
@@ -297,8 +296,7 @@ def perturb_and_save(file_path: str, perturbations: List[Dict[str, Any]], output
     perturbed_waveform, applied_perturbations = apply_perturbations(waveform, sample_rate, perturbations)
     
     # Generate output filename
-    input_path = Path(file_path)
-    output_filename = f"{input_path.stem}_perturbed_{uuid.uuid4().hex[:8]}{input_path.suffix}"
+    output_filename = f"{resolved_path.stem}_perturbed_{uuid.uuid4().hex[:8]}{resolved_path.suffix}"
     output_path = Path(output_dir) / output_filename
     
     # Ensure output directory exists
