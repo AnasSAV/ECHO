@@ -2,7 +2,6 @@ from fastapi import APIRouter, HTTPException, Body, Request
 import inspect
 import asyncio
 import logging
-import hashlib
 import difflib
 import re
 import string
@@ -27,6 +26,7 @@ from app.services.model_loader_service import (
 from app.services.dataset_service import resolve_file
 from app.core.redis import get_result, cache_result
 from app.core.security import resolve_upload_path
+from app.core.cache_keys import file_fingerprint
 
 router = APIRouter()
 
@@ -113,7 +113,7 @@ async def check_batch_cache(
             resolved_path = resolve_file(dataset, filename, session_id)
             
             # Create cache key
-            file_content_hash = hashlib.md5(str(resolved_path).encode()).hexdigest()
+            file_content_hash = file_fingerprint(resolved_path)
             cache_key = f"{model}_{file_content_hash}"
             
             # Check cache
@@ -178,7 +178,7 @@ async def run_inference(
         raise HTTPException(status_code=404, detail="Audio file not found")
 
     # Create cache key based on model and file path
-    file_content_hash = hashlib.md5(str(resolved_path).encode()).hexdigest()
+    file_content_hash = file_fingerprint(resolved_path)
     cache_key = f"{model}_{file_content_hash}"
     
     # Check if result is cached
@@ -240,29 +240,11 @@ async def batch_whisper_analysis(request: Request):
                         continue
                 
                 # Create cache key (same as used in regular inference)
-                file_content_hash = hashlib.md5(str(file_path).encode()).hexdigest()
+                file_content_hash = file_fingerprint(file_path)
                 cache_key = f"{model}_{file_content_hash}"
                 
                 # Try to get from cache first
                 cached_result = await get_result(model, cache_key)
-                
-                # If not found and this is a custom dataset with session mismatch, try alternative cache keys
-                if cached_result is None and dataset and dataset.startswith('custom:'):
-                    from app.services.custom_dataset_service import parse_custom_dataset_name
-                    try:
-                        session_id_from_name, dataset_name = parse_custom_dataset_name(dataset)
-                        if session_id_from_name != session_id:
-                            # Try cache key with the original session ID path
-                            from app.services.custom_dataset_service import get_custom_dataset_manager
-                            original_manager = get_custom_dataset_manager(session_id_from_name)
-                            original_file_path = original_manager.resolve_file_path(dataset_name, filename)
-                            original_hash = hashlib.md5(str(original_file_path).encode()).hexdigest()
-                            original_cache_key = f"{model}_{original_hash}"
-                            cached_result = await get_result(model, original_cache_key)
-                            if cached_result is not None:
-                                logger.info(f"Found cached result using original session path for {filename}")
-                    except Exception as e:
-                        logger.warning(f"Could not try alternative cache key for {filename}: {e}")
                 
                 transcript = None
                 if cached_result is not None:
@@ -391,7 +373,7 @@ async def get_whisper_accuracy(request: Request):
             raise HTTPException(status_code=404, detail="Audio file not found")
         
         # Create cache key and get cached prediction
-        file_content_hash = hashlib.md5(str(resolved_path).encode()).hexdigest()
+        file_content_hash = file_fingerprint(resolved_path)
         cache_key = f"{model}_{file_content_hash}"
         
         cached_result = await get_result(model, cache_key)
@@ -618,7 +600,7 @@ async def batch_wav2vec2_prediction(request: Request):
                         continue
                 
                 # Create cache key
-                file_content_hash = hashlib.md5(str(file_path).encode()).hexdigest()
+                file_content_hash = file_fingerprint(file_path)
                 cache_key = f"wav2vec2_detailed_{file_content_hash}"
                 
                 # Check cache first
@@ -726,7 +708,7 @@ async def get_wav2vec2_detailed_prediction(
         raise HTTPException(status_code=404, detail="Audio file not found")
     
     # Create cache key for detailed predictions (v3 after fixing attention extraction)
-    file_content_hash = hashlib.md5(str(resolved_path).encode()).hexdigest()
+    file_content_hash = file_fingerprint(resolved_path)
     cache_key = f"wav2vec2_detailed_attention_v3_{file_content_hash}"
     
     # Check if result is cached
@@ -851,7 +833,7 @@ async def extract_embeddings_endpoint(
             resolved_path = resolve_file(dataset, filename, session_id)
             
             # Create cache key for embeddings
-            file_content_hash = hashlib.md5(str(resolved_path).encode()).hexdigest()
+            file_content_hash = file_fingerprint(resolved_path)
             cache_key = f"{model}_embeddings_{file_content_hash}"
             
             # Check if embeddings are cached
@@ -978,7 +960,7 @@ async def extract_single_embedding_endpoint(
         raise HTTPException(status_code=404, detail="Audio file not found")
     
     # Create cache key for embeddings
-    file_content_hash = hashlib.md5(str(resolved_path).encode()).hexdigest()
+    file_content_hash = file_fingerprint(resolved_path)
     cache_key = f"{model}_embeddings_{file_content_hash}"
     
     # Check if embeddings are cached
@@ -1053,7 +1035,7 @@ async def batch_audio_frequency_analysis(request: Request):
                     logger.info(f"Using upload file path: {file_path}")
                 
                 # Create cache key for audio frequency features
-                file_content_hash = hashlib.md5(str(file_path).encode()).hexdigest()
+                file_content_hash = file_fingerprint(file_path)
                 cache_key = f"audio_frequency_{file_content_hash}"
                 
                 # Check cache first
@@ -1216,7 +1198,7 @@ async def get_whisper_with_attention(
         raise HTTPException(status_code=404, detail="Audio file not found")
     
     # Create cache key for attention predictions (v2 to avoid old cache)
-    file_content_hash = hashlib.md5(str(resolved_path).encode()).hexdigest()
+    file_content_hash = file_fingerprint(resolved_path)
     cache_key = f"{model}_attention_v2_{file_content_hash}"
     
     # Check if result is cached
@@ -1326,7 +1308,7 @@ async def extract_attention_pairs_endpoint(
             logger.info(f"Processing dataset file for attention pairs: dataset={dataset}, file={dataset_file}")
         
         # Create cache key following your pattern
-        file_content_hash = hashlib.md5(str(resolved_path).encode()).hexdigest()
+        file_content_hash = file_fingerprint(resolved_path)
         cache_key = f"{model}_attention_pairs_{file_content_hash}_l{layer_idx}_h{head_idx}"
         
         # Check cache following your pattern
