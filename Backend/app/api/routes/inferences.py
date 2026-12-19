@@ -233,9 +233,11 @@ async def batch_whisper_analysis(request: Request):
                 if dataset:
                     file_path = resolve_file(dataset, filename, session_id)
                 else:
-                    file_path = UPLOAD_DIR / filename
-                    if not file_path.exists():
-                        print(f"Warning: File not found: {file_path}")
+                    try:
+                        # Only files directly inside uploads/ (no absolute paths or ../)
+                        file_path = resolve_upload_path(str(UPLOAD_DIR / str(filename)))
+                    except FileNotFoundError:
+                        logger.warning("Upload not found: %s", filename)
                         missing_count += 1
                         continue
                 
@@ -594,9 +596,11 @@ async def batch_wav2vec2_prediction(request: Request):
                 if dataset:
                     file_path = resolve_file(dataset, filename, session_id)
                 else:
-                    file_path = UPLOAD_DIR / filename
-                    if not file_path.exists():
-                        print(f"Warning: File not found: {file_path}")
+                    try:
+                        # Only files directly inside uploads/ (no absolute paths or ../)
+                        file_path = resolve_upload_path(str(UPLOAD_DIR / str(filename)))
+                    except FileNotFoundError:
+                        logger.warning("Upload not found: %s", filename)
                         continue
                 
                 # Create cache key
@@ -1028,9 +1032,11 @@ async def batch_audio_frequency_analysis(request: Request):
                     file_path = resolve_file(dataset, filename, session_id)
                     logger.info(f"Resolved file path: {file_path}")
                 else:
-                    file_path = UPLOAD_DIR / filename
-                    if not file_path.exists():
-                        logger.warning(f"File not found: {file_path}")
+                    try:
+                        # Only files directly inside uploads/ (no absolute paths or ../)
+                        file_path = resolve_upload_path(str(UPLOAD_DIR / str(filename)))
+                    except FileNotFoundError:
+                        logger.warning("Upload not found: %s", filename)
                         continue
                     logger.info(f"Using upload file path: {file_path}")
                 

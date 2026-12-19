@@ -285,3 +285,13 @@ async def test_upload_rejects_files_over_limit(client, monkeypatch):
     )
     assert r.status_code == 413
     assert set(UPLOAD_DIR.iterdir()) == before
+
+
+@pytest.mark.parametrize("endpoint", ["audio-frequency-batch", "wav2vec2-batch", "whisper-batch"])
+async def test_batch_endpoints_reject_paths_outside_uploads(client, endpoint, tmp_path):
+    outside = tmp_path / "outside.wav"
+    outside.write_bytes(_wav_bytes())
+    names = [str(outside), "../README.md", "../../../etc/hostname", "sessions"]
+    r = await client.post(f"/inferences/{endpoint}", json={"filenames": names})
+    # Nothing outside uploads/ is processed, so the batch has no usable files
+    assert r.status_code == 404
