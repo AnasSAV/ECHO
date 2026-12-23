@@ -1,8 +1,5 @@
 """Whisper transcripts: batch term analysis and accuracy against ground truth."""
-import difflib
 import logging
-import re
-import string
 
 import pandas as pd
 from fastapi import APIRouter, HTTPException, Request
@@ -13,6 +10,7 @@ from app.core.cache_keys import file_fingerprint
 from app.core.redis import get_result
 from app.core.security import UPLOAD_DIR, resolve_upload_path
 from app.services.dataset_service import DATA_DIR, resolve_file
+from app.services.metrics import transcript_metrics
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -271,95 +269,9 @@ async def get_whisper_accuracy(request: Request):
         if not ground_truth:
             logger.debug(f"No ground truth found for dataset: {dataset}, file: {dataset_file}. Continuing without accuracy metrics.")
         
-        # Calculate accuracy metrics
-        def calculate_accuracy(predicted, ground_truth):
-            # Clean and normalize both strings
-            def clean_text(text):
-                # Convert to lowercase
-                text = text.lower()
-                # Remove punctuation
-                text = text.translate(str.maketrans('', '', string.punctuation))
-                # Remove extra whitespace and normalize
-                text = re.sub(r'\s+', ' ', text).strip()
-                return text
-            
-            pred_clean = clean_text(predicted)
-            truth_clean = clean_text(ground_truth)
-            
-            # Split into words for word-based metrics
-            pred_words = pred_clean.split()
-            truth_words = truth_clean.split()
-            
-            # Character-based similarity (after cleaning)
-            char_similarity = difflib.SequenceMatcher(None, pred_clean, truth_clean).ratio()
-            
-            # Word-based similarity (after cleaning)
-            word_similarity = difflib.SequenceMatcher(None, pred_words, truth_words).ratio()
-            
-            # Exact match accuracy
-            exact_match = 1.0 if pred_clean == truth_clean else 0.0
-            
-            # Levenshtein distance (character-level)
-            def levenshtein_distance(s1, s2):
-                if len(s1) < len(s2):
-                    return levenshtein_distance(s2, s1)
-                if len(s2) == 0:
-                    return len(s1)
-                
-                previous_row = list(range(len(s2) + 1))
-                for i, c1 in enumerate(s1):
-                    current_row = [i + 1]
-                    for j, c2 in enumerate(s2):
-                        insertions = previous_row[j + 1] + 1
-                        deletions = current_row[j] + 1
-                        substitutions = previous_row[j] + (c1 != c2)
-                        current_row.append(min(insertions, deletions, substitutions))
-                    previous_row = current_row
-                
-                return previous_row[-1]
-            
-            lev_dist = levenshtein_distance(pred_clean, truth_clean)
-            
-            # Word Error Rate (WER) - standard ASR metric
-            def calculate_wer(predicted_words, reference_words):
-                # This is a simplified WER calculation using edit distance on word level
-                if len(reference_words) == 0:
-                    return 1.0 if len(predicted_words) > 0 else 0.0
-                
-                # Calculate word-level edit distance
-                word_lev_dist = levenshtein_distance(predicted_words, reference_words)
-                wer = word_lev_dist / len(reference_words)
-                return min(wer, 1.0)  # Cap at 1.0
-            
-            # Character Error Rate (CER)
-            def calculate_cer(predicted_chars, reference_chars):
-                if len(reference_chars) == 0:
-                    return 1.0 if len(predicted_chars) > 0 else 0.0
-                
-                char_lev_dist = levenshtein_distance(predicted_chars, reference_chars)
-                cer = char_lev_dist / len(reference_chars)
-                return min(cer, 1.0)  # Cap at 1.0
-            
-            wer = calculate_wer(pred_words, truth_words)
-            cer = calculate_cer(pred_clean, truth_clean)
-            
-            # Overall accuracy based on word similarity (most intuitive)
-            accuracy_percentage = word_similarity * 100
-            
-            return {
-                "accuracy_percentage": accuracy_percentage,
-                "word_error_rate": wer,
-                "character_error_rate": cer,
-                "levenshtein_distance": lev_dist,
-                "exact_match": exact_match,
-                "character_similarity": char_similarity * 100,
-                "word_count_predicted": len(pred_words),
-                "word_count_truth": len(truth_words)
-            }
-        
         # Calculate accuracy metrics only if ground truth is available
         if has_ground_truth:
-            accuracy_metrics = calculate_accuracy(predicted_transcript, ground_truth)
+            accuracy_metrics = transcript_metrics(predicted_transcript, ground_truth)
             return {
                 "predicted_transcript": predicted_transcript,
                 "ground_truth": ground_truth,

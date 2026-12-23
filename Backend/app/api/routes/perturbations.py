@@ -63,7 +63,8 @@ async def apply_perturbations(http_request: Request, request: PerturbRequest):
         raise HTTPException(status_code=500, detail=f"Failed to apply perturbations: {str(e)}")
 
     if not result["success"]:
-        raise HTTPException(status_code=404, detail=result["error"])
+        # The file couldn't be found or read, or a perturbation couldn't be applied to it
+        raise HTTPException(status_code=422 if result["applied_perturbations"] else 404, detail=result["error"])
 
     # The perturbed copy belongs to the session that created it
     await r.record_upload(session_id, Path(result["perturbed_file"]).name)

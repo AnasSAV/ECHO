@@ -32,13 +32,28 @@ def save_wav(path, waveform: torch.Tensor, sample_rate: int) -> None:
     audio = waveform.detach().cpu().clamp(-1.0, 1.0).numpy().T  # [time, channels]
     sf.write(str(path), audio, sample_rate, subtype="PCM_16", format="WAV")
 
-def add_gaussian_noise(waveform, noise_level=0.005):
+DEFAULT_SNR_DB = 20
+
+
+def add_noise_at_snr(waveform, snr_db: float):
     """
+    Add white noise `snr_db` decibels quieter than the clip (0 = equally loud), so the same
+    setting is equally hard on quiet and loud recordings.
     waveform: Tensor [channels, time]
-    noise_level: Standard deviation of noise
     """
-    noise = torch.randn_like(waveform) * noise_level
-    return waveform + noise
+    power = waveform.pow(2).mean()
+    if power <= 1e-10:
+        raise ValueError("The clip is silent, so noise can't be set relative to it")
+    noise = torch.randn_like(waveform)
+    noisy = waveform + noise * torch.sqrt(power / 10 ** (float(snr_db) / 10) / noise.pow(2).mean())
+    # Turn the result down instead of clipping it, which would change the noise level
+    peak = noisy.abs().max()
+    return noisy / peak if peak > 1 else noisy
+
+
+def add_gaussian_noise(waveform, noise_level=0.005):
+    """Add noise of a fixed standard deviation, whatever the clip's loudness."""
+    return waveform + torch.randn_like(waveform) * noise_level
 
 def apply_time_masking(waveform, mask_start_percent, mask_end_percent):
     """
@@ -127,11 +142,15 @@ def apply_perturbations(waveform, sample_rate, perturbations: List[Dict[str, Any
         
         try:
             if perturbation_type == "noise":
-                noise_level = params.get("noise_level", 0.005)
-                perturbed_waveform = add_gaussian_noise(perturbed_waveform, noise_level)
+                if "noise_level" in params and "snr_db" not in params:
+                    noise_params = {"noise_level": params["noise_level"]}
+                    perturbed_waveform = add_gaussian_noise(perturbed_waveform, noise_params["noise_level"])
+                else:
+                    noise_params = {"snr_db": params.get("snr_db", DEFAULT_SNR_DB)}
+                    perturbed_waveform = add_noise_at_snr(perturbed_waveform, noise_params["snr_db"])
                 applied_perturbations.append({
                     "type": "noise",
-                    "params": {"noise_level": noise_level},
+                    "params": noise_params,
                     "status": "applied"
                 })
                 
@@ -237,6 +256,19 @@ def perturb_and_save(file_path: str, perturbations: List[Dict[str, Any]], output
     
     # Apply perturbations
     perturbed_waveform, applied_perturbations = apply_perturbations(waveform, sample_rate, perturbations)
+    failed = [p for p in applied_perturbations if p["status"] != "applied"]
+    if failed:
+        # A copy with only some of the changes would be compared as if it had all of them
+        return {
+            "original_file": file_path,
+            "perturbed_file": "",
+            "filename": "",
+            "duration_ms": 0,
+            "sample_rate": sample_rate,
+            "applied_perturbations": applied_perturbations,
+            "success": False,
+            "error": "; ".join(f"{p['type']}: {p.get('error', p['status'])}" for p in failed)
+        }
     
     # Generate output filename
     # Always WAV: lossless and writable for every input format

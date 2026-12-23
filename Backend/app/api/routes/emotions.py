@@ -9,6 +9,7 @@ from app.api.common import get_session_id, upload_path_or_404
 from app.core.cache_keys import file_fingerprint
 from app.core.redis import cache_result, get_result
 from app.core.security import UPLOAD_DIR, resolve_upload_path
+from app.core.settings import settings
 from app.services.dataset_service import DATA_DIR, resolve_file
 from app.services.model_loader_service import (
     predict_emotion_wave2vec,
@@ -17,6 +18,42 @@ from app.services.model_loader_service import (
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
+
+# RAVDESS names two emotions differently from the model, and has one ("calm") it can't predict
+RAVDESS_TO_MODEL_LABEL = {"fearful": "fear", "surprised": "surprise"}
+
+
+def _cache_version() -> str:
+    # v4: calibrated probabilities, which depend on the temperature
+    return f"v4_t{settings.EMOTION_TEMPERATURE:g}"
+
+
+def _with_ground_truth(result: dict, dataset, dataset_file) -> dict:
+    """The prediction plus the dataset's own label, whether the model knows it, and if it matches."""
+    label = _ravdess_label(dataset_file) if dataset == "ravdess" and dataset_file else None
+    model_label = RAVDESS_TO_MODEL_LABEL.get(label, label)
+    known = model_label in result["probabilities"] if label else None
+    return {
+        **result,
+        "ground_truth_emotion": label,
+        "ground_truth_known_to_model": known,
+        "is_correct": result["predicted_emotion"] == model_label if known else None,
+        # The model was trained on RAVDESS, so being right here says little about new recordings
+        "dataset_in_training": dataset == "ravdess",
+        "calibrated": settings.EMOTION_TEMPERATURE != 1,
+    }
+
+
+def _ravdess_label(dataset_file: str):
+    metadata_path = DATA_DIR / "ravdess_subset" / "ravdess_subset_metadata.csv"
+    if not metadata_path.exists():
+        return None
+    df = pd.read_csv(metadata_path)
+    rows = df[df["filename"] == dataset_file]
+    for column in ("emotion", "label", "category"):
+        if column in df.columns and not rows.empty:
+            return str(rows.iloc[0][column]).strip().lower()
+    return None
 
 
 @router.post("/inferences/wav2vec2-batch")
@@ -58,7 +95,7 @@ async def batch_wav2vec2_prediction(request: Request):
                 
                 # Create cache key
                 file_content_hash = file_fingerprint(file_path)
-                cache_key = f"wav2vec2_detailed_{file_content_hash}"
+                cache_key = f"wav2vec2_detailed_{_cache_version()}_{file_content_hash}"
                 
                 # Check cache first
                 cached_result = await get_result("wav2vec2", cache_key)
@@ -164,9 +201,8 @@ async def get_wav2vec2_detailed_prediction(
     if not resolved_path.exists():
         raise HTTPException(status_code=404, detail="Audio file not found")
     
-    # Create cache key for detailed predictions (v3 after fixing attention extraction)
     file_content_hash = file_fingerprint(resolved_path)
-    cache_key = f"wav2vec2_detailed_attention_v3_{file_content_hash}"
+    cache_key = f"wav2vec2_detailed_attention_{_cache_version()}_{file_content_hash}"
     
     # Check if result is cached
     cached_result = await get_result("wav2vec2", cache_key)
@@ -184,7 +220,7 @@ async def get_wav2vec2_detailed_prediction(
             # Debug: Check if cached result has attention
             cached_layers = len(cached_prediction.get("attention", [])) if cached_has_attention else 0
             logger.info(f"Returning cached wav2vec2 result - has attention: {cached_has_attention}, layers: {cached_layers}")
-            return cached_prediction
+            return _with_ground_truth(cached_prediction, dataset, dataset_file)
     
     # Get detailed prediction with probabilities and conditionally include attention
     try:
@@ -197,28 +233,6 @@ async def get_wav2vec2_detailed_prediction(
             # Ensure the result has the expected structure
             if "attention" not in detailed_result:
                 detailed_result["attention"] = None
-        
-        # Try to get ground truth emotion if we have dataset information
-        ground_truth_emotion = ""
-        if dataset and dataset_file:
-            # Only try to get emotion ground truth from RAVDESS dataset
-            if dataset == "ravdess":
-                metadata_path = DATA_DIR / "ravdess_subset" / "ravdess_subset_metadata.csv"
-                if metadata_path.exists():
-                    df = pd.read_csv(metadata_path)
-                    file_rows = df[df['filename'] == dataset_file]
-                    if not file_rows.empty:
-                        # Try different column names for emotion
-                        for col in ['emotion', 'label', 'category']:
-                            if col in df.columns:
-                                ground_truth_emotion = str(file_rows.iloc[0][col])
-                                break
-        
-        # Add ground truth to the result if available
-        if ground_truth_emotion:
-            detailed_result["ground_truth_emotion"] = ground_truth_emotion
-        else:
-            detailed_result["ground_truth_emotion"] = None
         
         # Cache the detailed result without attention data to avoid memory issues
         cache_data = detailed_result.copy()
@@ -237,21 +251,8 @@ async def get_wav2vec2_detailed_prediction(
             attention_shape = f"layers: {len(detailed_result['attention'])}"
             logger.info(f"Attention shape: {attention_shape}")
         
-        return detailed_result
+        return _with_ground_truth(detailed_result, dataset, dataset_file)
         
     except Exception as e:
-        logger.error(f"Error getting detailed wav2vec2 prediction: {str(e)}")
-        import traceback
-        logger.error(f"Full traceback: {traceback.format_exc()}")
-        
-        # Return a fallback response instead of raising 500 error
-        fallback_result = {
-            "predicted_emotion": "unknown",
-            "probabilities": {"unknown": 1.0},
-            "confidence": 0.0,
-            "attention": None,
-            "error": str(e),
-            "fallback": True
-        }
-        logger.info("Returning fallback result for wav2vec2 prediction")
-        return fallback_result
+        logger.exception("Error getting detailed wav2vec2 prediction")
+        raise HTTPException(status_code=500, detail=f"Emotion prediction failed: {e}")

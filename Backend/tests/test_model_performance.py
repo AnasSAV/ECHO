@@ -6,7 +6,6 @@ saliency; the shared models are used under a lock and never moved off their devi
 """
 import threading
 from httpx import ASGITransport
-import uuid
 from pathlib import Path
 
 import numpy as np
@@ -16,23 +15,9 @@ import torch
 
 from app.core.security import UPLOAD_DIR
 from app.services import model_loader_service as mls
-from app.services import saliency_service
+from app.services import saliency_service, whisper_analysis
 
 BASE = mls.WHISPER_MODEL_IDS["base"]
-
-
-@pytest.fixture
-def speechlike_wav():
-    """A short voiced-looking signal (harmonics with an envelope), written into uploads/."""
-    sr = 16000
-    t = np.linspace(0, 1.5, int(1.5 * sr), endpoint=False)
-    env = 0.5 * (1 - np.cos(2 * np.pi * t / 1.5))
-    audio = sum(np.sin(2 * np.pi * f * t) / k for k, f in enumerate((180, 360, 540, 720), 1))
-    audio = (0.2 * env * audio).astype(np.float32)
-    path = UPLOAD_DIR / f"{uuid.uuid4()}.wav"
-    sf.write(path, audio, sr)
-    yield path
-    path.unlink(missing_ok=True)
 
 
 # --- Whisper is loaded once ----------------------------------------------------------
@@ -96,7 +81,7 @@ def test_transcription_does_not_load_models_per_request(speechlike_wav, monkeypa
     monkeypatch.setattr(mls.WhisperProcessor, "from_pretrained", fail)
 
     assert isinstance(mls.transcribe_whisper_base(str(speechlike_wav)), str)
-    result = mls.transcribe_whisper_with_attention(str(speechlike_wav), "base")
+    result = whisper_analysis.transcribe_with_attention(str(speechlike_wav), "base")
     assert result["attention"] is not None
     assert len(result["attention"]) == bundle.model.config.decoder_layers
     assert mls.extract_whisper_embeddings(str(speechlike_wav), "base").shape == (bundle.model.config.d_model,)
@@ -145,11 +130,11 @@ def test_wav2vec2_saliency_oom_retry_keeps_model_on_device(speechlike_wav, monke
     def flaky_attribute(self, *args, **kwargs):
         calls.append(kwargs.get("n_steps"))
         if len(calls) == 1:
-            raise RuntimeError("CUDA out of memory. Tried to allocate 1 GiB")
+            raise torch.cuda.OutOfMemoryError("CUDA out of memory. Tried to allocate 1 GiB")
         return real_attribute(self, *args, **kwargs)
 
     monkeypatch.setattr(saliency_service.IntegratedGradients, "attribute", flaky_attribute)
-    result = saliency_service.generate_saliency(str(speechlike_wav), "wav2vec2")
+    result = saliency_service.generate_saliency(str(speechlike_wav), "wav2vec2", "ig")
 
     assert calls == [32, 8]
     assert result["segments"]
@@ -259,13 +244,10 @@ def test_attention_paths_switch_to_eager_and_back(speechlike_wav):
     bundle = mls.get_whisper(BASE)
     assert bundle.model.config._attn_implementation == "sdpa"
 
-    result = mls.transcribe_whisper_with_attention(str(speechlike_wav), "base")
-    assert result["attention"] and np.isfinite(np.asarray(result["attention"][0])).all()
+    result = whisper_analysis.transcribe_with_attention(str(speechlike_wav), "base")
+    assert "chunks" in result and np.isfinite(np.asarray(result["attention"][0])).all()
     assert bundle.model.config._attn_implementation == "sdpa"
 
-    result = mls.transcribe_whisper_with_timestamps(str(speechlike_wav), "base")
-    assert "chunks" in result
-    assert bundle.model.config._attn_implementation == "sdpa"
 
 
 async def test_upload_rejects_unreadable_audio_and_keeps_nothing(client):
