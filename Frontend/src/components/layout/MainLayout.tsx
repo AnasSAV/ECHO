@@ -8,7 +8,7 @@ import { EmbeddingProvider } from "../../contexts/EmbeddingContext";
 import { useState, useEffect, useCallback } from "react";
 import { usePredictions } from "@/hooks/usePredictions";
 import { predictionToText } from "@/lib/audioFiles";
-import type { DatasetRow } from "@/lib/datasetRows";
+import { rowFilename, type DatasetRow } from "@/lib/datasetRows";
 import type { PerturbationResult, UploadedFile } from "@/types/api";
 
 const NO_ROWS: DatasetRow[] = [];
@@ -36,6 +36,8 @@ export const MainLayout = () => {
   }, []);
 
   const selection = selectedFile ?? selectedEmbeddingFile;
+  const selectedRow = selectedFile && rows.find(row => rowFilename(row) === selectedFile.filename);
+  const selectedSampleRate = Number(selectedRow?.sample_rate) || undefined;
 
   // A perturbation belongs to the file it was made from
   useEffect(() => {
@@ -114,23 +116,6 @@ export const MainLayout = () => {
     setBatchInferenceStatus('idle');
   }, [model, dataset]);
 
-  const handleBatchInference = async (selectedModel: string, selectedDataset: string) => {
-    // Don't run batch inference for legacy "custom" (uploaded files only)
-    if (selectedDataset === 'custom') return;
-    
-    // Clear predictions when dataset/model changes to avoid showing old predictions
-    setPredictionMap({});
-    
-    setBatchInferenceStatus('running');
-    try {
-      // This will be implemented by AudioDatasetPanel to run inference on all files
-      // For now, just set the status to indicate batch inference is requested
-      setBatchInferenceStatus('done');
-    } catch (error) {
-      console.error('Batch inference failed:', error);
-      setBatchInferenceStatus('idle');
-    }
-  };
   return (
     <EmbeddingProvider>
       <div className="h-screen flex flex-col bg-background">
@@ -145,7 +130,6 @@ export const MainLayout = () => {
           setModel={setModel}
           dataset={dataset}
           setDataset={setDataset}
-          onBatchInference={handleBatchInference}
         />
 
         {/* Main Content Area */}
@@ -209,6 +193,7 @@ export const MainLayout = () => {
                 selectedFile={selectedFile}
                 selectedEmbeddingFile={selectedEmbeddingFile}
                 dataset={dataset}
+                datasetSampleRate={selectedSampleRate}
                 perturbationResult={perturbationResult}
                 predictionMap={predictionMap}
                 model={model}

@@ -1,0 +1,145 @@
+filename,emotion,intensity,statement,actor,gender,age,duration,sha256
+1029_IEO_ANG_HI.wav,angry,high,It's eleven o'clock,1029,female,33,2.1,d342e17dcad58cf4d96487a0982835dcbe5e2aedd037bcef732944b5f6acca21
+1001_IEO_ANG_LO.wav,angry,low,It's eleven o'clock,1001,male,51,2.07,a0e54c13646df74563d0488bd52328dfd10fffbaaa4138d06c3e4a54b7b1ea16
+1010_TIE_ANG_XX.wav,angry,unspecified,That is exactly what happened,1010,female,27,3.47,a33902f5204235b8282ad77c2d97a6c3fcd284ba0f91ed792c8419ed03a9844f
+1067_TIE_ANG_XX.wav,angry,unspecified,That is exactly what happened,1067,male,66,3.0,97356e11666299427e1f22c5cc7ff44cc197d5326ad7db52ee83352b0339e813
+1074_IOM_ANG_XX.wav,angry,unspecified,I'm on my way to the meeting,1074,female,31,2.67,54acda9e8207d4f9ee52d59185fcd5c133005cc06c8caa9d85dba55f52774e03
+1077_IOM_ANG_XX.wav,angry,unspecified,I'm on my way to the meeting,1077,male,20,2.64,30bebe6b19671be2e5adf11644e8e3332ec67e5f0c994707a9fa301299af7265
+1073_IWW_ANG_XX.wav,angry,unspecified,I wonder what this is about,1073,female,24,2.3,756da177374e03fc79dd265d3455f885f749553fedc6f8350e39d8222bba2a24
+1065_IWW_ANG_XX.wav,angry,unspecified,I wonder what this is about,1065,male,38,2.07,53f1e79ed2799c2ed9de5203d8792e7bc81bdeee559de545394e913baa142e1c
+1008_TAI_ANG_XX.wav,angry,unspecified,The airplane is almost full,1008,female,46,3.8,aab5c65a641d2d5981dae3cf78e112e36d2ce80fa7048a3126781e87b418e3bb
+1080_TAI_ANG_XX.wav,angry,unspecified,The airplane is almost full,1080,male,21,3.04,3b01784e2b46b90fe00afb0f54b617a8d5eff33efee2c07c26d2fe9f2ff3e945
+1089_MTI_ANG_XX.wav,angry,unspecified,Maybe tomorrow it will be cold,1089,female,24,2.94,8003dc54cd1229a0772469623a41f0db92296d6cce0a16663dc03b0e774a2507
+1066_MTI_ANG_XX.wav,angry,unspecified,Maybe tomorrow it will be cold,1066,male,25,2.1,a3648e369eca705066f3a9bc0f1dfc533fb4ecfb3c990a8c055027f7cf98b10e
+1047_IWL_ANG_XX.wav,angry,unspecified,I would like a new alarm clock,1047,female,22,2.47,e4b339a4cb8677f00413e15aa5753e146dc74f88b6ed73560a50ee5e2fcc17f7
+1085_IWL_ANG_XX.wav,angry,unspecified,I would like a new alarm clock,1085,male,34,2.9,da986862793099498a51c25d26b3346d13ea0d81ac9cb68d2f6faa7b9cda8af7
+1075_ITH_ANG_XX.wav,angry,unspecified,I think I have a doctor's appointment,1075,female,40,2.87,8007c128c4b8a9ef1da40849911a645f7b66e40ec38152e6ee7b9adf29c9aaa5
+1014_ITH_ANG_XX.wav,angry,unspecified,I think I have a doctor's appointment,1014,male,24,3.57,46ce893567205169b134b40518a27b2ef2ac640f4733360c03cc7176d629bb9f
+1004_DFA_ANG_XX.wav,angry,unspecified,Don't forget a jacket,1004,female,42,3.07,8d472e0203c59bda4cb2062d32a3b719029048aef85e8326c7d9100ac6730f95
+1057_DFA_ANG_XX.wav,angry,unspecified,Don't forget a jacket,1057,male,25,2.54,237fed060d2501cf0875a521298a3cc5a07f9d53a352c244c61282e58e666be0
+1054_ITS_ANG_XX.wav,angry,unspecified,I think I've seen this before,1054,female,36,1.94,b5c6c3a36421204e66c20eb6cec6c836d13f953fd97bbc39367e74186018d3d3
+1005_ITS_ANG_XX.wav,angry,unspecified,I think I've seen this before,1005,male,29,3.57,237e6a9c51bd11d8135e86ef9800f12d8bc4aeb4bc681645f83ea6ca81ea714b
+1025_TSI_ANG_XX.wav,angry,unspecified,The surface is slick,1025,female,48,2.07,6dabe773eabbf2be944bdb140129bd528301a8953cd51a1d2c2219c07ec7bec7
+1038_TSI_ANG_XX.wav,angry,unspecified,The surface is slick,1038,male,21,2.67,e9c33939e12adbf96e62323825fa42fd08b3ca526c42d33a4d777748602149f5
+1084_WSI_ANG_XX.wav,angry,unspecified,We'll stop in a couple of minutes,1084,female,46,3.67,01582c401cd6ab9b39d71cc79395e044bf44efe561040602c1d01bf94182880a
+1033_WSI_ANG_XX.wav,angry,unspecified,We'll stop in a couple of minutes,1033,male,31,2.07,331be5720766e028e77bdca11fa975404ffbf35404423b53434fcd9949568026
+1055_IEO_DIS_HI.wav,disgust,high,It's eleven o'clock,1055,female,57,3.07,033e5f86d21b845ff0e9be1baf3162ea7a390ba46dd9b33e22f6531532d2ba48
+1017_IEO_DIS_HI.wav,disgust,high,It's eleven o'clock,1017,male,42,2.57,e8545c2e75a600949aa2293a16641331b6cceaa4060083f68dcff709340e57a5
+1024_TIE_DIS_XX.wav,disgust,unspecified,That is exactly what happened,1024,female,59,3.94,77d0b765afefbdc6caee8f62ac7d9cf4003e653ce80652c5153ce5b1717854fb
+1035_TIE_DIS_XX.wav,disgust,unspecified,That is exactly what happened,1035,male,48,3.07,43b170877af785bd2c587ee0698a625407e4d3e5be0a0189189afd6ed8dead31
+1063_IOM_DIS_XX.wav,disgust,unspecified,I'm on my way to the meeting,1063,female,33,2.44,d9df9072136e80d2742a0ac13119194dde4e1a38cd945c66563e487aa2608f9e
+1045_IOM_DIS_XX.wav,disgust,unspecified,I'm on my way to the meeting,1045,male,22,2.37,c8f431c0e3c57105443ac3c6e6ed50aeb970b7ede34b11d224e391dd6af2e861
+1030_IWW_DIS_XX.wav,disgust,unspecified,I wonder what this is about,1030,female,42,2.64,95da562605fe1a842397f104b7af8e78bb619f81488d9e3357150c7a90789545
+1022_IWW_DIS_XX.wav,disgust,unspecified,I wonder what this is about,1022,male,22,2.4,ef9f604fa0c1b981326d46cb6d7ab8dcbca360255b08e18f106cddcf3d4a73f1
+1052_TAI_DIS_XX.wav,disgust,unspecified,The airplane is almost full,1052,female,33,2.5,244d1dabcf20ac453c5e2665ca8b131749505a825928067bad90a62db816738d
+1069_TAI_DIS_XX.wav,disgust,unspecified,The airplane is almost full,1069,male,27,2.54,2519765bd187a221528223e4f3aa926c944873b47128d82872ff238ea3f88ddb
+1021_MTI_DIS_XX.wav,disgust,unspecified,Maybe tomorrow it will be cold,1021,female,30,2.84,50d1380f5dbd4da237e3396f48f5867a8c1ffb5a353f28ef1abb9f35e8a7ba01
+1016_MTI_DIS_XX.wav,disgust,unspecified,Maybe tomorrow it will be cold,1016,male,61,3.0,a7ab084f3d285b04f9bc499f9b88054659f7f5a90f49da143be96af10645694e
+1053_IWL_DIS_XX.wav,disgust,unspecified,I would like a new alarm clock,1053,female,35,2.54,6fc65d2671b806ccf0b5d6aa74cf03049485f535b2ff0cb69edb8bedc4172d50
+1068_IWL_DIS_XX.wav,disgust,unspecified,I would like a new alarm clock,1068,male,34,2.47,a0d0038cfdfa08403f83428cbd83b4188728de078eaa801362bf61975ce48557
+1072_ITH_DIS_XX.wav,disgust,unspecified,I think I have a doctor's appointment,1072,female,33,3.2,e4533e3d478498985d381ce5c597dc30ee1e9c7904f8a8781931b498c3142256
+1041_ITH_DIS_XX.wav,disgust,unspecified,I think I have a doctor's appointment,1041,male,42,2.84,3fff00af10b076fdb7495837d09db6d9e33986d7b3bc6c9d793fccec1e4a5e2e
+1009_DFA_DIS_XX.wav,disgust,unspecified,Don't forget a jacket,1009,female,24,2.57,5d57a98b5065241115800fd13ba6bf1cc47776194e13f4e86d9cbf69aa2dd05b
+1044_DFA_DIS_XX.wav,disgust,unspecified,Don't forget a jacket,1044,male,40,2.67,a6e7114e64e303713d94d95387745f4aa80ed12f854b497af8a1892c94ffd663
+1012_ITS_DIS_XX.wav,disgust,unspecified,I think I've seen this before,1012,female,23,2.64,d8949fa350e20f101e3b40df35995b1c9fa81f2e4661b1067628644b1a14e7b0
+1036_ITS_DIS_XX.wav,disgust,unspecified,I think I've seen this before,1036,male,49,2.67,aae49a29a0ce1356e9c6cf624210bba92980c21e654082bf66b5b5aad1170bf1
+1006_TSI_DIS_XX.wav,disgust,unspecified,The surface is slick,1006,female,58,3.27,ed3328c22144b2993c978841635fbcac1ba79c6974b35b0f2cf7d8b03b136906
+1019_TSI_DIS_XX.wav,disgust,unspecified,The surface is slick,1019,male,29,2.67,f7fe15bbda9b5bbbb56fa220c5d44f4ef93c4674a0ce2e540ff318980d372ece
+1058_WSI_DIS_XX.wav,disgust,unspecified,We'll stop in a couple of minutes,1058,female,36,3.47,74316720cf006e4fa949fc4ac7b23af4243562aa9ad9cd997c50db7b4382a355
+1087_WSI_DIS_XX.wav,disgust,unspecified,We'll stop in a couple of minutes,1087,male,62,3.4,52c4a72fd2d1a51e14ee2de9675e618e8e22273a9abff5bc072ecce302934f20
+1082_IEO_FEA_MD.wav,fear,medium,It's eleven o'clock,1082,female,20,2.07,c51b40d84f636ea7b5660edbb1cd3bd2f92ee76d65b6cc81e5946fce909245c7
+1011_IEO_FEA_LO.wav,fear,low,It's eleven o'clock,1011,male,32,2.8,5630ac7caa3702dfeb26d7a6162aff3e5a5f10a286fe37e23cb0137584d4ec23
+1028_TIE_FEA_XX.wav,fear,unspecified,That is exactly what happened,1028,female,57,3.47,f5f985cd89f2c9428cb68067a2d057634dba07cfb69695c129374e199a7d4a75
+1088_TIE_FEA_XX.wav,fear,unspecified,That is exactly what happened,1088,male,23,3.0,f9ee634133184f20dfbb3a9b47690ff23935d71dade550e9633f0d9b21af8a73
+1076_IOM_FEA_XX.wav,fear,unspecified,I'm on my way to the meeting,1076,female,25,2.47,d6782cc9952a726a5eda4123e914531773441c7b8ec7bcf29f0352f9b8511521
+1031_IOM_FEA_XX.wav,fear,unspecified,I'm on my way to the meeting,1031,male,31,2.37,2c8e6d5b983b30ed009540cbddb5e10f1783ceabb2e80fac1f053c4a7a1c67f5
+1049_IWW_FEA_XX.wav,fear,unspecified,I wonder what this is about,1049,female,25,2.3,8b429a3f300374ea03a53c5098d5f3f860ed412dc28793004b75af39f65fbc19
+1062_IWW_FEA_XX.wav,fear,unspecified,I wonder what this is about,1062,male,56,2.04,4a17b2e144de98f9a5b809ceb1c39165af344d2cd089fc2cfa217a7f2ebbdc5b
+1002_TAI_FEA_XX.wav,fear,unspecified,The airplane is almost full,1002,female,21,2.77,74157280eb1316de4d664ff0b60d46bc002d7ea8d4a28c0d2fd6431546655ce5
+1048_TAI_FEA_XX.wav,fear,unspecified,The airplane is almost full,1048,male,38,2.64,dde4077f03978c60df0fda2e304c7fc17f875a0cf499055f0b11b86b819504ad
+1046_MTI_FEA_XX.wav,fear,unspecified,Maybe tomorrow it will be cold,1046,female,22,2.28,a50b21960e227fbd8e6a9fce10a2dd49f35eb400bb6fc0caaa4f5fd51e87d385
+1040_MTI_FEA_XX.wav,fear,unspecified,Maybe tomorrow it will be cold,1040,male,42,2.44,2139c546a11d6c2a541dc8a18dd31f33f773b0f14f287eba19eebed6a1e78f29
+1003_IWL_FEA_XX.wav,fear,unspecified,I would like a new alarm clock,1003,female,21,3.67,a75eae9d01697f057b9e5004371450e0352a3621651117eaa2ab1a5f54779520
+1070_IWL_FEA_XX.wav,fear,unspecified,I would like a new alarm clock,1070,male,25,2.67,b899f130a22e1e4a51225a4b863444c49b5869a03fd43c6c5368bd85bb8afbd9
+1056_ITH_FEA_XX.wav,fear,unspecified,I think I have a doctor's appointment,1056,female,52,2.77,de17b7a784cb226a9ba51669541e273955c734ee23cd6bd0ae63587ef652bde0
+1032_ITH_FEA_XX.wav,fear,unspecified,I think I have a doctor's appointment,1032,male,30,3.07,e97b90a8cfc862dd5aeac51b4d2e9f4c6a666a84a197de8b97ae401924873f00
+1060_DFA_FEA_XX.wav,fear,unspecified,Don't forget a jacket,1060,female,28,2.28,e085f34e41d73bf434a83a9cfbce1242a5bf7a82044512159e4bcf3db6c27c56
+1071_DFA_FEA_XX.wav,fear,unspecified,Don't forget a jacket,1071,male,41,2.1,d0184bc63346197abbf3510adf7c58ccaab4ffa8510e41102ae1fa84ce58ba93
+1061_ITS_FEA_XX.wav,fear,unspecified,I think I've seen this before,1061,female,51,3.4,33fdaa161325076fd1d445c24f242b1c39fa661612c2e166e2c665970ee23cec
+1051_ITS_FEA_XX.wav,fear,unspecified,I think I've seen this before,1051,male,56,2.37,7ade794d9659f968a28b59e218e78c20b1cd88dcbd06f97ca1b0885a53b5d7c3
+1079_TSI_FEA_XX.wav,fear,unspecified,The surface is slick,1079,female,21,2.44,de7d9005229d36aa79a282d45bb3bd266c336fc12fea21e72a36d58641a4d0ea
+1039_TSI_FEA_XX.wav,fear,unspecified,The surface is slick,1039,male,51,2.84,6e5010adc1e94a0fa927cf472a58dc5b558630f52c984eba3070da4671f45ac3
+1013_WSI_FEA_XX.wav,fear,unspecified,We'll stop in a couple of minutes,1013,female,22,2.67,1ced3451d68541bdb495504c9fbaa6e807d91d4db33df04efc8f1a691955f0e0
+1083_WSI_FEA_XX.wav,fear,unspecified,We'll stop in a couple of minutes,1083,male,45,3.3,51d13fdc8516150d6cfe3fbc8ccb6f6de9f2dfbfe9a0ff5a377498ebebb81923
+1020_IEO_HAP_MD.wav,happy,medium,It's eleven o'clock,1020,female,61,2.74,4bc5a52fc31d241b070d5efb1b1d4030a39285012b180843f2452a0eb62d5b05
+1034_IEO_HAP_MD.wav,happy,medium,It's eleven o'clock,1034,male,74,2.0,d09fe53e747d6c4f7090e98de34bd185cc44a65a90e59625962849c2d73735cf
+1078_TIE_HAP_XX.wav,happy,unspecified,That is exactly what happened,1078,female,21,2.64,da6610e3c3e683fdfaab23a028f344f92cbb70686ce1bf988a21d4648954f8e6
+1023_TIE_HAP_XX.wav,happy,unspecified,That is exactly what happened,1023,male,22,2.34,1d9b9c01e4d5dd648dfd5d95dfa66d61172324fa5660333d09f7f48ca1decef7
+1037_IOM_HAP_XX.wav,happy,unspecified,I'm on my way to the meeting,1037,female,45,1.8,2ecc15b2fc2c542b3725fe02760e2d5ccf55fdf4dc8e47510c6ac936b7c7ca0b
+1081_IOM_HAP_XX.wav,happy,unspecified,I'm on my way to the meeting,1081,male,30,2.37,3a4f0b75342c30990b91a49816a870100286a61561e5074a4b48b7c4cd00f5a9
+1091_IWW_HAP_XX.wav,happy,unspecified,I wonder what this is about,1091,female,29,3.0,20a322d685cc67b58cc68d827d1ec6b9eb6b0048b77f5bbfd49a8fc9b5317dcf
+1086_IWW_HAP_XX.wav,happy,unspecified,I wonder what this is about,1086,male,33,2.04,bb45454c5e70bf9f8702d30763404082b84f3bf84da56eb7034baaa46ceb3540
+1043_TAI_HAP_XX.wav,happy,unspecified,The airplane is almost full,1043,female,25,2.07,353350a107ed8e7163f796507ade6741001660242d6825448aaeb49035a0c242
+1042_TAI_HAP_XX.wav,happy,unspecified,The airplane is almost full,1042,male,37,2.27,bfd90447a859a2f6c5a7b9730088c8e03ec369da8b53c4e2465df4bfa4c92d76
+1007_MTI_HAP_XX.wav,happy,unspecified,Maybe tomorrow it will be cold,1007,female,38,3.37,36c835710ed5ce379cdd071301a15603c345674ea5e457ca47d959a01cfbb279
+1027_MTI_HAP_XX.wav,happy,unspecified,Maybe tomorrow it will be cold,1027,male,44,2.34,f1fa6c616446dbd9f56537ca88a9b139c3e642c1a56d98999aa31ba26aebf3ec
+1018_IWL_HAP_XX.wav,happy,unspecified,I would like a new alarm clock,1018,female,25,2.1,93c513ceae591ff1167afe8f1289fa004f219840b7dc3030457052081804ae75
+1064_IWL_HAP_XX.wav,happy,unspecified,I would like a new alarm clock,1064,male,53,2.6,1eaa79367e7596afdf16864e4a393ec38ea4cb9072f1688f17d5685a9104bcd8
+1076_ITH_HAP_XX.wav,happy,unspecified,I think I have a doctor's appointment,1076,female,25,2.57,38f4f1409e1639f516e55cadf8271f234ab7637075e83e791c78667627b55dd5
+1026_ITH_HAP_XX.wav,happy,unspecified,I think I have a doctor's appointment,1026,male,33,1.94,8407fc53e5c5414df64e3607433ac4495615e4267b232eeee52c0c84678fe0a1
+1052_DFA_HAP_XX.wav,happy,unspecified,Don't forget a jacket,1052,female,33,1.97,fa2186bc5a7478d7228a5ec40fe7cd119003a23ee59b35b3225200112abbad05
+1059_DFA_HAP_XX.wav,happy,unspecified,Don't forget a jacket,1059,male,21,1.8,7e87a762f792d1e167121d172b72bb4792ad0e7508a19866417aeec8c07e59f6
+1028_ITS_HAP_XX.wav,happy,unspecified,I think I've seen this before,1028,female,57,2.44,3a0535221afe4c060402f3fc16ae16893eaabcc12827e598b359bd467c8293da
+1050_ITS_HAP_XX.wav,happy,unspecified,I think I've seen this before,1050,male,62,3.2,78841db34a38ec92f11474583e4a6c25a78f1a93e6b81664b3c0a12f9ddbff4f
+1024_TSI_HAP_XX.wav,happy,unspecified,The surface is slick,1024,female,59,2.04,8d681e4d0712713529772c9a1da63114e56eefbd265040401e3578e4a6151213
+1090_TSI_HAP_XX.wav,happy,unspecified,The surface is slick,1090,male,50,2.57,ba7c2ddfb3f9009b1c85bc99637e4d7c8f9e5444d39aa6ecea305d85990e9c75
+1025_WSI_HAP_XX.wav,happy,unspecified,We'll stop in a couple of minutes,1025,female,48,2.77,79c4d081aa5087332242023aaa19fc49e0bd3df3eb7b374ae5927cfd083e8419
+1015_WSI_HAP_XX.wav,happy,unspecified,We'll stop in a couple of minutes,1015,male,32,1.37,f45ce70085fc784877d1383132fd723973c781deec6c30c9afdff1174509641b
+1021_IEO_NEU_XX.wav,neutral,unspecified,It's eleven o'clock,1021,female,30,2.07,3dfc9ffcd848448642e1ca6a4ecc4e5164717214d604fc73ed316fb802058137
+1048_IEO_NEU_XX.wav,neutral,unspecified,It's eleven o'clock,1048,male,38,1.84,4202fd991cb25433e156a726d59e97b62a5de501ca47bf501b95f4d4b98e40ee
+1091_TIE_NEU_XX.wav,neutral,unspecified,That is exactly what happened,1091,female,29,2.28,3742bf15c2ca761e625fe538d31d98ed2b50a055d220674313fe057c5c4e4b4a
+1039_TIE_NEU_XX.wav,neutral,unspecified,That is exactly what happened,1039,male,51,2.28,529765f20d5721e1df4a424d71aaefa0033815557fe4ea5be742df9d955766ac
+1053_IOM_NEU_XX.wav,neutral,unspecified,I'm on my way to the meeting,1053,female,35,1.6,73e2a1121fdbb6c82644cf648fb308f1b215d6dd6c1ca1c1a2e88d27b795597f
+1062_IOM_NEU_XX.wav,neutral,unspecified,I'm on my way to the meeting,1062,male,56,2.1,f434dc7c412976e319eca0d3713ff31ab11e7dc101cce0d4c6a4200c54d841f3
+1079_IWW_NEU_XX.wav,neutral,unspecified,I wonder what this is about,1079,female,21,2.17,786fb0ad48bc2c09be100a4fa4ed93de654488a135b338e5aa5b968503a7056f
+1011_IWW_NEU_XX.wav,neutral,unspecified,I wonder what this is about,1011,male,32,2.77,8275134c9e112cf6dcde740037bfdb4582929436adf523f8e6226432244c70e9
+1056_TAI_NEU_XX.wav,neutral,unspecified,The airplane is almost full,1056,female,52,1.47,03ff1cda2762dccc23575ec0b5afdf2f34b65afb3668cffdaa3f293ed3b6511b
+1015_TAI_NEU_XX.wav,neutral,unspecified,The airplane is almost full,1015,male,32,1.57,faee97261b082332dd09a2dfec2d095190ae9b3a4d9e6399a99c8830e000c719
+1074_MTI_NEU_XX.wav,neutral,unspecified,Maybe tomorrow it will be cold,1074,female,31,2.74,990179c975ce4494e836c0e9a1c06f7b6a75a4b468fb498b645522aee80461f7
+1088_MTI_NEU_XX.wav,neutral,unspecified,Maybe tomorrow it will be cold,1088,male,23,2.37,5a4cc584cf116a49c3b94fda16bf36f74da83679a312641f9d8e3f0140e651ca
+1002_IWL_NEU_XX.wav,neutral,unspecified,I would like a new alarm clock,1002,female,21,2.64,13ad5c07a9b419894c5714b132887d6c0c53120c165e7fec6843ce7b1691c4b3
+1016_IWL_NEU_XX.wav,neutral,unspecified,I would like a new alarm clock,1016,male,61,2.7,47fd69efe6a25de6d80fef42410f9bd0521fd931d056eba4b0aaf513f9565693
+1060_ITH_NEU_XX.wav,neutral,unspecified,I think I have a doctor's appointment,1060,female,28,2.77,b3ba3cd006ba4d4e48b23b798ae5c90edf5ecbfbe664431860efbb64755324ca
+1005_ITH_NEU_XX.wav,neutral,unspecified,I think I have a doctor's appointment,1005,male,29,3.37,650c77d67203416c5551a701ec1895de11662571bd38f0d6e3aea174d6a61106
+1058_DFA_NEU_XX.wav,neutral,unspecified,Don't forget a jacket,1058,female,36,2.44,4c24fbe1611a9281426f37f899fe06c03acee69d707e184f575de58740b7dba5
+1031_DFA_NEU_XX.wav,neutral,unspecified,Don't forget a jacket,1031,male,31,2.4,39730270d395cacc9755e92f70d9008de952495bc41ef5c9266ba51cbd0e9d35
+1049_ITS_NEU_XX.wav,neutral,unspecified,I think I've seen this before,1049,female,25,2.14,cdb3234f953b1676c2500455c22f829d447e1779d9d62a1921c6a09e5032cad0
+1042_ITS_NEU_XX.wav,neutral,unspecified,I think I've seen this before,1042,male,37,2.2,80b8a28b1b73de662ccecd95a327d176eeb4f71397d24de2488a647f86ce6a06
+1008_TSI_NEU_XX.wav,neutral,unspecified,The surface is slick,1008,female,46,3.67,a13a7a87cf7ae134abc028f8c6e9bfd05d988d89bfb95054b5cad2336fb8a07a
+1034_TSI_NEU_XX.wav,neutral,unspecified,The surface is slick,1034,male,74,2.1,53504cf692efe6f442958411fab28b7cea9e2823333519831ddc92be0a9e60df
+1072_WSI_NEU_XX.wav,neutral,unspecified,We'll stop in a couple of minutes,1072,female,33,2.5,8623536a9c99580a689d71faaa6eba1f8f08314ce0340ee719472f906307ce78
+1019_WSI_NEU_XX.wav,neutral,unspecified,We'll stop in a couple of minutes,1019,male,29,2.28,e090d080f327ac6d7eaf3190b9acfa309598877d014977368fbebef0cfb4f342
+1020_IEO_SAD_HI.wav,sad,high,It's eleven o'clock,1020,female,61,2.77,b7cf0178f35232b08c8b28ee316b3bee90d66226fbfc096bdfc87b04d78d8c4c
+1035_IEO_SAD_LO.wav,sad,low,It's eleven o'clock,1035,male,48,2.14,76e22249e204921931e2bbd05252c2cbfd0799985f338f0931f432ba53944bfd
+1037_TIE_SAD_XX.wav,sad,unspecified,That is exactly what happened,1037,female,45,3.14,bdcd92336f3b5050b466f0848b0366820508dc67a2e4930ad6130c5d2653447e
+1085_TIE_SAD_XX.wav,sad,unspecified,That is exactly what happened,1085,male,34,2.9,a9bca7239282e139340b8c5ef1ebc5c21d029712d4897c24e244308034e7a0e0
+1007_IOM_SAD_XX.wav,sad,unspecified,I'm on my way to the meeting,1007,female,38,2.7,882c65b4e0457d243bf6c742fe446a5c5f194836798ad70cfff75a52bfacbc0d
+1036_IOM_SAD_XX.wav,sad,unspecified,I'm on my way to the meeting,1036,male,49,2.74,7dcfc44a70675840f3ee55a62525e3af0284229ae47237fae428094492855776
+1030_IWW_SAD_XX.wav,sad,unspecified,I wonder what this is about,1030,female,42,3.2,d73ebd932bd9570d0a366230291d05086daa31ac8e49c6f7b6c98636c1f4a36a
+1081_IWW_SAD_XX.wav,sad,unspecified,I wonder what this is about,1081,male,30,2.4,38690401a132fc75ca0888cd52e44c5d77e969247c8031d0fe77802b39db21ab
+1075_TAI_SAD_XX.wav,sad,unspecified,The airplane is almost full,1075,female,40,2.5,be073a6768cb25ee9ee7254db331fe45d5cc024bd9869acfbdb50aba1778e8b9
+1050_TAI_SAD_XX.wav,sad,unspecified,The airplane is almost full,1050,male,62,2.54,92791b4132165910efff1b98c7cb72033bc78a8e637b7d0069db7146e44ec51a
+1003_MTI_SAD_XX.wav,sad,unspecified,Maybe tomorrow it will be cold,1003,female,21,3.77,62d3a85b1270d984e21f358145463b7820e9c7785b7cd06d99a1a482ba3dac06
+1071_MTI_SAD_XX.wav,sad,unspecified,Maybe tomorrow it will be cold,1071,male,41,2.0,383c34772f6a9221b5f8f434f7dda16c8364f92edf8dcf2801965f92612bf3c0
+1029_IWL_SAD_XX.wav,sad,unspecified,I would like a new alarm clock,1029,female,33,2.37,89ddaad36298191044e1f49c089080f3284998822e0d972754833fb25379432b
+1068_IWL_SAD_XX.wav,sad,unspecified,I would like a new alarm clock,1068,male,34,2.87,b12e926ce93ae1183a07cd65ceb07578f837cece6b26762ee282ec1fa3f14670
+1006_ITH_SAD_XX.wav,sad,unspecified,I think I have a doctor's appointment,1006,female,58,3.7,1104d5e1f36e881f5ae1a6434da23979c3a9ad1e443d02af65dfccc74b0cce5f
+1057_ITH_SAD_XX.wav,sad,unspecified,I think I have a doctor's appointment,1057,male,25,2.2,aaf751a55aa7302a56a50ddb18cb588cee0e49c93ec46598d98ef35e49be7234
+1063_DFA_SAD_XX.wav,sad,unspecified,Don't forget a jacket,1063,female,33,1.47,d1fe9009620a67e870d64b23067ef78de1a42d1a8068f7f6ef8b9b5f7abcb693
+1070_DFA_SAD_XX.wav,sad,unspecified,Don't forget a jacket,1070,male,25,2.44,140d40cb1c17842d631e1cfa78bae5b8d82952d3f897155ce5e7caab23324ba8
+1018_ITS_SAD_XX.wav,sad,unspecified,I think I've seen this before,1018,female,25,2.5,a95e583faec196eee4b57d98acb3d6d60e5fa495b409733576c97e4cd8d44ac7
+1027_ITS_SAD_XX.wav,sad,unspecified,I think I've seen this before,1027,male,44,2.7,78f728396bc4427e2cc420a894ee3f346d1639ef813ccff02e145e4395a68647
+1046_TSI_SAD_XX.wav,sad,unspecified,The surface is slick,1046,female,22,1.94,f14b82931b4eccdd43c5f969b5126e56c0b704205f0852967d3e33c870e94cf3
+1067_TSI_SAD_XX.wav,sad,unspecified,The surface is slick,1067,male,66,2.5,a32591faa3e31a7b784b42f5d990b3bc1b87c0552d6732d2741009f45f2c57b1
+1047_WSI_SAD_XX.wav,sad,unspecified,We'll stop in a couple of minutes,1047,female,22,2.07,8352b432123f26db8842aabbcb3102ebdd7fb9a655da63a8068d68cd33dd4ed3
+1051_WSI_SAD_XX.wav,sad,unspecified,We'll stop in a couple of minutes,1051,male,56,2.1,e016c8c740ef17d32ffbc905b3dc75dd0e589eb26aaee031da072d7df5314ee5

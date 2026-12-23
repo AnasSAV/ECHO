@@ -2,8 +2,10 @@ from pathlib import Path
 from typing import Dict, List, Optional
 from functools import lru_cache
 import csv
-import librosa
 import logging
+
+import soundfile
+
 from .custom_dataset_service import (
     get_custom_dataset_manager, 
     is_custom_dataset, 
@@ -21,6 +23,7 @@ DATASET_PATHS: Dict[str, Path] = {
     "common-voice": DATA_DIR / "common_voice_valid_dev" / "common_voice_valid_data_metadata.csv",
     "cv-valid-dev": DATA_DIR / "common_voice_valid_dev" / "common_voice_valid_data_metadata.csv",
     "ravdess": DATA_DIR / "ravdess_subset" / "ravdess_subset_metadata.csv",
+    "crema-d": DATA_DIR / "crema_d_subset" / "crema_d_subset_metadata.csv",
 }
 
 # Base directories for dataset audio files
@@ -28,18 +31,19 @@ DATASET_BASE_DIRS: Dict[str, Path] = {
     "common-voice": DATA_DIR / "common_voice_valid_dev",
     "cv-valid-dev": DATA_DIR / "common_voice_valid_dev", 
     "ravdess": DATA_DIR / "ravdess_subset",
+    "crema-d": DATA_DIR / "crema_d_subset",
 }
 
 
-def calculate_audio_duration(audio_path: Path) -> float:
-    """Calculate duration of audio file in seconds"""
+def _audio_properties(audio_path: Path) -> Dict[str, str]:
+    """Duration in seconds and sample rate, from the file's header."""
     try:
-        # Use librosa to get duration without loading the entire audio
-        duration = librosa.get_duration(path=str(audio_path))
-        return round(duration, 2)
+        info = soundfile.info(str(audio_path))
+        return {"duration": f"{info.duration:.2f}", "sample_rate": str(info.samplerate)}
     except Exception as e:
-        logger.warning(f"Could not calculate duration for {audio_path}: {e}")
-        return 0.0
+        logger.warning("Could not read the duration of %s: %s", audio_path, e)
+        return {"duration": "0.0"}
+
 
 def _custom_manager(dataset: str, session_id: Optional[str]):
     """
@@ -79,36 +83,12 @@ def load_metadata(dataset: str, session_id: Optional[str] = None) -> List[Dict[s
 def _read_metadata(ds: str, csv_path: Path, _modified: int) -> List[Dict[str, str]]:
     """Rows of a built-in dataset; read again only when the file changes."""
     rows: List[Dict[str, str]] = []
-    try:
-        with csv_path.open("r", encoding="utf-8") as f:
-            reader = csv.DictReader(f)
-            for row in reader:
-                # normalize keys to lowercase; strip whitespace
-                normalized = {str(k).strip().lower(): (v.strip() if isinstance(v, str) else v) for k, v in row.items()}
-                
-                # Add duration for datasets that don't have it (like RAVDESS)
-                if ds == "ravdess" and "duration" not in normalized:
-                    try:
-                        # Try to find the audio file and calculate duration
-                        filename = normalized.get("filename", "")
-                        if filename:
-                            audio_path = DATASET_BASE_DIRS[ds] / filename
-                            if audio_path.exists():
-                                duration = calculate_audio_duration(audio_path)
-                                normalized["duration"] = str(duration)
-                            else:
-                                normalized["duration"] = "0.0"
-                        else:
-                            normalized["duration"] = "0.0"
-                    except Exception as e:
-                        logger.warning(f"Error calculating duration for {filename}: {e}")
-                        normalized["duration"] = "0.0"
-                
-                rows.append(normalized)
-    except Exception:
-        # Re-raise to let the route map to a 500
-        raise
-
+    with csv_path.open("r", encoding="utf-8") as f:
+        for row in csv.DictReader(f):
+            # normalize keys to lowercase; strip whitespace
+            normalized = {str(k).strip().lower(): (v.strip() if isinstance(v, str) else v) for k, v in row.items()}
+            audio_path = DATASET_BASE_DIRS[ds] / Path(normalized.get("filename") or "").name
+            rows.append({**_audio_properties(audio_path), **normalized} if audio_path.is_file() else normalized)
     return rows
 
 

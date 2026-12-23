@@ -59,4 +59,14 @@ describe("AudioDataTable", () => {
     expect(screen.getByText("41.wav")).toBeInTheDocument();
     expect(screen.getByText("Page 3 of 3")).toBeInTheDocument();
   });
+
+  it("compares with whatever reference the dataset has", () => {
+    const rows = [{ filename: "c.wav", emotion: "angry", statement: "The surface is slick", duration: "2" }];
+    const { rerender } = render(<AudioDataTable {...props} dataset="crema-d" datasetMetadata={rows} />);
+    expect(screen.getByText("angry")).toBeInTheDocument();
+    rerender(<AudioDataTable {...props} dataset="crema-d" datasetMetadata={rows} model="whisper-base" />);
+    expect(screen.getByText("The surface is slick")).toBeInTheDocument();
+    rerender(<AudioDataTable {...props} dataset="custom:mine" datasetMetadata={[{ filename: "d.wav", duration: "2" }]} />);
+    expect(screen.queryByText(/Ground Truth/)).not.toBeInTheDocument();
+  });
 });
