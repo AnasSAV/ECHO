@@ -132,17 +132,18 @@ const onModelChange = (value: string) => {
                   </TooltipTrigger>
                     <TooltipContent className="space-y-1">
                     <p className="text-xs">Choose the AI model for audio analysis:</p>
-                    <p className="text-xs">• Whisper: Speech-to-text transcription</p>
+                    <p className="text-xs">• Whisper: Speech-to-text transcription. Large v3 makes fewer mistakes than Base but is about 5 times slower</p>
                     <p className="text-xs">• Wav2Vec2: Emotion recognition</p>
                     </TooltipContent>
                 </Tooltip>
               </div>
               <Select value={model} onValueChange={onModelChange}>
-                <SelectTrigger className="w-32 h-7 border-border text-xs">
+                <SelectTrigger className="w-40 h-7 border-border text-xs">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="whisper-base">Whisper Base</SelectItem>
+                  <SelectItem value="whisper-large">Whisper Large v3</SelectItem>
                   <SelectItem value="wav2vec2">Wav2Vec2</SelectItem>
                 </SelectContent>
               </Select>

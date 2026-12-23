@@ -74,7 +74,7 @@ export const PredictionDisplay = ({
           )}
           {model?.includes("whisper") && (
             <Badge variant="outline" className="ml-1.5 text-[10px] bg-primary/10 text-primary border-primary/20">
-              {model.includes("large") ? "Whisper Large" : "Whisper Base"}
+              {model.includes("large") ? "Whisper Large v3" : "Whisper Base"}
             </Badge>
           )}
         </CardTitle>

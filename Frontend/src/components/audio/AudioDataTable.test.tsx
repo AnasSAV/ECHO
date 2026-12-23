@@ -37,4 +37,26 @@ describe("AudioDataTable", () => {
     expect(first).toHaveTextContent("Failed");
     expect(second).not.toHaveTextContent("Failed");
   });
+
+  it("sorts by a column, with files that have no value last", () => {
+    render(<AudioDataTable {...props} predictionMap={{ "03-02.wav": "angry" }} />);
+    const files = () => screen.getAllByRole("row").slice(1).map(row => row.textContent!.slice(0, 9));
+    fireEvent.click(screen.getByRole("button", { name: "Duration" })); // numbers start with the largest
+    expect(files()).toEqual(["03-01.wav", "03-02.wav"]);
+    fireEvent.click(screen.getByRole("button", { name: "Duration" }));
+    expect(files()).toEqual(["03-02.wav", "03-01.wav"]);
+    fireEvent.click(screen.getByRole("button", { name: "Predicted Emotion" }));
+    expect(files()).toEqual(["03-02.wav", "03-01.wav"]);
+    fireEvent.click(screen.getByRole("button", { name: "Predicted Emotion" }));
+    expect(files()).toEqual(["03-02.wav", "03-01.wav"]);
+  });
+
+  it("shows the page of a file picked elsewhere", () => {
+    const many = Array.from({ length: 45 }, (_, i) => ({ filename: `${i}.wav`, emotion: "calm", duration: "1" }));
+    const { rerender } = render(<AudioDataTable {...props} datasetMetadata={many} />);
+    expect(screen.queryByText("41.wav")).not.toBeInTheDocument();
+    rerender(<AudioDataTable {...props} datasetMetadata={many} selectedRow="41.wav" />);
+    expect(screen.getByText("41.wav")).toBeInTheDocument();
+    expect(screen.getByText("Page 3 of 3")).toBeInTheDocument();
+  });
 });

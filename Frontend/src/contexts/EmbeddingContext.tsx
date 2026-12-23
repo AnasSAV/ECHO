@@ -4,8 +4,6 @@ import { postJson } from '@/lib/api';
 export interface EmbeddingPoint {
   filename: string;
   coordinates: number[];
-  embedding?: number[];
-  embedding_dim?: number;
 }
 
 interface EmbeddingData {
@@ -17,7 +15,6 @@ interface EmbeddingData {
   length_removed?: boolean;
   embeddings: Array<{
     filename: string;
-    embedding: number[];
     embedding_dim: number;
   }>;
   reduced_embeddings?: EmbeddingPoint[];

@@ -2,7 +2,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Eye, Download, Loader2 } from "lucide-react";
+import { Loader2, RefreshCw } from "lucide-react";
 import { useState, useEffect, useRef, useMemo } from "react";
 import { postJson } from "@/lib/api";
 import { audioReference, audioUrl as audioUrlFor, type AudioSelection } from "@/lib/audioFiles";
@@ -207,6 +207,7 @@ export const SaliencyVisualization = ({ selectedFile, model, dataset }: Saliency
   const audioUrl = audioUrlFor(selectedFile, dataset);
   // Raising this repeats the request for the same file
   const [refreshCount, setRefreshCount] = useState(0);
+  const skipCache = useRef(false);
 
   useEffect(() => setWords([]), [selectedFile, model, dataset]);
 
@@ -223,7 +224,9 @@ export const SaliencyVisualization = ({ selectedFile, model, dataset }: Saliency
     const { signal } = controller;
     setLoading(true);
     const word_index = word === WHOLE_TRANSCRIPT ? undefined : Number(word);
-    postJson<SaliencyData>("/saliency/generate", { model, method: selectedMethod, word_index, no_cache: true, ...reference }, signal)
+    const no_cache = skipCache.current;
+    skipCache.current = false;
+    postJson<SaliencyData>("/saliency/generate", { model, method: selectedMethod, word_index, no_cache, ...reference }, signal)
       .then(data => {
         if (signal.aborted) return;
         setSaliencyData(data);
@@ -411,8 +414,9 @@ export const SaliencyVisualization = ({ selectedFile, model, dataset }: Saliency
                   ))}
                 </SelectContent>
               </Select>
-              <Button size="sm" variant="outline" className="h-6" onClick={() => setRefreshCount(count => count + 1)} disabled={loading}>
-                {loading ? <Loader2 className="h-3 w-3 animate-spin" /> : <Download className="h-3 w-3" />}
+              <Button size="sm" variant="outline" className="h-6" title="Compute again" aria-label="Compute again" disabled={loading}
+                onClick={() => { skipCache.current = true; setRefreshCount(count => count + 1); }}>
+                {loading ? <Loader2 className="h-3 w-3 animate-spin" /> : <RefreshCw className="h-3 w-3" />}
               </Button>
             </div>
           </div>
