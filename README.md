@@ -31,7 +31,7 @@ ECHO extends the interpretability paradigm to audio models, providing researcher
 ## Features
 
 * **Audio Data Management**: Upload and manage audio datasets with metadata
-* **Waveform Visualization**: Interactive waveform viewer with playback controls
+* **Timeline**: Waveform, spectrogram, words, saliency and attention of a clip on one time axis; click to play from there
 * **Model Prediction Analysis**: Examine model predictions and confidence scores
 * **Attention Visualization**: Explore attention patterns in transformer-based audio models
 * **Embedding Analysis**: Visualize high-dimensional audio embeddings in 2D/3D space
@@ -43,7 +43,7 @@ ECHO extends the interpretability paradigm to audio models, providing researcher
 * **Robustness Curves**: Follow the prediction as noise, pitch or speed changes step by step
 * **Your Own Data**: Record with the microphone, upload datasets, and add labels to them with a CSV file
 * **Shareable Views**: The address of the page always describes what is on screen
-* **Interactive Dashboard**: Comprehensive interface for exploring model behavior
+* **Made to Be Read**: A tour, a "How to read this" note on every chart, dark mode, keyboard access and a layout for small screens
 
 ## Tech Stack
 
@@ -193,7 +193,7 @@ A model's id is its repository name without the owner, such as `whisper-small`. 
 ECHO/
 ├── Frontend/                # React frontend application
 │   ├── src/
-│   │   ├── components/      # analysis, audio, charts, dataset, evaluation, layout, panels, predictions, ui, visualization
+│   │   ├── components/      # analysis, audio, charts, common, dataset, evaluation, layout, panels, predictions, timeline, tour, ui, visualization
 │   │   ├── contexts/        # Shared embedding state
 │   │   ├── hooks/           # Custom React hooks
 │   │   ├── lib/             # API access and helpers
@@ -235,10 +235,10 @@ ECHO/
 
 ## Usage
 
-1. **Upload Audio Data**: Use the audio uploader to load your audio files
+1. **Upload Audio Data**: Use *Upload* or *Record*, or drop audio files anywhere on the page
 2. **Select Models**: Choose from available audio models for analysis
 3. **Explore Visualizations**:
-   - Examine waveforms and spectrograms
+   - *Timeline* shows what is heard, what is written, what mattered and where the model looked, moment by moment
    - View model predictions and confidence scores
    - Explore attention patterns and embedding spaces
    - Generate saliency maps to highlight important audio regions

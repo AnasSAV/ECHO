@@ -14,6 +14,11 @@ import { errorsByFile } from "@/lib/evaluation";
 import { allModels } from "@/lib/models";
 import { parseView, viewQuery } from "@/lib/view";
 import { rowFilename, type DatasetRow } from "@/lib/datasetRows";
+import { useIsNarrow } from "@/hooks/useMediaQuery";
+import { AudioUploader } from "../audio/AudioUploader";
+import { Tour } from "../tour/Tour";
+import { wasTourSeen } from "@/lib/tour";
+import { PANELS, type PanelId } from "./panels";
 import type { PerturbationResult, UploadedFile } from "@/types/api";
 
 const NO_ROWS: DatasetRow[] = [];
@@ -171,16 +176,99 @@ export const MainLayout = () => {
     setBatchInferenceStatus('done');
   }, []);
 
+  const [isTourOpen, setIsTourOpen] = useState(() => !wasTourSeen());
+  const closeTour = useCallback(() => setIsTourOpen(false), []);
+
+  // Side by side on wide screens, one at a time on narrow ones
+  const isNarrow = useIsNarrow();
+  const [shownPanel, setShownPanel] = useState<PanelId>("files");
+  useEffect(() => {
+    // The embedding plot measures itself only when the window changes
+    const frame = requestAnimationFrame(() => window.dispatchEvent(new Event("resize")));
+    return () => cancelAnimationFrame(frame);
+  }, [shownPanel, isNarrow]);
+
   // Clear predictions when model or dataset changes
   useEffect(() => {
     setPredictionMap({});
     setBatchInferenceStatus('idle');
   }, [model, dataset]);
 
+  const panels: Record<PanelId, JSX.Element> = {
+    embeddings: (
+      <EmbeddingPanel
+        model={model}
+        dataset={dataset}
+        rows={rows}
+        predictionMap={predictionMap}
+        errors={errors}
+        selectedFile={selectedEmbeddingFile}
+        onFileSelect={handleEmbeddingSelection}
+      />
+    ),
+    analysis: (
+      <PredictionPanel
+        selectedFile={selectedFile}
+        selectedEmbeddingFile={selectedEmbeddingFile}
+        model={model}
+        dataset={dataset}
+        rows={rows}
+        tab={tab}
+        onTabChange={setTab}
+        words={words}
+        wordIndex={wordIndex}
+        onWordChange={handleWordChange}
+        onPlay={handlePlay}
+        prediction={{ wav2vecPrediction, whisperPrediction, isLoading: isLoadingPredictions, error: predictionError }}
+        evaluation={evaluation}
+        evaluationError={evaluationError}
+        onDatasetFileSelect={handleDatasetFileSelection}
+        onPerturbationComplete={setPerturbationResult}
+        onPredictionRefresh={handlePredictionRefresh}
+      />
+    ),
+    files: (
+      <AudioDatasetPanel
+        uploadedFiles={uploadedFiles}
+        selectedFile={selectedFile}
+        onFileSelect={handleFileSelection}
+        onUploadSuccess={handleUploadSuccess}
+        model={model}
+        dataset={dataset}
+        batchInferenceStatus={batchInferenceStatus}
+        onBatchInferenceStart={handleBatchInferenceStart}
+        onBatchInferenceComplete={handleBatchInferenceComplete}
+        onRowsChange={handleRowsChange}
+        onPredictionUpdate={handlePredictionUpdate}
+        predictionMap={predictionMap}
+        errors={errors}
+        reloadKey={datasetVersion}
+      />
+    ),
+    details: (
+      <DatapointEditorPanel
+        selectedFile={selectedFile}
+        selectedEmbeddingFile={selectedEmbeddingFile}
+        dataset={dataset}
+        datasetSampleRate={selectedSampleRate}
+        perturbationResult={perturbationResult}
+        predictionMap={predictionMap}
+        model={model}
+        wav2vecPrediction={wav2vecPrediction}
+        whisperPrediction={whisperPrediction}
+        perturbedPredictions={perturbedPrediction}
+        isLoadingPredictions={isLoadingPredictions}
+        isLoadingPerturbed={isLoadingPerturbed}
+        predictionError={predictionError}
+        playRequest={playRequest}
+      />
+    ),
+  };
+  const sideways = <PanelResizeHandle aria-label="Resize the panels" className="w-1 bg-border transition-colors hover:bg-primary/40 focus-visible:bg-primary focus-visible:outline-none" />;
+
   return (
     <EmbeddingProvider>
-      <div className="h-screen flex flex-col bg-background">
-        {/* Top Navigation Bar */}
+      <div className="flex h-screen flex-col bg-background supports-[height:100dvh]:h-dvh">
         <Toolbar
           apiData={apiData}
           setApiData={setApiData}
@@ -196,99 +284,48 @@ export const MainLayout = () => {
           viewNote={isUpload ? "The selected file is an upload, which only this browser can open, so the link leaves it out."
             : dataset.startsWith("custom:") ? "This dataset is your own: the link only works in this browser." : undefined}
           onOpenView={openView}
+          onUploaded={handleUploadSuccess}
+          onStartTour={() => setIsTourOpen(true)}
         />
 
-        {/* Main Content Area */}
-        <div className="flex-1 overflow-hidden bg-background">
-          <PanelGroup direction="horizontal" className="h-full">
-            {/* Left Panel: Embeddings & Scalar Plots */}
-            <Panel defaultSize={25} minSize={20}>
-              <EmbeddingPanel
-                model={model}
-                dataset={dataset}
-                rows={rows}
-                predictionMap={predictionMap}
-                errors={errors}
-                selectedFile={selectedEmbeddingFile}
-                onFileSelect={handleEmbeddingSelection}
-              />
-            </Panel>
+        <main className="min-h-0 flex-1 overflow-hidden bg-background">
+          {isNarrow ? (
+            // Hidden panels stay alive: the clip keeps playing and choices are kept
+            PANELS.map(({ id, label }) => (
+              <section key={id} aria-label={label} data-tour={id} className={shownPanel === id ? "h-full" : "hidden"}>{panels[id]}</section>
+            ))
+          ) : (
+            <PanelGroup direction="horizontal" className="h-full">
+              <Panel defaultSize={25} minSize={20} data-tour="embeddings">{panels.embeddings}</Panel>
+              {sideways}
+              <Panel defaultSize={50} minSize={30}>
+                <PanelGroup direction="vertical">
+                  <Panel defaultSize={65} minSize={30} data-tour="analysis">{panels.analysis}</Panel>
+                  <PanelResizeHandle aria-label="Resize the panels" className="h-1 bg-border transition-colors hover:bg-primary/40 focus-visible:bg-primary focus-visible:outline-none" />
+                  <Panel defaultSize={35} minSize={20} data-tour="files">{panels.files}</Panel>
+                </PanelGroup>
+              </Panel>
+              {sideways}
+              <Panel defaultSize={25} minSize={20} data-tour="details">{panels.details}</Panel>
+            </PanelGroup>
+          )}
+        </main>
 
-            <PanelResizeHandle className="w-1 bg-border hover:bg-primary/20 transition-colors" />
-            
-            {/* Center Panel: Predictions */}
-            <Panel defaultSize={50} minSize={30}>
-              <PanelGroup direction="vertical">
-                <Panel defaultSize={70} minSize={40}>
-                  <PredictionPanel 
-                    selectedFile={selectedFile}
-                    selectedEmbeddingFile={selectedEmbeddingFile}
-                    model={model}
-                    dataset={dataset}
-                    rows={rows}
-                    tab={tab}
-                    onTabChange={setTab}
-                    words={words}
-                    wordIndex={wordIndex}
-                    onWordChange={handleWordChange}
-                    onPlay={handlePlay}
-                    prediction={{ wav2vecPrediction, whisperPrediction, isLoading: isLoadingPredictions, error: predictionError }}
-                    evaluation={evaluation}
-                    evaluationError={evaluationError}
-                    onDatasetFileSelect={handleDatasetFileSelection}
-                    onPerturbationComplete={setPerturbationResult}
-                    onPredictionRefresh={handlePredictionRefresh}
-                  />
-                </Panel>
-                
-                <PanelResizeHandle className="h-1 bg-border hover:bg-primary/20 transition-colors" />
-
-                {/* Bottom Panel: Audio Dataset Table */}
-                <Panel defaultSize={30} minSize={20}>
-                  <AudioDatasetPanel
-                    uploadedFiles={uploadedFiles}
-                    selectedFile={selectedFile}
-                    onFileSelect={handleFileSelection}
-                    onUploadSuccess={handleUploadSuccess}
-                    model={model}
-                    dataset={dataset}
-                    batchInferenceStatus={batchInferenceStatus}
-                    onBatchInferenceStart={handleBatchInferenceStart}
-                    onBatchInferenceComplete={handleBatchInferenceComplete}
-                    onRowsChange={handleRowsChange}
-                    onPredictionUpdate={handlePredictionUpdate}
-                    predictionMap={predictionMap}
-                    errors={errors}
-                    reloadKey={datasetVersion}
-                  />
-                </Panel>
-              </PanelGroup>
-            </Panel>
-
-            <PanelResizeHandle className="w-1 bg-border hover:bg-primary/20 transition-colors" />
-            
-            {/* Right Panel: Audio Player & Label Editor */}
-            <Panel defaultSize={25} minSize={20}>
-              <DatapointEditorPanel 
-                selectedFile={selectedFile}
-                selectedEmbeddingFile={selectedEmbeddingFile}
-                dataset={dataset}
-                datasetSampleRate={selectedSampleRate}
-                perturbationResult={perturbationResult}
-                predictionMap={predictionMap}
-                model={model}
-                wav2vecPrediction={wav2vecPrediction}
-                whisperPrediction={whisperPrediction}
-                perturbedPredictions={perturbedPrediction}
-                isLoadingPredictions={isLoadingPredictions}
-                isLoadingPerturbed={isLoadingPerturbed}
-                predictionError={predictionError}
-                playRequest={playRequest}
-              />
-            </Panel>
-          </PanelGroup>
-        </div>
+        {isNarrow && (
+          <nav aria-label="Panels" className="grid grid-cols-4 border-t border-border bg-card">
+            {PANELS.map(({ id, label, Icon }) => (
+              <button
+                key={id} type="button" aria-current={shownPanel === id ? "page" : undefined} onClick={() => setShownPanel(id)}
+                className={`flex flex-col items-center gap-0.5 border-t-2 py-2 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${shownPanel === id ? "border-primary font-semibold text-primary" : "border-transparent text-muted-foreground"}`}
+              >
+                <Icon className="h-4 w-4" aria-hidden />{label}
+              </button>
+            ))}
+          </nav>
+        )}
       </div>
+      <AudioUploader onUploadSuccess={handleUploadSuccess} model={model} />
+      <Tour isOpen={isTourOpen} onClose={closeTour} onShowPanel={setShownPanel} />
     </EmbeddingProvider>
   );
 };

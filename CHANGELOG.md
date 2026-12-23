@@ -34,6 +34,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Links that describe what is on screen, and saved views
 - The file table shows which predictions are wrong and can list only those; the plot can be coloured by result
 - Charts, the embedding plot and the file table can be saved as PNG and CSV
+- A timeline tab with waveform, spectrogram, words, saliency and attention on one time axis, which plays from where it is clicked
+- Dark mode, following the system by default
+- A layout for small screens, with one panel at a time
+- A tour of the interface on the first visit, and a "How to read this" note on every chart
+- Long jobs show how far they are and can be cancelled; predicting a dataset can be paused
 
 ### Changed
 - Whisper transcribes in English by default instead of detecting the language of each clip, so some transcripts differ from before; set `WHISPER_LANGUAGE` to empty for the old behaviour
@@ -51,6 +56,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Whisper's saliency method `gradcam` is replaced by `gradient`: Grad-CAM was no better than chance on it. It remains for the emotion model
 - `/inferences/wav2vec2-batch` and `/inferences/whisper-batch` no longer return `cache_info`
 - A prediction or perturbation that fails returns an error status instead of a result
+- Analyses of a selection cover all of its files instead of the first 50; the API accepts up to 5000 files per request
+- Text in the interface is at least 12 px, and the header says ECHO
+- Everything can be reached by keyboard and has a name for screen readers, and no information depends on colour alone
 
 ### Fixed
 - Whisper saliency was misplaced in time, and explained how active the encoder was instead of the transcript
@@ -61,10 +69,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Whisper accuracy failed with a server error for files from custom datasets
 - Selecting a file sent every prediction request twice, and a slow answer could replace the result of a newer selection
 - Uploading a file broke batch inference and reloading for the open dataset
-- Files dropped onto the page and perturbed copies were missing from the table
+- Uploaded files and perturbed copies were missing from the table
 - The search box above the table had no effect
 - Reloading a custom dataset emptied the table
 - The sample rate of dataset files was always shown as 8 kHz
+- The Upload button in the header and the player's back and forward buttons did nothing
+- Audio files can be dropped anywhere on the page
 - The attention panel offered layers and heads the model doesn't have, and showed layer 0 for them
 
 ## [1.0.0] - 2024-10-13

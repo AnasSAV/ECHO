@@ -28,10 +28,11 @@ export function downloadCsv(filename: string, columns: string[], rows: Cell[][])
   download(new Blob(["\ufeff", toCsv(columns, rows)], { type: "text/csv;charset=utf-8" }), filename);
 }
 
-/** Saves an SVG drawing as a PNG at twice its size, on white. */
-export async function downloadPng(svg: SVGSVGElement, filename: string) {
+/** Saves an SVG drawing as a PNG at twice its size. Parts marked data-live, such as the pointer's line, are left out. */
+export async function downloadPng(svg: SVGSVGElement, filename: string, background: string) {
   const { width, height } = svg.viewBox.baseVal;
   const copy = svg.cloneNode(true) as SVGSVGElement;
+  copy.querySelectorAll("[data-live]").forEach(part => part.remove());
   copy.setAttribute("width", String(width));
   copy.setAttribute("height", String(height));
   copy.style.fontFamily = "Inter, system-ui, sans-serif";
@@ -42,7 +43,7 @@ export async function downloadPng(svg: SVGSVGElement, filename: string) {
   canvas.width = width * 2;
   canvas.height = height * 2;
   const context = canvas.getContext("2d")!;
-  context.fillStyle = "#ffffff";
+  context.fillStyle = background;
   context.fillRect(0, 0, canvas.width, canvas.height);
   context.drawImage(image, 0, 0, canvas.width, canvas.height);
   const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, "image/png"));

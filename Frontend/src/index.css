@@ -9,7 +9,7 @@ All colors MUST be HSL.
 */
 
 @layer base {
-:root {
+:root, .light {
     /* AWS EC2 Console inspired colors - Blue and White theme */
     --background: 0 0% 98%;
     --foreground: 213 15% 25%;
@@ -21,28 +21,28 @@ All colors MUST be HSL.
     --popover-foreground: 213 15% 25%;
 
     /* Primary: AWS Blue */
-    --primary: 210 100% 45%;
+    --primary: 210 100% 39%;
     --primary-foreground: 0 0% 100%;
-    --primary-hover: 210 100% 40%;
+    --primary-hover: 210 100% 34%;
 
     /* Secondary: Light gray for secondary actions */
     --secondary: 210 16% 93%;
     --secondary-foreground: 213 15% 25%;
 
     --muted: 210 16% 96%;
-    --muted-foreground: 213 10% 50%;
+    --muted-foreground: 213 12% 41%;
 
     /* Accent: AWS Info Blue */
-    --accent: 206 100% 50%;
+    --accent: 210 100% 39%;
     --accent-foreground: 0 0% 100%;
-    --accent-hover: 206 100% 45%;
+    --accent-hover: 210 100% 34%;
 
-    --destructive: 0 84% 60%;
-    --destructive-foreground: 0 0% 98%;
+    --destructive: 0 72% 45%;
+    --destructive-foreground: 0 0% 100%;
 
     --border: 214 15% 91%;
-    --input: 0 0% 100%;
-    --ring: 210 100% 45%;
+    --input: 214 14% 78%;
+    --ring: 210 100% 39%;
 
     /* Audio specific colors */
     --waveform-primary: 210 100% 45%;
@@ -56,7 +56,62 @@ All colors MUST be HSL.
     --panel-border: 214 15% 91%;
     --panel-header: 210 20% 98%; /* Very light blue-gray for panel headers */
 
+
+    /* Tailwind colour scales (tailwind.config.ts). The dark theme has its own steps, so classes such as
+       bg-blue-50 with text-blue-700 stay readable in both. */
+    --gray-50: 249 250 251;
+    --gray-100: 243 244 246;
+    --gray-200: 229 231 235;
+    --gray-300: 209 213 219;
+    --gray-400: 156 163 175;
+    --gray-500: 107 114 128;
+    --gray-600: 75 85 99;
+    --gray-700: 55 65 81;
+    --gray-800: 31 41 55;
+    --gray-900: 17 24 39;
+    --blue-50: 239 246 255;
+    --blue-100: 219 234 254;
+    --blue-200: 191 219 254;
+    --blue-300: 147 197 253;
+    --blue-400: 96 165 250;
+    --blue-500: 59 130 246;
+    --blue-600: 37 99 235;
+    --blue-700: 29 78 216;
+    --blue-800: 30 64 175;
+    --blue-900: 30 58 138;
+    --red-50: 254 242 242;
+    --red-100: 254 226 226;
+    --red-200: 254 202 202;
+    --red-300: 252 165 165;
+    --red-400: 248 113 113;
+    --red-500: 239 68 68;
+    --red-600: 220 38 38;
+    --red-700: 185 28 28;
+    --red-800: 153 27 27;
+    --red-900: 127 29 29;
+    --green-50: 240 253 244;
+    --green-100: 220 252 231;
+    --green-200: 187 247 208;
+    --green-300: 134 239 172;
+    --green-400: 74 222 128;
+    --green-500: 34 197 94;
+    --green-600: 22 163 74;
+    --green-700: 21 128 61;
+    --green-800: 22 101 52;
+    --green-900: 20 83 45;
+    --amber-50: 255 251 235;
+    --amber-100: 254 243 199;
+    --amber-200: 253 230 138;
+    --amber-300: 252 211 77;
+    --amber-400: 251 191 36;
+    --amber-500: 245 158 11;
+    --amber-600: 217 119 6;
+    --amber-700: 180 83 9;
+    --amber-800: 146 64 14;
+    --amber-900: 120 53 15;
+
     --radius: 0.25rem;
+    color-scheme: light;
 
     --sidebar-background: 0 0% 98%;
 
@@ -85,26 +140,26 @@ All colors MUST be HSL.
     --popover: 213 18% 15%;
     --popover-foreground: 210 20% 95%;
 
-    --primary: 210 100% 50%;
-    --primary-foreground: 0 0% 100%;
-    --primary-hover: 210 100% 45%;
+    --primary: 210 100% 66%;
+    --primary-foreground: 213 30% 10%;
+    --primary-hover: 210 100% 74%;
 
-    --secondary: 213 18% 20%;
+    --secondary: 213 18% 24%;
     --secondary-foreground: 210 20% 95%;
 
-    --muted: 213 18% 18%;
-    --muted-foreground: 210 15% 65%;
+    --muted: 213 18% 20%;
+    --muted-foreground: 210 15% 70%;
 
-    --accent: 206 100% 55%;
-    --accent-foreground: 0 0% 100%;
-    --accent-hover: 206 100% 50%;
+    --accent: 210 60% 32%;
+    --accent-foreground: 210 20% 98%;
+    --accent-hover: 210 60% 38%;
 
-    --destructive: 0 75% 55%;
-    --destructive-foreground: 210 40% 98%;
+    --destructive: 0 85% 72%;
+    --destructive-foreground: 0 30% 10%;
 
-    --border: 213 18% 22%;
-    --input: 213 18% 18%;
-    --ring: 210 100% 50%;
+    --border: 213 16% 29%;
+    --input: 213 14% 42%;
+    --ring: 210 100% 66%;
 
     /* Audio specific colors - dark mode */
     --waveform-primary: 210 100% 50%;
@@ -115,8 +170,62 @@ All colors MUST be HSL.
 
     /* Panel backgrounds - dark mode AWS inspired */
     --panel-background: 213 18% 15%;
-    --panel-border: 213 18% 22%;
+    --panel-border: 213 16% 29%;
     --panel-header: 213 18% 18%; /* Slightly lighter for contrast */
+
+    --gray-50: 37 45 54;
+    --gray-100: 45 54 65;
+    --gray-200: 56 67 79;
+    --gray-300: 74 87 101;
+    --gray-400: 133 147 163;
+    --gray-500: 163 176 190;
+    --gray-600: 182 193 205;
+    --gray-700: 203 212 221;
+    --gray-800: 221 227 234;
+    --gray-900: 238 242 246;
+    --blue-50: 26 45 68;
+    --blue-100: 31 58 90;
+    --blue-200: 39 75 117;
+    --blue-300: 53 97 153;
+    --blue-400: 77 134 207;
+    --blue-500: 106 165 238;
+    --blue-600: 132 185 243;
+    --blue-700: 157 200 247;
+    --blue-800: 182 213 248;
+    --blue-900: 204 227 253;
+    --red-50: 58 32 36;
+    --red-100: 77 38 43;
+    --red-200: 107 48 54;
+    --red-300: 140 62 68;
+    --red-400: 201 89 95;
+    --red-500: 240 127 130;
+    --red-600: 245 154 155;
+    --red-700: 248 176 176;
+    --red-800: 251 198 198;
+    --red-900: 253 220 220;
+    --green-50: 23 48 31;
+    --green-100: 27 63 39;
+    --green-200: 35 85 52;
+    --green-300: 47 113 69;
+    --green-400: 63 154 93;
+    --green-500: 85 192 120;
+    --green-600: 116 208 146;
+    --green-700: 144 220 170;
+    --green-800: 174 231 193;
+    --green-900: 205 242 217;
+    --amber-50: 51 41 15;
+    --amber-100: 68 53 18;
+    --amber-200: 93 72 23;
+    --amber-300: 125 96 30;
+    --amber-400: 181 138 39;
+    --amber-500: 224 173 51;
+    --amber-600: 234 191 88;
+    --amber-700: 241 207 124;
+    --amber-800: 246 222 162;
+    --amber-900: 251 237 201;
+
+    color-scheme: dark;
+
     --sidebar-background: 240 5.9% 10%;
     --sidebar-foreground: 240 4.8% 95.9%;
     --sidebar-primary: 224.3 76.3% 48%;
@@ -131,6 +240,8 @@ All colors MUST be HSL.
 @layer base {
   * {
     @apply border-border;
+    /* Firefox and Chrome draw scrollbars in these colours; otherwise they stay light in the dark theme */
+    scrollbar-color: rgb(var(--gray-400)) transparent;
   }
 
   body {
@@ -219,23 +330,14 @@ All colors MUST be HSL.
   .saliency-low {
     background-color: hsl(var(--saliency-low));
   }
+}
 
-  /* Smaller text utilities for information display */
-  .text-xs-tight {
-    font-size: 0.5625rem; /* 9px */
-    line-height: 1.2;
-    font-weight: 400;
-  }
-
-  .text-sm-tight {
-    font-size: 0.6875rem; /* 11px */
-    line-height: 1.3;
-    font-weight: 400;
-  }
-
-  .text-info {
-    font-size: 0.75rem; /* 12px */
-    line-height: 1.4;
-    font-weight: 400;
+/* Movement only for those who want it */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

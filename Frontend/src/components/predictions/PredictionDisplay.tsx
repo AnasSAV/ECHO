@@ -71,7 +71,7 @@ export const PredictionDisplay = ({
         <CardTitle className="text-xs">
           {isEmotion(model) ? "Classification Results" : isTranscription(model) ? "Transcription Results" : "Prediction Results"}
           {model && (
-            <Badge variant="outline" className="ml-1.5 text-[10px] bg-primary/10 text-primary border-primary/20">
+            <Badge variant="outline" className="ml-1.5 text-xs bg-primary/10 text-primary border-primary/20">
               {modelLabel(model)}
             </Badge>
           )}
@@ -97,22 +97,22 @@ export const PredictionDisplay = ({
             {!showPerturbed ? (
               // Original Tab - Show only original predictions
               <div className="space-y-2">
-                <div className="text-xs-tight font-medium flex items-center gap-2">
+                <div className="text-xs font-medium flex items-center gap-2">
                   Original Audio Prediction
-                  <span className="text-xs-tight text-gray-500 border border-gray-300 px-1 rounded">Original</span>
+                  <span className="text-xs text-gray-500 border border-gray-300 px-1 rounded">Original</span>
                 </div>
                 {Object.entries(wav2vecPrediction.probabilities)
                   .sort(([,a], [,b]) => b - a)
                   .map(([emotion, probability]) => {
                     const isPredicted = emotion === wav2vecPrediction.predicted_emotion;
                     return (
-                      <div key={emotion} className="flex items-center justify-between text-xs-tight">
+                      <div key={emotion} className="flex items-center justify-between text-xs">
                         <div className="flex items-center gap-2">
                           <span className="capitalize">{emotion}</span>
-                          {isPredicted && <span className="text-xs-tight text-gray-600 font-medium">Predicted</span>}
+                          {isPredicted && <span className="text-xs text-gray-600 font-medium">Predicted</span>}
                         </div>
                         <div className="flex items-center gap-2 flex-1 max-w-[120px]">
-                          <Progress value={probability * 100} className="h-2" />
+                          <Progress value={probability * 100} className="h-2" aria-label={emotion} />
                           <span className="text-muted-foreground min-w-[2rem]">
                             {(probability * 100).toFixed(1)}%
                           </span>
@@ -125,9 +125,9 @@ export const PredictionDisplay = ({
             ) : (
               // Perturbed Tab - Show perturbed predictions with comparison
               <div className="space-y-2">
-                <div className="text-xs-tight font-medium flex items-center gap-2">
+                <div className="text-xs font-medium flex items-center gap-2">
                   Perturbed Audio Prediction
-                  <span className="text-xs-tight text-gray-500 border border-gray-300 px-1 rounded">Perturbed</span>
+                  <span className="text-xs text-gray-500 border border-gray-300 px-1 rounded">Perturbed</span>
                   {isLoadingPerturbed && (
                     <div className="w-3 h-3 border-2 border-gray-400 border-t-transparent rounded-full animate-spin"></div>
                   )}
@@ -142,19 +142,19 @@ export const PredictionDisplay = ({
                         const change = (probability - originalProb) * 100;
                         const isSignificantChange = Math.abs(change) > 1; // Only highlight changes > 1%
                         return (
-                          <div key={emotion} className="flex items-center justify-between text-xs-tight">
+                          <div key={emotion} className="flex items-center justify-between text-xs">
                             <div className="flex items-center gap-2">
                               <span className="capitalize">{emotion}</span>
-                              {isPredicted && <span className="text-xs-tight text-gray-700 font-medium">Predicted</span>}
+                              {isPredicted && <span className="text-xs text-gray-700 font-medium">Predicted</span>}
                             </div>
                             <div className="flex items-center gap-2 flex-1 max-w-[140px]">
-                              <Progress value={probability * 100} className="h-2" />
+                              <Progress value={probability * 100} className="h-2" aria-label={emotion} />
                               <span className="text-muted-foreground min-w-[2rem]">
                                 {(probability * 100).toFixed(1)}%
                               </span>
-                              <span className={`text-[10px] min-w-[3rem] font-medium ${
+                              <span className={`text-xs min-w-[3rem] font-medium ${
                                 !isSignificantChange ? "text-muted-foreground" :
-                                change > 0 ? "text-green-600" : change < 0 ? "text-red-600" : "text-muted-foreground"
+                                change > 0 ? "text-green-700" : change < 0 ? "text-red-600" : "text-muted-foreground"
                               }`}>
                                 {change > 0 ? "+" : ""}{change.toFixed(1)}%
                               </span>
@@ -177,12 +177,12 @@ export const PredictionDisplay = ({
                     </div>
                   </div>
                 ) : isLoadingPerturbed ? (
-                  <div className="text-xs-tight text-blue-500 flex items-center gap-2">
+                  <div className="text-xs text-blue-600 flex items-center gap-2">
                     <div className="w-3 h-3 border-2 border-blue-500 border-t-transparent rounded-full animate-spin"></div>
                     Loading perturbed prediction...
                   </div>
                 ) : (
-                  <div className="text-xs-tight text-gray-500 p-2 bg-gray-50 rounded border">
+                  <div className="text-xs text-gray-500 p-2 bg-gray-50 rounded border">
                     No perturbed audio data available. Apply perturbations to compare predictions.
                   </div>
                 )}
@@ -199,34 +199,34 @@ export const PredictionDisplay = ({
                   <div className="flex-1">
                     <div className="text-xs font-semibold flex items-center gap-2">
                       Original Transcription Metrics
-                      <span className="text-xs-tight text-blue-600 border border-blue-300 px-1 rounded">Original</span>
+                      <span className="text-xs text-blue-600 border border-blue-300 px-1 rounded">Original</span>
                     </div>
                     {whisperPrediction.ground_truth && whisperPrediction.ground_truth.trim() !== "" ? (
                       // Show metrics when ground truth is available
                       whisperPrediction.accuracy_percentage !== null && whisperPrediction.word_error_rate !== null && whisperPrediction.character_error_rate !== null ? (
                         <div className="mt-2 grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
                           <div className="p-2 bg-gray-50 rounded border text-gray-700">
-                            <div className="text-[10px] text-gray-500">WER</div>
+                            <div className="text-xs text-gray-500">WER</div>
                             <div className="font-medium">{whisperPrediction.word_error_rate.toFixed(3)}</div>
                           </div>
                           <div className="p-2 bg-gray-50 rounded border text-gray-700">
-                            <div className="text-[10px] text-gray-500">CER</div>
+                            <div className="text-xs text-gray-500">CER</div>
                             <div className="font-medium">{whisperPrediction.character_error_rate.toFixed(3)}</div>
                           </div>
                           <div className="p-2 bg-gray-50 rounded border text-gray-700">
-                            <div className="text-[10px] text-gray-500">Accuracy</div>
+                            <div className="text-xs text-gray-500">Accuracy</div>
                             <div className="font-medium">{whisperPrediction.accuracy_percentage.toFixed(1)}%</div>
                           </div>
                           <div className="p-2 bg-gray-50 rounded border text-gray-700">
-                            <div className="text-[10px] text-gray-500">Words (Pred)</div>
+                            <div className="text-xs text-gray-500">Words (Pred)</div>
                             <div className="font-medium">{whisperPrediction.word_count_predicted}</div>
                           </div>
                           <div className="p-2 bg-gray-50 rounded border text-gray-700">
-                            <div className="text-[10px] text-gray-500">Words (Truth)</div>
+                            <div className="text-xs text-gray-500">Words (Truth)</div>
                             <div className="font-medium">{whisperPrediction.word_count_truth}</div>
                           </div>
                           <div className="p-2 bg-gray-50 rounded border text-gray-700">
-                            <div className="text-[10px] text-gray-500">Levenshtein</div>
+                            <div className="text-xs text-gray-500">Levenshtein</div>
                             <div className="font-medium">{whisperPrediction.levenshtein_distance}</div>
                           </div>
                         </div>
@@ -239,7 +239,7 @@ export const PredictionDisplay = ({
                       )
                     ) : (
                       // Show message when ground truth is not available
-                      <div className="mt-2 p-3 bg-yellow-50 rounded border border-yellow-200 text-xs text-yellow-700">
+                      <div className="mt-2 p-3 bg-amber-50 rounded border border-amber-200 text-xs text-amber-800">
                         <div className="font-medium">No Ground Truth Available</div>
                         <div className="mt-1">Accuracy metrics are not available for this dataset-model combination.</div>
                       </div>
@@ -260,7 +260,7 @@ export const PredictionDisplay = ({
                     <div>
                       <div className="text-xs font-medium">Predicted Transcript</div>
                       <div className="text-xs p-2 bg-green-50 rounded border font-mono whitespace-pre-wrap">
-                        {whisperPrediction.predicted_transcript ? `"${whisperPrediction.predicted_transcript}"` : <span className="italic text-gray-400">No prediction</span>}
+                        {whisperPrediction.predicted_transcript ? `"${whisperPrediction.predicted_transcript}"` : <span className="italic text-gray-500">No prediction</span>}
                       </div>
                     </div>
                     <div>
@@ -275,7 +275,7 @@ export const PredictionDisplay = ({
                   <div className="w-full">
                     <div className="text-xs font-medium mb-2">Predicted Transcript</div>
                     <div className="text-xs p-4 bg-green-50 rounded-lg border border-green-200 font-mono whitespace-pre-wrap leading-relaxed">
-                      {whisperPrediction.predicted_transcript ? `"${whisperPrediction.predicted_transcript}"` : <span className="italic text-gray-400">No prediction available</span>}
+                      {whisperPrediction.predicted_transcript ? `"${whisperPrediction.predicted_transcript}"` : <span className="italic text-gray-500">No prediction available</span>}
                     </div>
                   </div>
                 )}
@@ -285,7 +285,7 @@ export const PredictionDisplay = ({
               <div className="space-y-3">
                 <div className="text-xs font-semibold flex items-center gap-2">
                   Perturbed Transcription Results
-                  <span className="text-xs-tight text-blue-600 border border-blue-300 px-1 rounded">Perturbed</span>
+                  <span className="text-xs text-blue-600 border border-blue-300 px-1 rounded">Perturbed</span>
                   {isLoadingPerturbed && (
                     <div className="w-3 h-3 border-2 border-blue-400 border-t-transparent rounded-full animate-spin"></div>
                   )}
@@ -297,27 +297,27 @@ export const PredictionDisplay = ({
                     {typeof perturbedPredictions === 'object' && (perturbedPredictions as WhisperPrediction).word_error_rate !== null && (
                       <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
                         <div className="p-2 bg-blue-50 rounded border text-gray-700">
-                          <div className="text-[10px] text-gray-500">WER</div>
+                          <div className="text-xs text-gray-500">WER</div>
                           <div className="font-medium">{(perturbedPredictions as WhisperPrediction).word_error_rate?.toFixed(3) || 'N/A'}</div>
                         </div>
                         <div className="p-2 bg-blue-50 rounded border text-gray-700">
-                          <div className="text-[10px] text-gray-500">CER</div>
+                          <div className="text-xs text-gray-500">CER</div>
                           <div className="font-medium">{(perturbedPredictions as WhisperPrediction).character_error_rate?.toFixed(3) || 'N/A'}</div>
                         </div>
                         <div className="p-2 bg-blue-50 rounded border text-gray-700">
-                          <div className="text-[10px] text-gray-500">Accuracy</div>
+                          <div className="text-xs text-gray-500">Accuracy</div>
                           <div className="font-medium">{(perturbedPredictions as WhisperPrediction).accuracy_percentage?.toFixed(1) || 'N/A'}%</div>
                         </div>
                         <div className="p-2 bg-blue-50 rounded border text-gray-700">
-                          <div className="text-[10px] text-gray-500">Words (P)</div>
+                          <div className="text-xs text-gray-500">Words (P)</div>
                           <div className="font-medium">{(perturbedPredictions as WhisperPrediction).word_count_predicted || 'N/A'}</div>
                         </div>
                         <div className="p-2 bg-blue-50 rounded border text-gray-700">
-                          <div className="text-[10px] text-gray-500">Words (T)</div>
+                          <div className="text-xs text-gray-500">Words (T)</div>
                           <div className="font-medium">{(perturbedPredictions as WhisperPrediction).word_count_truth || 'N/A'}</div>
                         </div>
                         <div className="p-2 bg-blue-50 rounded border text-gray-700">
-                          <div className="text-[10px] text-gray-500">Levenshtein</div>
+                          <div className="text-xs text-gray-500">Levenshtein</div>
                           <div className="font-medium">{(perturbedPredictions as WhisperPrediction).levenshtein_distance || 'N/A'}</div>
                         </div>
                       </div>
@@ -327,7 +327,7 @@ export const PredictionDisplay = ({
                     <div className="w-full">
                       <div className="text-xs font-medium mb-2">Perturbed Transcript</div>
                       <div className="text-xs p-4 bg-blue-50 rounded-lg border border-blue-200 font-mono whitespace-pre-wrap leading-relaxed">
-                        {(perturbedPredictions as WhisperPrediction).predicted_transcript ? `"${(perturbedPredictions as WhisperPrediction).predicted_transcript}"` : <span className="italic text-gray-400">No prediction available</span>}
+                        {(perturbedPredictions as WhisperPrediction).predicted_transcript ? `"${(perturbedPredictions as WhisperPrediction).predicted_transcript}"` : <span className="italic text-gray-500">No prediction available</span>}
                       </div>
                     </div>
 
@@ -358,12 +358,12 @@ export const PredictionDisplay = ({
                     )}
                   </div>
                 ) : isLoadingPerturbed ? (
-                  <div className="text-xs-tight text-blue-500 flex items-center gap-2">
+                  <div className="text-xs text-blue-600 flex items-center gap-2">
                     <div className="w-3 h-3 border-2 border-blue-500 border-t-transparent rounded-full animate-spin"></div>
                     Loading perturbed transcription...
                   </div>
                 ) : (
-                  <div className="text-xs-tight text-gray-500 p-2 bg-gray-50 rounded border">
+                  <div className="text-xs text-gray-500 p-2 bg-gray-50 rounded border">
                     No perturbed audio data available. Apply perturbations to compare transcriptions.
                   </div>
                 )}
@@ -371,7 +371,7 @@ export const PredictionDisplay = ({
             )}
           </div>
         ) : !isTranscription(model) && !isEmotion(model) ? (
-          <div className="text-xs-tight text-gray-500 p-2 bg-gray-50 rounded border">
+          <div className="text-xs text-gray-500 p-2 bg-gray-50 rounded border">
             No predictions are available for this model.
           </div>
         ) : null}

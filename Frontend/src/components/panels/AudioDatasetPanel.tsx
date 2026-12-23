@@ -1,15 +1,17 @@
-import { useState, useRef, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { Tooltip, TooltipContent, TooltipTrigger, TooltipProvider } from "@/components/ui/tooltip";
-import { Download, Upload, Search, RefreshCw, HelpCircle } from "lucide-react";
-import { AudioUploader } from "../audio/AudioUploader";
+import { Check, Download, Play, RefreshCw, Search } from "lucide-react";
+import { HelpTip } from "@/components/common/HelpTip";
+import { JobStatus } from "@/components/common/JobStatus";
+import { Progress } from "@/components/ui/progress";
+import { UploadButton } from "../audio/UploadButton";
 import { AudioDataTable, type InferenceStatus } from "../audio/AudioDataTable";
 import { toast } from "sonner";
-import { API_BASE, errorMessage, postJson, uploadAudio } from "@/lib/api";
-import { isAudioFile, predictionToText } from "@/lib/audioFiles";
+import { API_BASE, errorMessage, postJson } from "@/lib/api";
+import { predictionToText } from "@/lib/audioFiles";
 import { referenceColumns, rowFilename, rowId, rowValue, type DatasetRow } from "@/lib/datasetRows";
 import { downloadCsv } from "@/lib/exports";
 import { isTranscription } from "@/lib/models";
@@ -75,7 +77,6 @@ export const AudioDatasetPanel = ({
   const wrongCount = Object.values(errors).filter(error => error > 0).length;
   const hasResults = Object.keys(errors).length > 0;
   const onlyErrors = wantsOnlyErrors && hasResults;
-  const fileInputRef = useRef<HTMLInputElement>(null);
   // Rows are kept with their dataset, so the old rows are never used with a newly chosen one
   const [metadata, setMetadata] = useState<{ dataset: string; rows: DatasetRow[] }>({ dataset: "", rows: NO_ROWS });
   const datasetMetadata = metadata.dataset === dataset ? metadata.rows : NO_ROWS;
@@ -84,6 +85,7 @@ export const AudioDatasetPanel = ({
   // Batch inference state
   const [currentInferenceIndex, setCurrentInferenceIndex] = useState(0);
   const [batchInferenceQueue, setBatchInferenceQueue] = useState<DatasetRow[]>([]);
+  const [isPaused, setIsPaused] = useState(false);
   const [isInferenceComplete, setIsInferenceComplete] = useState(false);
 
   // Follow selections made elsewhere (e.g. in the embedding plot)
@@ -151,6 +153,7 @@ export const AudioDatasetPanel = ({
   useEffect(() => {
     setIsInferenceComplete(false);
     setCurrentInferenceIndex(0);
+    setIsPaused(false);
     setBatchInferenceQueue([]);
     setInferenceStatus({});
     if (!model || datasetMetadata.length === 0) return;
@@ -194,7 +197,7 @@ export const AudioDatasetPanel = ({
 
   // Work through the queue one file at a time
   useEffect(() => {
-    if (batchInferenceQueue.length === 0) return;
+    if (batchInferenceQueue.length === 0 || isPaused) return;
     if (currentInferenceIndex >= batchInferenceQueue.length) {
       setIsInferenceComplete(true);
       onBatchInferenceComplete?.();
@@ -227,7 +230,15 @@ export const AudioDatasetPanel = ({
       clearTimeout(timeoutId);
       controller.abort();
     };
-  }, [batchInferenceQueue, currentInferenceIndex, model, dataset, onPredictionUpdate, onBatchInferenceComplete]);
+  }, [batchInferenceQueue, currentInferenceIndex, isPaused, model, dataset, onPredictionUpdate, onBatchInferenceComplete]);
+
+  const pause = () => {
+    setIsPaused(true);
+    // The file that was being worked on starts again when it continues
+    const current = batchInferenceQueue[currentInferenceIndex];
+    if (current) setInferenceStatus(prev => ({ ...prev, [rowId(current)]: 'idle' }));
+  };
+  const isBatchUnfinished = currentInferenceIndex < batchInferenceQueue.length;
 
   const exportTable = () => {
     const forModel = model ?? "";
@@ -245,126 +256,70 @@ export const AudioDatasetPanel = ({
       ]);
   };
 
-  const handleUploadClick = () => {
-    fileInputRef.current?.click();
-  };
-
-  const handleFileSelect = async (event: React.ChangeEvent<HTMLInputElement>) => {
-    const input = event.target;
-    for (const file of Array.from(input.files ?? [])) {
-      if (!isAudioFile(file)) {
-        toast.error(`Invalid file type: ${file.name}. Supported formats: WAV, MP3, M4A, FLAC`);
-        continue;
-      }
-      try {
-        const uploaded = await uploadAudio(file, model ?? "whisper-base");
-        toast.success(`Uploaded: ${file.name}`);
-        onUploadSuccess?.(uploaded);
-      } catch (error) {
-        console.error('Upload error:', error);
-        toast.error(`Failed to upload ${file.name}: ${error instanceof Error ? error.message : 'Unknown error'}`);
-      }
-    }
-    // Lets the same file be chosen again
-    input.value = '';
-  };
-
   return (
-    <TooltipProvider>
-      <div className="h-full bg-panel-background flex flex-col">
-        <div className="bg-panel-header p-3 border-b border-border">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-1.5">
-              <h3 className="font-semibold text-foreground text-sm">Audio Dataset</h3>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <HelpCircle className="h-3 w-3 text-muted-foreground hover:text-primary cursor-help transition-colors" />
-                </TooltipTrigger>
-                <TooltipContent className="text-xs space-y-1">
-                  <p>Browse and manage audio files in your selected dataset.</p>
-                  <p>Upload new files or select from existing datasets.</p>
-                </TooltipContent>
-              </Tooltip>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <Badge variant="outline" className="text-[10px] bg-muted">
-                {uploadedFiles.length} uploaded
-              </Badge>
-              {batchInferenceStatus === 'running' && batchInferenceQueue.length > 0 && (
-                <Badge variant="outline" className="text-[10px] bg-primary/10 text-primary border-primary/20">
-                  Inferencing... {currentInferenceIndex}/{batchInferenceQueue.length}
-                </Badge>
-              )}
-              {(batchInferenceStatus === 'done' || isInferenceComplete) && (
-                <Badge variant="outline" className="text-[10px] bg-primary text-primary-foreground border-primary">
-                  ✓ Inference Complete
-                </Badge>
-              )}
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button size="sm" variant="secondary" className="h-7 text-xs" onClick={handleUploadClick}>
-                    <Upload className="h-3 w-3 mr-1" />
-                    Upload
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent>
-                  <p>Upload audio files (.wav, .mp3, .m4a, .flac)</p>
-                </TooltipContent>
-              </Tooltip>
-              <MicrophoneRecorder model={model ?? "whisper-base"} onRecorded={onUploadSuccess} />
-              <Button size="sm" variant="secondary" className="h-7 text-xs" onClick={exportTable}
-                disabled={datasetMetadata.length + uploadedFiles.length === 0} title="Save the table as a CSV file">
-                <Download className="h-3 w-3 mr-1" />
-                CSV
-              </Button>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button size="sm" variant="secondary" className="h-7 w-7 p-0" onClick={handleReloadDataset} title="Reload dataset">
-                    <RefreshCw className="h-3 w-3" />
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent>
-                  <p>Reload dataset metadata and refresh the file list</p>
-                </TooltipContent>
-              </Tooltip>
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="audio/*,.flac,.wav,.mp3,.m4a"
-              multiple
-              onChange={handleFileSelect}
-              className="hidden"
-            />
+    <div className="h-full bg-panel-background flex flex-col">
+      <div className="bg-panel-header border-b border-border">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-3 pt-2.5">
+          <div className="flex items-center gap-1.5">
+            <h2 className="font-semibold text-foreground text-sm">Audio Dataset</h2>
+            <HelpTip about="this list">
+              <p>The files of the chosen dataset, with the model's prediction for each. The model works through them by itself.</p>
+              <p>Click a file to look at it. Click the name of a column to sort by it.</p>
+              <p>Add your own files with Upload or Record, or drop them anywhere in the window.</p>
+            </HelpTip>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {uploadedFiles.length > 0 && <Badge variant="outline" className="bg-muted">{uploadedFiles.length} uploaded</Badge>}
+            {!isBatchUnfinished && (batchInferenceStatus === 'done' || isInferenceComplete) && (
+              <Badge variant="outline"><Check className="mr-1 h-3 w-3" />Every file predicted</Badge>
+            )}
+            <UploadButton model={model ?? "whisper-base"} onUploaded={onUploadSuccess} />
+            <MicrophoneRecorder model={model ?? "whisper-base"} onRecorded={onUploadSuccess} />
+            <Button size="sm" variant="secondary" onClick={exportTable}
+              disabled={datasetMetadata.length + uploadedFiles.length === 0} title="Save the table as a CSV file">
+              <Download className="h-3 w-3" />CSV
+            </Button>
+            <Button size="sm" variant="secondary" className="w-7 p-0" onClick={handleReloadDataset} title="Reload the list of files" aria-label="Reload the list of files">
+              <RefreshCw className="h-3 w-3" />
+            </Button>
           </div>
         </div>
-        
-        {/* Search bar */}
-        <div className="px-3 pt-2.5 pb-1 flex items-center gap-2">
-          <div className="relative flex-1 border border-gray-200 rounded-lg px-2 py-1">
-            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-3 w-3 text-muted-foreground" />
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Input
-                  placeholder="Search audio files..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="pl-9 h-6 text-xs bg-transparent border-0 focus:ring-0 rounded-md"
-                />
-              </TooltipTrigger>
-              <TooltipContent>
-                <p>Search by filename or any metadata field</p>
-              </TooltipContent>
-            </Tooltip>
+
+        {isBatchUnfinished && (
+          <div className="px-3 pt-2">
+            {isPaused ? (
+              <div className="flex items-center gap-2 rounded border border-border bg-muted/40 p-2 text-xs">
+                <span className="whitespace-nowrap">Paused at {currentInferenceIndex} of {batchInferenceQueue.length} files</span>
+                <Progress value={(currentInferenceIndex / batchInferenceQueue.length) * 100} className="h-1.5 flex-1" aria-label="Files predicted" />
+                <Button size="sm" variant="outline" className="h-6" onClick={() => setIsPaused(false)}><Play className="h-3 w-3" />Continue</Button>
+              </div>
+            ) : (
+              <JobStatus key={`${model} ${dataset}`} label="Predicting the files" done={currentInferenceIndex} total={batchInferenceQueue.length} cancelLabel="Pause" onCancel={pause} />
+            )}
+          </div>
+        )}
+
+        <div className="flex items-center gap-2 p-3 pt-2">
+          <div className="relative flex-1">
+            <Search className="absolute left-2.5 top-1/2 h-3 w-3 -translate-y-1/2 text-muted-foreground" aria-hidden />
+            <Input
+              type="search"
+              placeholder="Search by file name or any other field"
+              aria-label="Search the files"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="h-7 border-border bg-card pl-8 text-xs"
+            />
           </div>
           {hasResults && (
-            <Button size="sm" variant={onlyErrors ? "default" : "outline"} className="h-7 text-xs shrink-0" aria-pressed={onlyErrors} onClick={() => setOnlyErrors(!onlyErrors)}>
+            <Button size="sm" variant={onlyErrors ? "default" : "outline"} className="shrink-0" aria-pressed={onlyErrors} onClick={() => setOnlyErrors(!onlyErrors)}>
               Only errors ({wrongCount})
             </Button>
           )}
         </div>
       </div>
       
-      <div className="flex-1 overflow-hidden px-3 pb-3">
+      <div className="flex-1 overflow-hidden px-3 py-3">
         <Card className="h-full rounded-lg">
           <CardContent className="p-0 h-full">
             <AudioDataTable 
@@ -383,10 +338,6 @@ export const AudioDatasetPanel = ({
           </CardContent>
         </Card>
       </div>
-      
-      {/* Upload overlay */}
-      <AudioUploader onUploadSuccess={onUploadSuccess} model={model ?? undefined} />
     </div>
-    </TooltipProvider>
   );
 };

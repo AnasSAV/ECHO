@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Progress } from "@/components/ui/progress";
+import { JobStatus } from "@/components/common/JobStatus";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { LineChart, type Series } from "@/components/charts/LineChart";
 import { postJson } from "@/lib/api";
 import { audioReference, type AudioSelection } from "@/lib/audioFiles";
 import { rowFilename, type DatasetRow } from "@/lib/datasetRows";
+import { useChartColors } from "@/lib/chartColors";
 import { percent } from "@/lib/evaluation";
 import { isTranscription } from "@/lib/models";
 import { averageRobustness, type RobustnessResult } from "@/lib/robustness";
@@ -30,6 +30,7 @@ interface RobustnessPanelProps {
 
 /** How the prediction holds up as the audio changes step by step: for one file, or for a sample of the dataset. */
 export const RobustnessPanel = ({ selectedFile, model, dataset, rows }: RobustnessPanelProps) => {
+  const colors = useChartColors();
   const [kind, setKind] = useState<Kind>("noise");
   const [scope, setScope] = useState<"file" | "dataset">("file");
   const [results, setResults] = useState<RobustnessResult[]>([]);
@@ -85,10 +86,10 @@ export const RobustnessPanel = ({ selectedFile, model, dataset, rows }: Robustne
   const transcripts = isTranscription(model);
   const single = scope === "file" ? results[0] : undefined;
   const series: Series[] = !average ? [] : transcripts
-    ? [{ name: "Word error rate", color: "#257de0", values: average.map(point => point.error_rate) }]
+    ? [{ name: "Word error rate", color: colors.series[0], values: average.map(point => point.error_rate) }]
     : [
-        ...(scope === "dataset" ? [{ name: "Share of files predicted right", color: "#257de0", values: average.map(point => point.accuracy) }] : []),
-        { name: single ? `Probability of "${single.reference}"` : "Probability of the right emotion", color: scope === "dataset" ? "#f47230" : "#257de0", values: average.map(point => point.probability), dashed: scope === "dataset" },
+        ...(scope === "dataset" ? [{ name: "Share of files predicted right", color: colors.series[0], values: average.map(point => point.accuracy) }] : []),
+        { name: single ? `Probability of "${single.reference}"` : "Probability of the right emotion", color: scope === "dataset" ? colors.series[1] : colors.series[0], values: average.map(point => point.probability), dashed: scope === "dataset" },
       ];
   const compared = results.every(result => result.reference_is_label)
     ? "the dataset's reference"
@@ -112,20 +113,21 @@ export const RobustnessPanel = ({ selectedFile, model, dataset, rows }: Robustne
           </ToggleGroup>
           {scope === "dataset" && (
             <Button size="sm" variant="outline" className="h-7 text-xs"
-              onClick={() => {
-                if (!isRunning) return void start(sample.map(file => ({ dataset, dataset_file: file })));
-                controller.current?.abort();
-                setIsRunning(false);
-              }}>
-              {isRunning ? "Stop" : results.length > 0 ? "Run again" : "Run"}
+              disabled={isRunning}
+              onClick={() => start(sample.map(file => ({ dataset, dataset_file: file })))}>
+              {results.length > 0 ? "Run again" : "Run"}
             </Button>
           )}
         </div>
 
         {scope === "file" && !audioReference(selectedFile, dataset) && <p className="text-xs text-center text-muted-foreground py-8">Select an audio file to test.</p>}
-        {isRunning && (scope === "file"
-          ? <p className="text-xs text-muted-foreground flex items-center gap-2"><Loader2 className="h-3 w-3 animate-spin" />Predicting every step…</p>
-          : <div className="space-y-1"><Progress className="h-1.5" value={(results.length / sample.length) * 100} /><p className="text-xs text-muted-foreground">{results.length} of {sample.length} files</p></div>)}
+        {isRunning && (
+          <JobStatus
+            label={scope === "file" ? "Predicting every step" : "Predicting every step of every file"}
+            {...(scope === "dataset" ? { done: results.length, total: sample.length } : {})}
+            onCancel={() => { controller.current?.abort(); setIsRunning(false); }}
+          />
+        )}
         {error && <p className="text-xs text-destructive">{error}</p>}
 
         {average && (
@@ -139,9 +141,17 @@ export const RobustnessPanel = ({ selectedFile, model, dataset, rows }: Robustne
               yMax={transcripts ? undefined : 1}
               format={value => percent(value, 0)}
               series={series}
+              help={
+                <>
+                  <p>Each point is the same audio, changed a little more. The dashed vertical line marks the unchanged clip.</p>
+                  <p>{transcripts
+                    ? "The height is the share of words that come out wrong: a line that stays low is good, a steep rise shows where the model breaks down."
+                    : "The height is how often, or how surely, the model gives the right emotion: a line that stays high is good, a steep fall shows where the model breaks down."}</p>
+                </>
+              }
               reference={{ index: average.findIndex(point => point.level === null), label: "the unchanged clip" }}
             />
-            <p className="text-[11px] text-muted-foreground">Compared with {compared}.</p>
+            <p className="text-xs text-muted-foreground">Compared with {compared}.</p>
           </>
         )}
         {single && (

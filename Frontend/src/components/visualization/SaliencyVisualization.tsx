@@ -2,53 +2,18 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Loader2, RefreshCw } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import { useState, useEffect, useRef, useMemo } from "react";
-import { postJson } from "@/lib/api";
+import { HowToRead } from "@/components/common/HelpTip";
+import { JobStatus } from "@/components/common/JobStatus";
+import { useSaliency } from "@/hooks/useSaliency";
+import { useSamples } from "@/hooks/useSamples";
+import { useWidth } from "@/hooks/useWidth";
 import { audioReference, audioUrl as audioUrlFor, type AudioSelection } from "@/lib/audioFiles";
-import { isEmotion } from "@/lib/models";
+import { loudness } from "@/lib/audioSamples";
+import { useChartColors } from "@/lib/chartColors";
+import { methodFor, saliencyMethods } from "@/lib/saliency";
 import { ExplanationCheck } from "../analysis/ExplanationCheck";
-
-interface SaliencySegment {
-  start_time: number;
-  end_time: number;
-  saliency: number;
-  intensity: number;
-  word?: string;
-}
-
-interface SaliencyData {
-  model: string;
-  method: string;
-  segments: SaliencySegment[];
-  total_duration: number;
-  /** Less than total_duration when the clip is too long to explain whole */
-  analysed_duration: number;
-  /** What the scores explain, e.g. "the transcript" */
-  target: string;
-  words?: { text: string; timestamp: [number, number] }[] | null;
-  emotion?: string;
-  series?: number[];
-}
-
-interface SaliencyMethod {
-  id: string;
-  name: string;
-  description: string;
-}
-
-const PATH_METHODS: SaliencyMethod[] = [
-  { id: "lime", name: "LIME", description: "LIME: silences random stretches of the audio and measures the effect. The most reliable here, and the slowest." },
-  { id: "ig", name: "Integrated Gradients", description: "Integrated Gradients: adds up the model's gradients on the way from silence to the clip." },
-  { id: "shap", name: "GradientSHAP", description: "GradientSHAP: approximate SHAP values, from gradients at random noisy points between silence and the clip." },
-];
-
-/** Methods the backend offers for each kind of model; the first is the default. */
-function saliencyMethods(model?: string): SaliencyMethod[] {
-  return isEmotion(model)
-    ? [{ id: "gradcam", name: "Grad-CAM", description: "Grad-CAM: activations of the middle encoder layer, weighted by their gradients. Fast and coarse." }, ...PATH_METHODS]
-    : [{ id: "gradient", name: "Gradient", description: "Gradient: how sensitive the transcript is to each moment. Fast; doesn't tell support from opposition." }, ...PATH_METHODS];
-}
 
 const WHOLE_TRANSCRIPT = "all";
 
@@ -59,147 +24,47 @@ interface SaliencyVisualizationProps {
   /** Position of the word to explain; null for the whole transcript */
   wordIndex?: number | null;
   onWordChange?: (index: number | null) => void;
+  /** Id of the chosen method; null for the model's default */
+  method: string | null;
+  onMethodChange: (method: string) => void;
 }
 
-interface StaticWaveformProps {
-  audioUrl: string;
-  duration: number;
-}
-
-const StaticWaveform = ({ audioUrl, duration }: StaticWaveformProps) => {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [waveformData, setWaveformData] = useState<number[] | null>(null);
-  const [loading, setLoading] = useState(false);
-
-  useEffect(() => {
-    if (!audioUrl) return;
-    
-    const generateWaveform = async () => {
-      setLoading(true);
-      try {
-        // Create audio context for waveform analysis
-        const audioContext = new AudioContext();
-        
-        // Fetch audio data
-        const response = await fetch(audioUrl, {
-          credentials: 'include',
-          mode: 'cors'
-        });
-        
-        if (!response.ok) throw new Error('Failed to fetch audio');
-        
-        const arrayBuffer = await response.arrayBuffer();
-        const audioBuffer = await audioContext.decodeAudioData(arrayBuffer);
-        
-        // Get audio data from the first channel
-        const channelData = audioBuffer.getChannelData(0);
-        
-        // Downsample for visualization (target ~300 points for smooth display)
-        const targetSamples = 300;
-        const blockSize = Math.floor(channelData.length / targetSamples);
-        const waveform: number[] = [];
-        
-        for (let i = 0; i < targetSamples; i++) {
-          const start = i * blockSize;
-          const end = Math.min(start + blockSize, channelData.length);
-          
-          // Calculate RMS for this block
-          let sum = 0;
-          for (let j = start; j < end; j++) {
-            sum += channelData[j] * channelData[j];
-          }
-          const rms = Math.sqrt(sum / (end - start));
-          waveform.push(rms);
-        }
-        
-        setWaveformData(waveform);
-        audioContext.close();
-      } catch (error) {
-        console.warn('Failed to generate waveform:', error);
-        // Draw no waveform rather than an invented one
-        setWaveformData(null);
-      } finally {
-        setLoading(false);
-      }
-    };
-    
-    generateWaveform();
-  }, [audioUrl]);
-
-  useEffect(() => {
-    if (!waveformData || !canvasRef.current) return;
-    
-    const canvas = canvasRef.current;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-    
-    const dpr = window.devicePixelRatio || 1;
-    const rect = canvas.getBoundingClientRect();
-    
-    canvas.width = rect.width * dpr;
-    canvas.height = rect.height * dpr;
-    ctx.scale(dpr, dpr);
-    
-    const width = rect.width;
-    const height = rect.height;
-    
-    // Clear canvas
-    ctx.fillStyle = '#f8fafc';
-    ctx.fillRect(0, 0, width, height);
-    
-    // Draw waveform
-    const barWidth = width / waveformData.length;
-    const maxAmplitude = Math.max(...waveformData);
-    
-    ctx.fillStyle = '#6366f1';
-    ctx.globalAlpha = 0.7;
-    
-    waveformData.forEach((amplitude, i) => {
-      const normalizedHeight = (amplitude / maxAmplitude) * height * 0.8;
-      const x = i * barWidth;
-      const y = (height - normalizedHeight) / 2;
-      
-      ctx.fillRect(x, y, Math.max(1, barWidth - 0.5), normalizedHeight);
-    });
-    
-    ctx.globalAlpha = 1;
-  }, [waveformData]);
+const StaticWaveform = ({ audioUrl, duration }: { audioUrl: string; duration: number }) => {
+  const colors = useChartColors();
+  const { samples, failed } = useSamples(audioUrl);
+  const [frameRef, width] = useWidth(600);
+  const bars = Math.floor(width / 3);
+  const wave = useMemo(() => (samples ? loudness(samples, bars) : null), [samples, bars]);
 
   return (
-    <div className="relative">
-      <canvas 
-        ref={canvasRef} 
-        className="w-full h-12 rounded border border-border/20"
-        style={{ width: '100%', height: '48px' }}
-      />
-      {loading && (
-        <div className="absolute inset-0 flex items-center justify-center bg-background/80 rounded">
-          <div className="text-xs text-muted-foreground">Analyzing audio...</div>
-        </div>
-      )}
-      {!loading && !waveformData && (
+    <div ref={frameRef} className="relative h-12 rounded border border-border bg-card">
+      {wave ? (
+        <svg viewBox={`0 0 ${width} 48`} preserveAspectRatio="none" className="h-full w-full" role="img" aria-label="Waveform of the clip">
+          {wave.map((value, i) => <rect key={i} x={i * 3} y={24 - value * 20} width="2" height={Math.max(1, value * 40)} fill={colors.muted} />)}
+        </svg>
+      ) : (
         <div className="absolute inset-0 flex items-center justify-center text-xs text-muted-foreground">
-          No waveform data
+          {failed ? "No waveform: the browser could not read the audio" : "Reading the audio…"}
         </div>
       )}
-      <div className="absolute bottom-0 left-1 text-[10px] text-muted-foreground bg-background/60 px-1 rounded">
-        {duration.toFixed(1)}s
+      <div className="absolute bottom-0 left-1 text-xs text-muted-foreground bg-card/80 px-1 rounded">
+        {duration.toFixed(1)} s
       </div>
     </div>
   );
 };
 
-export const SaliencyVisualization = ({ selectedFile, model, dataset, wordIndex = null, onWordChange }: SaliencyVisualizationProps) => {
-  const [saliencyData, setSaliencyData] = useState<SaliencyData | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const methods = saliencyMethods(model);
-  const [chosenMethod, setSelectedMethod] = useState<string | null>(null);
-  // Each model has its own fast method, so the choice may not exist after switching
-  const method = methods.find(m => m.id === chosenMethod) ?? methods[0];
+export const SaliencyVisualization = ({ selectedFile, model, dataset, wordIndex = null, onWordChange, method: chosenMethod, onMethodChange }: SaliencyVisualizationProps) => {
+  const method = methodFor(model, chosenMethod);
   const selectedMethod = method.id;
+  const { data: saliencyData, isLoading: loading, wasCancelled, error, cancel, recompute } = useSaliency(selectedFile, model, dataset, selectedMethod, wordIndex);
   const reference = audioReference(selectedFile, dataset);
+  // Kept while another word is computed, so the list doesn't disappear
   const [words, setWords] = useState<string[]>([]);
+  useEffect(() => setWords([]), [selectedFile, model, dataset]);
+  useEffect(() => {
+    if (saliencyData) setWords(saliencyData.words?.map(w => w.text) ?? []);
+  }, [saliencyData]);
   const [viewMode, setViewMode] = useState<"segments" | "heatmap">("segments");
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const canvasWrapRef = useRef<HTMLDivElement | null>(null);
@@ -208,44 +73,6 @@ export const SaliencyVisualization = ({ selectedFile, model, dataset, wordIndex 
   const [hover, setHover] = useState<{ x: number; t: number; v: number } | null>(null);
   
   const audioUrl = audioUrlFor(selectedFile, dataset);
-  // Raising this repeats the request for the same file
-  const [refreshCount, setRefreshCount] = useState(0);
-  const skipCache = useRef(false);
-
-  useEffect(() => setWords([]), [selectedFile, model, dataset]);
-
-  useEffect(() => {
-    setSaliencyData(null);
-    setError(null);
-    const reference = audioReference(selectedFile, dataset);
-    if (!reference || !model) {
-      setLoading(false);
-      return;
-    }
-
-    const controller = new AbortController();
-    const { signal } = controller;
-    setLoading(true);
-    const word_index = wordIndex ?? undefined;
-    const no_cache = skipCache.current;
-    skipCache.current = false;
-    postJson<SaliencyData>("/saliency/generate", { model, method: selectedMethod, word_index, no_cache, ...reference }, signal)
-      .then(data => {
-        if (signal.aborted) return;
-        setSaliencyData(data);
-        setWords(data.words?.map(w => w.text) ?? []);
-      })
-      .catch(err => {
-        if (signal.aborted) return;
-        console.error("Failed to load saliency:", err);
-        setError(err instanceof Error ? err.message : 'Failed to fetch saliency data');
-      })
-      .finally(() => {
-        if (!signal.aborted) setLoading(false);
-      });
-
-    return () => controller.abort();
-  }, [selectedFile, model, dataset, selectedMethod, wordIndex, refreshCount]);
 
   // Draw heatmap when series updates
   useEffect(() => {
@@ -337,6 +164,8 @@ export const SaliencyVisualization = ({ selectedFile, model, dataset, wordIndex 
       return (
         <div
           key={i}
+          role="img"
+          aria-label={`${segment.word ?? "Segment"}: ${(intensity * 100).toFixed(0)}%`}
           className={`${colorClass} absolute h-full border-r border-background/20`}
           style={{
             left: `${(segment.start_time / total) * 100}%`,
@@ -354,23 +183,35 @@ export const SaliencyVisualization = ({ selectedFile, model, dataset, wordIndex 
     <div className="space-y-4">
       <Card>
         <CardHeader className="pb-2">
-          <div className="flex items-center justify-between">
-            <CardTitle className="text-sm">Saliency Overlay</CardTitle>
-            <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-3">
+              <CardTitle className="text-sm">Saliency Overlay</CardTitle>
+              <HowToRead chart="Saliency Overlay">
+                <p>The strip under the waveform marks the parts of the clip that the output is based on. It uses the same time axis as the waveform.</p>
+                <p><b>Segments</b> shows one box per word or stretch; point at a box for its exact value. <b>Heatmap</b> shows the same moment by moment.</p>
+                <p>100% is the most important part of this clip, so values can't be compared between clips. The list below names the strongest parts.</p>
+                <p>An explanation can be wrong. "Check" at the bottom tests whether the marked parts really matter.</p>
+              </HowToRead>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
               {/* View toggle */}
               <div className="flex rounded border border-border overflow-hidden">
                 <button
                   className={`px-2 h-6 text-xs ${viewMode === 'segments' ? 'bg-secondary' : 'bg-background'}`}
+                  type="button"
+                  aria-pressed={viewMode === 'segments'}
                   onClick={() => setViewMode('segments')}
                 >Segments</button>
                 <button
                   className={`px-2 h-6 text-xs ${viewMode === 'heatmap' ? 'bg-secondary' : 'bg-background'}`}
+                  type="button"
+                  aria-pressed={viewMode === 'heatmap'}
                   onClick={() => setViewMode('heatmap')}
                 >Heatmap</button>
               </div>
               {viewMode === 'heatmap' && (
                 <div className="flex items-center gap-2">
-                  <label className="flex items-center gap-1 text-[10px] text-muted-foreground">
+                  <label className="flex items-center gap-1 text-xs text-muted-foreground">
                     Smooth
                     <input
                       type="range"
@@ -381,7 +222,7 @@ export const SaliencyVisualization = ({ selectedFile, model, dataset, wordIndex 
                       onChange={(e) => setSmoothStrength(parseFloat(e.target.value))}
                     />
                   </label>
-                  <label className="flex items-center gap-1 text-[10px] text-muted-foreground">
+                  <label className="flex items-center gap-1 text-xs text-muted-foreground">
                     Clip {clipPercent}%
                     <input
                       type="range"
@@ -408,35 +249,36 @@ export const SaliencyVisualization = ({ selectedFile, model, dataset, wordIndex 
                   </SelectContent>
                 </Select>
               )}
-              <Select value={selectedMethod} onValueChange={setSelectedMethod}>
+              <Select value={selectedMethod} onValueChange={onMethodChange}>
                 <SelectTrigger className="w-36 h-6 text-xs" aria-label="Saliency method">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {methods.map(m => (
+                  {saliencyMethods(model).map(m => (
                     <SelectItem key={m.id} value={m.id}>{m.name}</SelectItem>
                   ))}
                 </SelectContent>
               </Select>
               <Button size="sm" variant="outline" className="h-6" title="Compute again" aria-label="Compute again" disabled={loading}
-                onClick={() => { skipCache.current = true; setRefreshCount(count => count + 1); }}>
-                {loading ? <Loader2 className="h-3 w-3 animate-spin" /> : <RefreshCw className="h-3 w-3" />}
+                onClick={recompute}>
+                <RefreshCw className="h-3 w-3" />
               </Button>
             </div>
           </div>
         </CardHeader>
         <CardContent className="space-y-3">
           {error && (
-            <div className="text-xs text-destructive bg-destructive/10 p-2 rounded">
+            <div role="alert" className="text-xs text-destructive bg-destructive/10 p-2 rounded">
               Error: {error}
             </div>
           )}
           
-          {loading && (
-            <div className="h-16 bg-muted/30 rounded mb-2 flex items-center justify-center">
-              <Loader2 className="h-4 w-4 animate-spin mr-2" />
-              <span className="text-xs text-muted-foreground">Generating saliency...</span>
-            </div>
+          {!reference && <p className="py-6 text-center text-xs text-muted-foreground mb-0">Select an audio file to see what its output is based on.</p>}
+          {loading && <JobStatus key={`${selectedMethod} ${wordIndex}`} label={`Computing saliency with ${method.name}`} onCancel={cancel} />}
+          {wasCancelled && !loading && (
+            <p className="text-xs text-muted-foreground mb-0">
+              Cancelled. <button type="button" className="text-primary underline" onClick={recompute}>Compute it after all</button>
+            </p>
           )}
           
           {!loading && !error && saliencyData && (
@@ -481,7 +323,7 @@ export const SaliencyVisualization = ({ selectedFile, model, dataset, wordIndex 
                     <canvas ref={canvasRef} className="w-full h-16" />
                     {hover && (
                       <div className="absolute -top-6" style={{ left: Math.max(0, Math.min(hover.x, (canvasWrapRef.current?.clientWidth||0)-40)) }}>
-                        <div className="px-1 py-0.5 rounded bg-background/80 text-[10px] shadow border border-border">
+                        <div className="px-1 py-0.5 rounded bg-background/80 text-xs shadow border border-border">
                           {hover.t.toFixed(2)}s · {(hover.v * 100).toFixed(0)}%
                         </div>
                       </div>
@@ -498,9 +340,9 @@ export const SaliencyVisualization = ({ selectedFile, model, dataset, wordIndex 
                     )}
                   </div>
                 )}
-                {/* Debug info to help verify */}
-                <div className="absolute bottom-0 right-1 z-20 text-[10px] text-muted-foreground bg-background/60 rounded px-1">
-                  {saliencyData.segments?.length || 0} segs · {saliencyData.total_duration?.toFixed?.(1) || 0}s{saliencyData.series?.length ? ` · ${saliencyData.series.length} pts` : ''}
+                {/* How much detail there is */}
+                <div className="absolute bottom-0 right-1 z-20 text-xs text-muted-foreground bg-background/60 rounded px-1">
+                  {saliencyData.segments?.length || 0} segments · {saliencyData.total_duration?.toFixed?.(1) || 0}s{saliencyData.series?.length ? ` · ${saliencyData.series.length} points` : ''}
                 </div>
               </div>
             </>
@@ -542,7 +384,7 @@ export const SaliencyVisualization = ({ selectedFile, model, dataset, wordIndex 
                 .map((segment, idx) => (
                   <div key={idx} className="flex items-center justify-between p-2 bg-muted/50 rounded">
                     <div className="flex items-center gap-2">
-                      <Badge variant="outline" className="text-[10px]">
+                      <Badge variant="outline" className="text-xs">
                         {segment.start_time.toFixed(1)}-{segment.end_time.toFixed(1)}s
                       </Badge>
                       <span className="font-mono">{segment.word || 'segment'}</span>

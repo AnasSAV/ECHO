@@ -6,6 +6,7 @@ import { EvaluationSummary } from "@/components/evaluation/EvaluationSummary";
 import { FileResults } from "@/components/evaluation/FileResults";
 import { useEvaluation } from "@/hooks/useEvaluation";
 import { datasetLabel } from "@/lib/datasets";
+import { PaperContext } from "@/lib/chartColors";
 import { modelLabel } from "@/lib/models";
 
 /** Results of a model on a dataset, laid out for paper. The browser's print dialog saves it as a PDF. */
@@ -27,7 +28,9 @@ const Report = () => {
   if (!evaluation) return <p className="p-8 text-sm text-muted-foreground">Loading results…</p>;
 
   return (
-    <main className="min-h-screen bg-white text-foreground">
+    // Made for paper, so it is light in every theme
+    <PaperContext.Provider value={true}>
+    <main className="light min-h-screen bg-card text-foreground">
       <div className="max-w-4xl mx-auto p-8 space-y-6 print:p-0">
         <header className="flex items-start justify-between gap-4">
           <div>
@@ -52,7 +55,7 @@ const Report = () => {
               <FileResults task={evaluation.task} limit={25}
                 files={evaluation.files.filter(f => ("word_error_rate" in f ? f.word_error_rate > 0 : !f.correct)).slice(0, 25)} />
             </section>
-            <footer className="text-[11px] text-muted-foreground border-t border-border pt-2">
+            <footer className="text-xs text-muted-foreground border-t border-border pt-2">
               {evaluation.task === "transcription"
                 ? "Word error rate: wrong, missing and extra words divided by the words of the reference, after normalising case, punctuation, numbers and spelling."
                 : "Rows of the matrix are the dataset's labels, columns the predictions. Files with a label that the model has no class for are left out."}
@@ -61,6 +64,7 @@ const Report = () => {
         )}
       </div>
     </main>
+    </PaperContext.Provider>
   );
 };
 

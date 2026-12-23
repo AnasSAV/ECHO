@@ -31,7 +31,7 @@ describe("AttentionVisualization", () => {
     render(<AttentionVisualization selectedFile="a.mp3" dataset="common-voice" model="whisper-base" />);
     // Row 3 is the second "the": its link to "cat" is the strongest one, so it has the full colour
     const cell = await screen.findByTitle("the → cat: 8.00%");
-    expect(cell.style.backgroundColor).toBe("rgb(59, 130, 246)");
+    expect(cell.style.backgroundColor).toBe("rgb(14, 61, 126)");
     expect(screen.getByTitle("the → the: 2.00%")).toBeInTheDocument();
     expect(screen.getByTitle("cat → the: 4.00%")).toBeInTheDocument();
     expect(screen.getAllByTitle("cat comes after the")).toHaveLength(1);

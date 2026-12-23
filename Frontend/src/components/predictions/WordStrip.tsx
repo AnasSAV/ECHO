@@ -17,7 +17,7 @@ export const WordStrip = ({ words, selected, onSelect, onPlay }: WordStripProps)
         <button
           type="button"
           aria-pressed={selected === null}
-          className={`px-1.5 py-0.5 rounded text-[11px] border ${selected === null ? "border-primary bg-primary/10 text-primary" : "border-border text-muted-foreground hover:bg-muted"}`}
+          className={`px-1.5 py-0.5 rounded text-xs border ${selected === null ? "border-primary bg-primary/10 text-primary" : "border-border text-muted-foreground hover:bg-muted"}`}
           onClick={() => onSelect(null)}
         >
           Whole transcript
@@ -35,7 +35,7 @@ export const WordStrip = ({ words, selected, onSelect, onPlay }: WordStripProps)
           </button>
         ))}
       </div>
-      <p className="text-[11px] text-muted-foreground">
+      <p className="text-xs text-muted-foreground">
         {word ? (
           <>
             <Volume2 className="inline h-3 w-3 mr-1" />

@@ -7,7 +7,8 @@ import { Tooltip, TooltipContent, TooltipTrigger, TooltipProvider } from "@/comp
 import { AudioPlayer } from "../audio/AudioPlayer";
 import { WaveformViewer } from "../audio/WaveformViewer";
 import { PredictionDisplay } from "../predictions/PredictionDisplay";
-import { Play, Pause, RotateCcw, Trash2, Plus, HelpCircle } from "lucide-react";
+import { HelpTip } from "@/components/common/HelpTip";
+import { setPlaybackPosition } from "@/lib/playback";
 import WaveSurfer from "wavesurfer.js";
 import { audioUrl as audioUrlFor, uploadUrl } from "@/lib/audioFiles";
 import type { PerturbationResult, UploadedFile, Wav2Vec2Prediction, WhisperPrediction } from "@/types/api";
@@ -116,6 +117,10 @@ export const DatapointEditorPanel = ({
     }
   }, [audioUrl]);
 
+  // The timeline follows the original clip only: a perturbed copy may have another length
+  useEffect(() => setPlaybackPosition(showPerturbed ? null : currentTime), [showPerturbed, currentTime]);
+  useEffect(() => () => setPlaybackPosition(null), []);
+
   // Times are those of the original clip, so that is what plays
   useEffect(() => {
     if (!playRequest) return;
@@ -128,17 +133,10 @@ export const DatapointEditorPanel = ({
     <TooltipProvider>
       <div className="h-full bg-panel-background border-l border-border flex flex-col">
         <div className="bg-panel-header p-3 border-b border-border">
-          <h3 className="font-semibold text-sm text-foreground flex items-center gap-1.5">
-            Datapoint Editor
-            <Tooltip>
-              <TooltipTrigger>
-                <HelpCircle className="h-3 w-3 text-muted-foreground hover:text-primary cursor-help transition-colors" />
-              </TooltipTrigger>
-              <TooltipContent>
-                Edit and analyze individual audio samples with predictions and perturbations
-              </TooltipContent>
-            </Tooltip>
-          </h3>
+          <h2 className="font-semibold text-sm text-foreground flex items-center gap-1.5">
+            Selected Clip
+            <HelpTip about="this panel"><p>The selected clip: what is known about it, what the model predicts, and the player. After a perturbation, you can switch between the original and the changed clip.</p></HelpTip>
+          </h2>
         </div>
 
       <div className="flex-1 p-3 overflow-auto space-y-3">
@@ -148,14 +146,7 @@ export const DatapointEditorPanel = ({
             <div className="flex items-center justify-between">
               <CardTitle className="text-xs flex items-center gap-1.5">
                 Sample Info
-                <Tooltip>
-                  <TooltipTrigger>
-                    <HelpCircle className="h-3 w-3 text-muted-foreground hover:text-primary cursor-help transition-colors" />
-                  </TooltipTrigger>
-                  <TooltipContent>
-                    Detailed information about the selected audio sample
-                  </TooltipContent>
-                </Tooltip>
+                
               </CardTitle>
               {perturbationResult?.success && (
                 <div className="flex items-center gap-0.5 p-0.5 bg-muted border border-border rounded-md">
@@ -163,9 +154,10 @@ export const DatapointEditorPanel = ({
                     <TooltipTrigger asChild>
                       <Button
                         variant={!showPerturbed ? "default" : "ghost"}
+                        aria-pressed={!showPerturbed}
                         size="sm"
                         onClick={() => setShowPerturbed(false)}
-                        className={`text-[10px] h-6 px-2.5 transition-all ${
+                        className={`text-xs h-6 px-2.5 transition-all ${
                           !showPerturbed
                             ? 'bg-primary hover:bg-primary-hover text-primary-foreground shadow-aws-sm'
                             : 'text-muted-foreground hover:bg-background'
@@ -182,9 +174,10 @@ export const DatapointEditorPanel = ({
                     <TooltipTrigger asChild>
                       <Button
                         variant={showPerturbed ? "default" : "ghost"}
+                        aria-pressed={showPerturbed}
                         size="sm"
                         onClick={() => setShowPerturbed(true)}
-                        className={`text-[10px] h-6 px-2.5 transition-all ${
+                        className={`text-xs h-6 px-2.5 transition-all ${
                           showPerturbed
                             ? 'bg-primary hover:bg-primary-hover text-primary-foreground shadow-aws-sm'
                             : 'text-muted-foreground hover:bg-background'
@@ -202,14 +195,14 @@ export const DatapointEditorPanel = ({
             </div>
           </CardHeader>
           <CardContent className="space-y-1.5">
-            <div className="text-xs-tight">
+            <div className="text-xs">
               <span className="text-gray-500">File:</span>
               <span className="ml-2 font-mono text-gray-700">{currentFileInfo?.filename || "No file selected"}</span>
               {showPerturbed && (
-                <Badge variant="secondary" className="ml-2 text-[9px] bg-blue-100 text-blue-700 border-blue-200">P</Badge>
+                <Badge variant="secondary" className="ml-2 text-xs bg-blue-100 text-blue-700 border-blue-200">Perturbed</Badge>
               )}
             </div>
-            <div className="text-xs-tight">
+            <div className="text-xs">
               <span className="text-gray-500">Duration:</span>
               <span className="ml-2 text-gray-700">
                 {currentFileInfo?.duration 
@@ -219,7 +212,7 @@ export const DatapointEditorPanel = ({
                   : currentFileInfo ? "Loading..." : "–"}
               </span>
             </div>
-            <div className="text-xs-tight">
+            <div className="text-xs">
               <span className="text-gray-500">Sample Rate:</span>
               <span className="ml-2 text-gray-700">
                 {currentFileInfo?.sample_rate 
@@ -228,28 +221,28 @@ export const DatapointEditorPanel = ({
               </span>
             </div>
             {currentFileInfo?.size && (
-              <div className="text-xs-tight">
+              <div className="text-xs">
                 <span className="text-gray-500">Size:</span>
                 <span className="ml-2 text-gray-700">{(currentFileInfo.size / 1024 / 1024).toFixed(2)} MB</span>
               </div>
             )}
             {showPerturbed && perturbationResult?.applied_perturbations && (
-              <div className="text-xs-tight">
+              <div className="text-xs">
                 <span className="text-gray-500">Applied:</span>
                 <div className="ml-2 mt-1 space-y-1">
                   {perturbationResult.applied_perturbations.map((pert, idx) => (
-                    <Badge key={idx} variant="outline" className="text-[9px] mr-1 border-blue-300 text-blue-700">
-                      {pert.type.replace('_', ' ')}
+                    <Badge key={idx} variant="outline" className="text-xs mr-1 border-blue-300 text-blue-700">
+                      {pert.type.replace(/_/g, ' ')}
                     </Badge>
                   ))}
                 </div>
               </div>
             )}
             {showPerturbed && perturbationResult?.filename && predictionMap && (
-              <div className="text-xs-tight mt-2">
+              <div className="text-xs mt-2">
                 <span className="text-gray-500">Perturbed Prediction:</span>
                 <div className="ml-2 mt-1">
-                  <Badge variant="secondary" className="text-[10px] bg-blue-100 text-blue-700 border-blue-200">
+                  <Badge variant="secondary" className="text-xs bg-blue-100 text-blue-700 border-blue-200">
                     {predictionMap[perturbationResult.filename] || "Loading..."}
                   </Badge>
                 </div>
@@ -277,14 +270,7 @@ export const DatapointEditorPanel = ({
           <CardHeader className="bg-panel-header">
             <CardTitle className="text-xs flex items-center gap-1.5">
               Audio Playback
-              <Tooltip>
-                <TooltipTrigger>
-                  <HelpCircle className="h-3 w-3 text-muted-foreground hover:text-primary cursor-help transition-colors" />
-                </TooltipTrigger>
-                <TooltipContent>
-                  Interactive audio player with waveform visualization
-                </TooltipContent>
-              </Tooltip>
+              
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-2.5">

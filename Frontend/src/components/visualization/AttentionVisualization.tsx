@@ -1,46 +1,16 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Fragment, useState, useEffect } from "react";
-import { postJson } from "@/lib/api";
-import { audioReference, type AudioSelection } from "@/lib/audioFiles";
+import { Fragment } from "react";
+import { LineChart } from "@/components/charts/LineChart";
+import { HowToRead } from "@/components/common/HelpTip";
+import { useAttention } from "@/hooks/useAttention";
+import { DEFAULT_HEAD, type AttentionData, type HeadChoice } from "@/lib/attention";
+import type { AudioSelection } from "@/lib/audioFiles";
+import { inkOnShade, shade, useChartColors } from "@/lib/chartColors";
+import { percent } from "@/lib/evaluation";
 import { isTranscription, modelLabel } from "@/lib/models";
 import { LayerHeadSelect } from "./LayerHeadSelect";
-
-interface AttentionPair {
-  from_word: string;
-  to_word: string;
-  from_time: [number, number];
-  to_time: [number, number];
-  attention_weight: number;
-  from_index: number;
-  to_index: number;
-}
-
-interface TimestampAttention {
-  time: number;
-  attention: number;
-}
-
-/** POST /inferences/attention-pairs */
-interface AttentionData {
-  attention_pairs: AttentionPair[];
-  timestamp_attention: TimestampAttention[];
-  /** Per word, the share of its attention on the decoder's start tokens */
-  start_token_attention: number[];
-  /** Share of the head's listening that falls inside the clip rather than on the padding after it */
-  attention_in_clip: number;
-  total_duration: number;
-  /** Less than total_duration when the clip is longer than Whisper's 30 s window */
-  analysed_duration: number;
-  model?: string;
-  word_chunks: { text: string; timestamp: [number, number] }[];
-  sequence_length?: number;
-  layer: number;
-  /** Size of the model's decoder */
-  layers: number;
-  heads: number;
-}
 
 interface AttentionVisualizationProps {
   selectedFile?: AudioSelection;
@@ -49,47 +19,15 @@ interface AttentionVisualizationProps {
   /** The word being looked at elsewhere; its row is marked */
   wordIndex?: number | null;
   onWordChange?: (index: number) => void;
+  head?: HeadChoice;
+  onHeadChange?: (head: HeadChoice) => void;
 }
 
-/** Attention of a transcription model. Mount it anew for another model: layers and heads differ. */
-export const AttentionVisualization = ({ selectedFile, model, dataset, wordIndex = null, onWordChange }: AttentionVisualizationProps) => {
-  // Without a choice, the backend takes the middle layer: it usually shows the clearest word-to-word patterns
-  const [chosenLayer, setChosenLayer] = useState<number | null>(null);
-  const [selectedHead, setSelectedHead] = useState(0);
-  const [size, setSize] = useState<{ layers: number; heads: number; layer: number } | null>(null);
-  const [attentionData, setAttentionData] = useState<AttentionData | null>(null);
-  const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    setAttentionData(null);
-    setError(null);
-    const reference = audioReference(selectedFile, dataset);
-    if (!reference || !isTranscription(model)) {
-      setIsLoading(false);
-      return;
-    }
-
-    const controller = new AbortController();
-    const { signal } = controller;
-    setIsLoading(true);
-    postJson<AttentionData>("/inferences/attention-pairs", { model, layer: chosenLayer ?? undefined, head: selectedHead, ...reference }, signal)
-      .then(data => {
-        if (signal.aborted) return;
-        setAttentionData(data);
-        setSize({ layers: data.layers, heads: data.heads, layer: data.layer });
-      })
-      .catch(err => {
-        if (signal.aborted) return;
-        console.error("Failed to load attention:", err);
-        setError(err instanceof Error ? err.message : "Unknown error");
-      })
-      .finally(() => {
-        if (!signal.aborted) setIsLoading(false);
-      });
-
-    return () => controller.abort();
-  }, [selectedFile, model, dataset, chosenLayer, selectedHead]);
+/** Attention of a transcription model. */
+export const AttentionVisualization = ({ selectedFile, model, dataset, wordIndex = null, onWordChange, head = DEFAULT_HEAD, onHeadChange }: AttentionVisualizationProps) => {
+  const colors = useChartColors();
+  const { data: attentionData, size, isLoading, error } = useAttention<AttentionData>(
+    selectedFile, isTranscription(model) ? model : undefined, dataset, head);
 
   const renderWordPairsMatrix = () => {
     if (!attentionData?.attention_pairs) return null;
@@ -118,7 +56,14 @@ export const AttentionVisualization = ({ selectedFile, model, dataset, wordIndex
         {/* Attention Matrix */}
         <Card>
           <CardHeader>
-            <CardTitle className="text-xs">Word-to-Word Attention Matrix</CardTitle>
+            <div className="flex flex-wrap items-center gap-3">
+              <CardTitle className="text-xs">Word-to-Word Attention Matrix</CardTitle>
+              <HowToRead chart="Word-to-Word Attention Matrix">
+                <p>Pick a word on the left and read along its row: the numbers say how much of its attention goes to each earlier word, in percent.</p>
+                <p>A stronger colour means more attention, compared with the strongest link between two different words. The grey diagonal is a word looking at itself.</p>
+                <p>Many heads look mostly at the start of the transcript; that is normal and says little. Try other layers and heads to find one that links words.</p>
+              </HowToRead>
+            </div>
             <p className="text-xs text-muted-foreground">
               Each row shows where a word's attention goes, in percent. Whisper writes from left to right,
               so a word only attends to itself, earlier words, and the start of the transcript.
@@ -132,14 +77,16 @@ export const AttentionVisualization = ({ selectedFile, model, dataset, wordIndex
                 Showing top attention pairs below instead.
               </div>
             ) : (
-              <div className="grid gap-1" style={{ gridTemplateColumns: `repeat(${words.length + 2}, minmax(0, 1fr))` }}>
+              // Cells keep a readable size; a long transcript scrolls sideways
+              <div className="overflow-x-auto pb-1" tabIndex={0} role="group" aria-label="Attention between words, scrolls sideways">
+              <div className="grid gap-1 w-max min-w-full" style={{ gridTemplateColumns: `6rem repeat(${words.length + 1}, minmax(2.75rem, 4.5rem))` }}>
                 <div></div>
-                <div className="text-[9px] p-1 text-center font-medium truncate" title="The decoder's start tokens">
+                <div className="text-xs p-1 text-center font-medium truncate" title="The decoder's start tokens">
                   (start)
                 </div>
                 {words.map((word, i) => (
-                  <div key={i} className="text-[9px] p-1 text-center font-medium truncate" title={word}>
-                    {word.length > 6 ? word.substring(0, 6) + '...' : word}
+                  <div key={i} className="text-xs p-1 text-center font-medium truncate" title={word}>
+                    {word}
                   </div>
                 ))}
                 
@@ -148,14 +95,14 @@ export const AttentionVisualization = ({ selectedFile, model, dataset, wordIndex
                   <button
                     type="button"
                     aria-pressed={wordIndex === i}
-                    className={`text-[9px] p-1 font-medium truncate text-left rounded ${wordIndex === i ? "bg-primary text-primary-foreground" : "hover:bg-muted"}`}
+                    className={`sticky left-0 z-10 text-xs p-1 font-medium truncate text-left rounded ${wordIndex === i ? "bg-primary text-primary-foreground" : "bg-card hover:bg-muted"}`}
                     title={`${fromWord}: look at this word`}
                     onClick={() => onWordChange?.(i)}
                   >
-                    {fromWord.length > 8 ? fromWord.substring(0, 8) + '...' : fromWord}
+                    {fromWord}
                   </button>
                   <div
-                    className="aspect-square border border-gray-200 text-[9px] flex items-center justify-center text-muted-foreground"
+                    className="h-8 border border-border text-xs flex items-center justify-center text-muted-foreground"
                     title={`${fromWord} → start of the transcript: ${(attentionData.start_token_attention[i] * 100).toFixed(2)}%`}
                   >
                     {(attentionData.start_token_attention[i] * 100).toFixed(0)}
@@ -163,19 +110,17 @@ export const AttentionVisualization = ({ selectedFile, model, dataset, wordIndex
                   {words.map((toWord, j) => {
                     const weight = matrix[i][j];
                     if (weight === undefined) {
-                      return <div key={`cell-${i}-${j}`} className="aspect-square" title={`${toWord} comes after ${fromWord}`} />;
+                      return <div key={`cell-${i}-${j}`} className="h-8" title={`${toWord} comes after ${fromWord}`} />;
                     }
                     // Attention to itself is usually the largest value; grey keeps it from hiding the rest
                     const intensity = i === j ? 0 : weight / strongest;
                     return (
                       <div
                         key={`cell-${i}-${j}`}
-                        className="aspect-square border border-gray-200 text-[9px] flex items-center justify-center cursor-pointer hover:border-gray-400 transition-all"
+                        className="h-8 border border-border text-xs flex items-center justify-center"
                         style={{
-                          backgroundColor: i === j ? 'rgba(0, 0, 0, 0.1)' : `rgba(59, 130, 246, ${intensity})`,
-                          color: intensity > 0.6 ? 'white' : 'black',
-                          minWidth: '20px',
-                          minHeight: '20px'
+                          backgroundColor: i === j ? colors.grid : shade(colors, intensity),
+                          color: i === j ? colors.ink : inkOnShade(colors, intensity),
                         }}
                         title={`${fromWord} → ${toWord}: ${(weight * 100).toFixed(2)}%`}
                       >
@@ -185,6 +130,7 @@ export const AttentionVisualization = ({ selectedFile, model, dataset, wordIndex
                   })}
                 </Fragment>
               ))}
+              </div>
               </div>
             )}
           </CardContent>
@@ -217,167 +163,37 @@ export const AttentionVisualization = ({ selectedFile, model, dataset, wordIndex
   };
 
   const renderTimelineView = () => {
-    if (!attentionData?.timestamp_attention) return null;
-
+    if (!attentionData?.timestamp_attention?.length) return null;
     const timestamps = attentionData.timestamp_attention;
-    if (timestamps.length === 0) return null;
-
-    try {
-      const attentionValues = timestamps.map(t => t.attention || 0);
-      
-      // Check for valid data
-      if (attentionValues.length === 0 || attentionValues.some(val => isNaN(val))) {
-        return <div className="text-red-500 p-4">Invalid attention data</div>;
-      }
-      
-      const minVal = Math.min(...attentionValues);
-      const maxVal = Math.max(...attentionValues);
-      const range = maxVal - minVal;
-      
-      // Always use full 0-1 scale for maximum visual clarity
-      const normalizedValues = attentionValues.map(val => (val - minVal) / (range || 1));
-    
-    // Responsive width based on audio duration and number of points
-    const duration = attentionData.analysed_duration;
-    const minWidth = 800;
-    const maxWidth = 1200;
-    const width = Math.min(maxWidth, Math.max(minWidth, duration * 60)); // 60px per second, with limits
-    const height = 250;
-    const padding = 80; // Increased padding for better label spacing
-
     return (
       <Card>
         <CardHeader>
           <CardTitle className="text-xs">Attention Timeline</CardTitle>
           <p className="text-xs text-muted-foreground">
             Where in the audio this head listens while Whisper writes the transcript.{" "}
-            {(attentionData.attention_in_clip * 100).toFixed(0)}% of its attention falls inside the clip; the rest goes to
+            {percent(attentionData.attention_in_clip, 0)} of its attention falls inside the clip; the rest goes to
             the silence Whisper adds to fill 30 seconds.
           </p>
         </CardHeader>
         <CardContent>
-          <div className="flex justify-center overflow-x-auto">
-            <svg width={width} height={height} className="border rounded bg-white" style={{minWidth: `${width}px`}}>
-              {/* Grid lines for reference */}
-              {[0, 0.2, 0.4, 0.6, 0.8, 1].map(ratio => {
-                const y = padding + (1 - ratio) * (height - 2 * padding);
-                const actualValue = minVal + ratio * range;
-                return (
-                  <g key={`grid-${ratio}`}>
-                    <line
-                      x1={padding}
-                      y1={y}
-                      x2={width - padding}
-                      y2={y}
-                      stroke={ratio === 0 || ratio === 1 ? "#666" : "#e5e5e5"}
-                      strokeWidth={ratio === 0 || ratio === 1 ? "2" : "1"}
-                      strokeDasharray={ratio === 0 || ratio === 1 ? "none" : "2,2"}
-                    />
-                    <text x={padding - 15} y={y + 4} textAnchor="end" className="text-xs fill-gray-600">
-                      {(actualValue * 100).toFixed(2)}%
-                    </text>
-                  </g>
-                );
-              })}
-              
-              {/* Smooth attention curve */}
-              <polyline
-                points={normalizedValues.map((val, i) => {
-                  const x = padding + (i / (normalizedValues.length - 1)) * (width - 2 * padding);
-                  const y = padding + (1 - val) * (height - 2 * padding);
-                  return `${x},${y}`;
-                }).join(' ')}
-                fill="none"
-                stroke="#2563eb"
-                strokeWidth="2"
-              />
-              
-              {/* Data points */}
-              {normalizedValues.map((val, i) => {
-                const x = padding + (i / (normalizedValues.length - 1)) * (width - 2 * padding);
-                const y = padding + (1 - val) * (height - 2 * padding);
-                const originalVal = attentionValues[i];
-                
-                return (
-                  <circle
-                    key={`point-${i}`}
-                    cx={x}
-                    cy={y}
-                    r="3"
-                    fill="#2563eb"
-                    stroke="white"
-                    strokeWidth="1"
-                    className="hover:r-4 transition-all"
-                  >
-                    <title>
-                      Time: {timestamps[i].time.toFixed(2)}s
-                      Attention: {(originalVal * 100).toFixed(4)}%
-                    </title>
-                  </circle>
-                );
-              })}
-              
-              {/* Time axis - adaptive markers based on duration */}
-              {(() => {
-                const numMarkers = duration > 10 ? 6 : 5;
-                const markers = Array.from({ length: numMarkers }, (_, i) => i / (numMarkers - 1));
-                
-                return markers.map(ratio => {
-                  const x = padding + ratio * (width - 2 * padding);
-                  const timeIndex = Math.floor(ratio * (timestamps.length - 1));
-                  const time = timestamps[timeIndex]?.time || 0;
-                  return (
-                    <g key={`time-${ratio}`}>
-                      <line x1={x} y1={height - padding} x2={x} y2={height - padding + 5} stroke="#666" />
-                      <text x={x} y={height - padding + 18} textAnchor="middle" className="text-xs fill-gray-600">
-                        {time.toFixed(1)}s
-                      </text>
-                    </g>
-                  );
-                });
-              })()}
-              
-              {/* Axis labels */}
-              <text x={width / 2} y={height - 15} textAnchor="middle" className="text-sm font-medium fill-gray-700">
-                Time (seconds)
-              </text>
-              <text x={20} y={height / 2} textAnchor="middle" className="text-sm font-medium fill-gray-700" transform={`rotate(-90, 20, ${height / 2})`}>
-                Attention Values
-              </text>
-            </svg>
-          </div>
-          
-          {/* Simple stats */}
-          <div className="mt-4 flex justify-center gap-6 text-xs flex-wrap">
-            <div><span className="font-medium">Duration:</span> {duration.toFixed(1)}s</div>
-            <div><span className="font-medium">Min:</span> {(minVal * 100).toFixed(4)}%</div>
-            <div><span className="font-medium">Max:</span> {(maxVal * 100).toFixed(4)}%</div>
-            <div><span className="font-medium">Range:</span> {(range * 100).toFixed(4)}%</div>
-            <div><span className="font-medium">Points:</span> {attentionValues.length}</div>
-            <div><span className="font-medium">Resolution:</span> {(duration / attentionValues.length * 1000).toFixed(0)}ms</div>
-          </div>
-          
-          <div className="mt-2 text-xs text-center text-gray-500">
-            Hover over points for exact values • Scale adjusted to show all differences
-          </div>
+          <LineChart
+            title="Where this head listens"
+            filename={`attention_over_time_${model}_layer${attentionData.layer}_head${head.head}`}
+            points={timestamps.map(({ time }) => `${time.toFixed(1)} s`)}
+            xLabel="Time in the clip" yLabel="Share of the attention" atLeast={0.001}
+            format={value => percent(value, 2)}
+            series={[{ name: "Attention", color: colors.series[0], values: timestamps.map(({ attention }) => attention) }]}
+            help={
+              <>
+                <p>The higher the line, the more this head listens to that moment while the transcript is written.</p>
+                <p>Peaks on speech and valleys in pauses are what to hope for. A flat line, or a peak on silence, means this head does something else.</p>
+                <p>The Timeline tab shows the same line under the waveform and the words.</p>
+              </>
+            }
+          />
         </CardContent>
       </Card>
     );
-    } catch (error) {
-      console.error('Error rendering timeline:', error);
-      return (
-        <Card>
-          <CardHeader>
-            <CardTitle>Attention Timeline</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-red-500 p-4">
-              Error displaying attention timeline. Please try again.
-            </div>
-          </CardContent>
-        </Card>
-      );
-    }
   };
 
   if (isLoading && !size) {
@@ -406,7 +222,7 @@ export const AttentionVisualization = ({ selectedFile, model, dataset, wordIndex
         </CardHeader>
         <CardContent>
           <div className="text-center py-8">
-            <div className="text-red-500 text-xs">{error}</div>
+            <div className="text-red-600 text-xs">{error}</div>
           </div>
         </CardContent>
       </Card>
@@ -437,10 +253,11 @@ export const AttentionVisualization = ({ selectedFile, model, dataset, wordIndex
         </CardHeader>
         <CardContent className="space-y-4">
           {size && (
-            <LayerHeadSelect {...size} layer={chosenLayer ?? size.layer} head={selectedHead} onLayerChange={setChosenLayer} onHeadChange={setSelectedHead} />
+            <LayerHeadSelect {...size} layer={head.layer ?? size.layer} head={head.head}
+              onLayerChange={layer => onHeadChange?.({ ...head, layer })} onHeadChange={next => onHeadChange?.({ ...head, head: next })} />
           )}
           {isLoading && <div className="text-xs text-muted-foreground">Extracting attention patterns...</div>}
-          {error && <div className="text-xs text-red-500">{error}</div>}
+          {error && <div className="text-xs text-red-600">{error}</div>}
 
           {attentionData && (
             <div className="text-xs text-muted-foreground">
