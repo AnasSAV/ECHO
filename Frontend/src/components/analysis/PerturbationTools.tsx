@@ -29,7 +29,7 @@ export const PerturbationTools: React.FC<PerturbationToolsProps> = ({
   dataset,
 }) => {
   // Perturbation parameters
-  const [noiseLevel, setNoiseLevel] = useState([10])
+  const [noiseSnr, setNoiseSnr] = useState([20]) // dB between the clip and the noise
   const [maskRange, setMaskRange] = useState<[number, number]>([20, 40])
   const [pitchShift, setPitchShift] = useState([2])
   const [timeStretch, setTimeStretch] = useState([110]) // 110% = 1.1x
@@ -84,7 +84,7 @@ export const PerturbationTools: React.FC<PerturbationToolsProps> = ({
         perturbations.push({
           type: "noise",
           params: {
-            noise_level: noiseLevel[0] / 100.0 // Convert percentage to decimal
+            snr_db: noiseSnr[0]
           }
         });
       }
@@ -194,20 +194,19 @@ export const PerturbationTools: React.FC<PerturbationToolsProps> = ({
             {selectedPerturbations.noise && (
               <div className="space-y-2 pl-6">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs">Noise Level</span>
-                  <Badge variant="outline" className="text-xs border-blue-300 text-blue-700">{noiseLevel[0]}%</Badge>
+                  <span className="text-xs">Signal-to-noise ratio</span>
+                  <Badge variant="outline" className="text-xs border-blue-300 text-blue-700">{noiseSnr[0]} dB</Badge>
                 </div>
                 <Slider 
-                  value={noiseLevel} 
-                  onValueChange={setNoiseLevel} 
-                  max={50} 
+                  value={noiseSnr} 
+                  onValueChange={setNoiseSnr} 
+                  max={40} 
                   step={1} 
                   className="w-full [&_[role=slider]]:border-blue-500 [&_[role=slider]]:bg-blue-600" 
                 />
                 <div className="flex justify-between text-xs text-muted-foreground">
-                  <span>0%</span>
-                  <span>25%</span>
-                  <span>50%</span>
+                  <span>0 dB (as loud as the clip)</span>
+                  <span>40 dB (barely audible)</span>
                 </div>
               </div>
             )}

@@ -16,6 +16,30 @@ interface PredictionDisplayProps {
   showPerturbed?: boolean; // New prop to control which predictions to show
 }
 
+/** The dataset's label next to the prediction, and what that comparison is worth. */
+const EmotionGroundTruth = ({ prediction }: { prediction: Wav2Vec2Prediction }) => {
+  const label = prediction.ground_truth_emotion;
+  if (!label && !prediction.dataset_in_training && !prediction.calibrated) return null;
+  return (
+    <div className="text-xs p-2 bg-gray-50 rounded border text-gray-700 space-y-1">
+      {label && (
+        <div>
+          Ground truth: <span className="font-medium capitalize">{label}</span>{" "}
+          {prediction.is_correct === true && <span className="text-green-700 font-medium">Correct</span>}
+          {prediction.is_correct === false && <span className="text-red-600 font-medium">Wrong</span>}
+          {prediction.ground_truth_known_to_model === false && <span>(the model has no such class)</span>}
+        </div>
+      )}
+      {prediction.dataset_in_training && (
+        <div>The model was trained on this dataset, so expect it to do worse on other recordings.</div>
+      )}
+      {prediction.calibrated && (
+        <div>Percentages are calibrated on speech the model wasn't trained on, where it is right about half the time.</div>
+      )}
+    </div>
+  );
+};
+
 export const PredictionDisplay = ({
   selectedFile,
   selectedEmbeddingFile,
@@ -98,6 +122,7 @@ export const PredictionDisplay = ({
                       </div>
                     );
                   })}
+                <EmotionGroundTruth prediction={wav2vecPrediction} />
               </div>
             ) : (
               // Perturbed Tab - Show perturbed predictions with comparison

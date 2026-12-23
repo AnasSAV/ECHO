@@ -20,9 +20,35 @@ interface SaliencyData {
   method: string;
   segments: SaliencySegment[];
   total_duration: number;
+  /** Less than total_duration when the clip is too long to explain whole */
+  analysed_duration: number;
+  /** What the scores explain, e.g. "the transcript" */
+  target: string;
+  words?: { text: string; timestamp: [number, number] }[] | null;
   emotion?: string;
   series?: number[];
 }
+
+interface SaliencyMethod {
+  id: string;
+  name: string;
+  description: string;
+}
+
+const PATH_METHODS: SaliencyMethod[] = [
+  { id: "lime", name: "LIME", description: "LIME: silences random stretches of the audio and measures the effect. The most reliable here, and the slowest." },
+  { id: "ig", name: "Integrated Gradients", description: "Integrated Gradients: adds up the model's gradients on the way from silence to the clip." },
+  { id: "shap", name: "GradientSHAP", description: "GradientSHAP: approximate SHAP values, from gradients at random noisy points between silence and the clip." },
+];
+
+/** Methods the backend offers for each kind of model; the first is the default. */
+function saliencyMethods(model?: string): SaliencyMethod[] {
+  return model === "wav2vec2"
+    ? [{ id: "gradcam", name: "Grad-CAM", description: "Grad-CAM: activations of the middle encoder layer, weighted by their gradients. Fast and coarse." }, ...PATH_METHODS]
+    : [{ id: "gradient", name: "Gradient", description: "Gradient: how sensitive the transcript is to each moment. Fast; doesn't tell support from opposition." }, ...PATH_METHODS];
+}
+
+const WHOLE_TRANSCRIPT = "all";
 
 interface SaliencyVisualizationProps {
   selectedFile?: AudioSelection;
@@ -162,7 +188,15 @@ export const SaliencyVisualization = ({ selectedFile, model, dataset }: Saliency
   const [saliencyData, setSaliencyData] = useState<SaliencyData | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [selectedMethod, setSelectedMethod] = useState("gradcam");
+  const methods = saliencyMethods(model);
+  const [chosenMethod, setSelectedMethod] = useState<string | null>(null);
+  // Each model has its own fast method, so the choice may not exist after switching
+  const method = methods.find(m => m.id === chosenMethod) ?? methods[0];
+  const selectedMethod = method.id;
+  const [explained, setExplained] = useState<{ file: AudioSelection; model?: string; word: string } | null>(null);
+  // A chosen word belongs to one transcript
+  const word = explained && explained.file === selectedFile && explained.model === model ? explained.word : WHOLE_TRANSCRIPT;
+  const [words, setWords] = useState<string[]>([]);
   const [viewMode, setViewMode] = useState<"segments" | "heatmap">("segments");
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const canvasWrapRef = useRef<HTMLDivElement | null>(null);
@@ -173,6 +207,8 @@ export const SaliencyVisualization = ({ selectedFile, model, dataset }: Saliency
   const audioUrl = audioUrlFor(selectedFile, dataset);
   // Raising this repeats the request for the same file
   const [refreshCount, setRefreshCount] = useState(0);
+
+  useEffect(() => setWords([]), [selectedFile, model, dataset]);
 
   useEffect(() => {
     setSaliencyData(null);
@@ -186,9 +222,12 @@ export const SaliencyVisualization = ({ selectedFile, model, dataset }: Saliency
     const controller = new AbortController();
     const { signal } = controller;
     setLoading(true);
-    postJson<SaliencyData>("/saliency/generate", { model, method: selectedMethod, no_cache: true, ...reference }, signal)
+    const word_index = word === WHOLE_TRANSCRIPT ? undefined : Number(word);
+    postJson<SaliencyData>("/saliency/generate", { model, method: selectedMethod, word_index, no_cache: true, ...reference }, signal)
       .then(data => {
-        if (!signal.aborted) setSaliencyData(data);
+        if (signal.aborted) return;
+        setSaliencyData(data);
+        setWords(data.words?.map(w => w.text) ?? []);
       })
       .catch(err => {
         if (signal.aborted) return;
@@ -200,7 +239,7 @@ export const SaliencyVisualization = ({ selectedFile, model, dataset }: Saliency
       });
 
     return () => controller.abort();
-  }, [selectedFile, model, dataset, selectedMethod, refreshCount]);
+  }, [selectedFile, model, dataset, selectedMethod, word, refreshCount]);
 
   // Draw heatmap when series updates
   useEffect(() => {
@@ -278,6 +317,7 @@ export const SaliencyVisualization = ({ selectedFile, model, dataset }: Saliency
 
   const generateSaliencyBars = () => {
     if (!saliencyData || !saliencyData.segments || saliencyData.segments.length === 0) return [];
+    // Placed on the time axis of the waveform above, gaps between words included
     const total = Math.max(0.001, saliencyData.total_duration || 0);
 
     return saliencyData.segments.map((segment, i) => {
@@ -291,13 +331,14 @@ export const SaliencyVisualization = ({ selectedFile, model, dataset }: Saliency
       return (
         <div
           key={i}
-          className={`${colorClass} h-full border-r border-background/20`}
+          className={`${colorClass} absolute h-full border-r border-background/20`}
           style={{
+            left: `${(segment.start_time / total) * 100}%`,
             opacity: Math.max(0.15, Math.min(1, 0.3 + intensity * 0.7)),
             width: `${widthPct}%`,
             minWidth: 1
           }}
-          title={`Time: ${segment.start_time.toFixed(1)}-${segment.end_time.toFixed(1)}s, Intensity: ${(intensity * 100).toFixed(0)}%${segment.word ? `, Word: ${segment.word}` : ''}`}
+          title={`Time: ${segment.start_time.toFixed(1)}-${segment.end_time.toFixed(1)}s, ${segment.saliency < 0 ? 'works against the output' : `Intensity: ${(intensity * 100).toFixed(0)}%`}${segment.word ? `, Word: ${segment.word}` : ''}`}
         />
       );
     });
@@ -347,14 +388,27 @@ export const SaliencyVisualization = ({ selectedFile, model, dataset }: Saliency
                   </label>
                 </div>
               )}
+              {words.length > 0 && (
+                <Select value={word} onValueChange={(value) => setExplained({ file: selectedFile, model, word: value })}>
+                  <SelectTrigger className="w-36 h-6 text-xs" aria-label="What to explain">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={WHOLE_TRANSCRIPT}>Whole transcript</SelectItem>
+                    {words.map((text, i) => (
+                      <SelectItem key={i} value={i.toString()}>{i + 1}. {text}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
               <Select value={selectedMethod} onValueChange={setSelectedMethod}>
-                <SelectTrigger className="w-24 h-6 text-xs">
+                <SelectTrigger className="w-36 h-6 text-xs" aria-label="Saliency method">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="gradcam">GradCAM</SelectItem>
-                  <SelectItem value="lime">LIME</SelectItem>
-                  <SelectItem value="shap">SHAP</SelectItem>
+                  {methods.map(m => (
+                    <SelectItem key={m.id} value={m.id}>{m.name}</SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
               <Button size="sm" variant="outline" className="h-6" onClick={() => setRefreshCount(count => count + 1)} disabled={loading}>
@@ -379,6 +433,13 @@ export const SaliencyVisualization = ({ selectedFile, model, dataset }: Saliency
           
           {!loading && !error && saliencyData && (
             <>
+              <div className="text-xs text-muted-foreground">
+                Which parts of the audio led to {saliencyData.target}.
+                {saliencyData.analysed_duration < saliencyData.total_duration - 0.05 && (
+                  <> Only the first {saliencyData.analysed_duration.toFixed(0)} s of {saliencyData.total_duration.toFixed(0)} s are analysed.</>
+                )}
+              </div>
+
               {/* Static Waveform Display */}
               {audioUrl && (
                 <div className="mb-3">
@@ -396,14 +457,15 @@ export const SaliencyVisualization = ({ selectedFile, model, dataset }: Saliency
                 
                 {/* Saliency overlay */}
                 {viewMode === 'heatmap' && saliencyData.series && saliencyData.series.length > 0 ? (
-                  <div ref={canvasWrapRef} className="absolute inset-0 z-10 rounded overflow-hidden"
+                  <div ref={canvasWrapRef} className="absolute inset-y-0 left-0 z-10 rounded overflow-hidden"
+                       style={{ width: `${(saliencyData.analysed_duration / Math.max(0.001, saliencyData.total_duration)) * 100}%` }}
                        onMouseMove={(e) => {
                          if (!canvasWrapRef.current || !saliencyData?.series) return;
                          const rect = canvasWrapRef.current.getBoundingClientRect();
                          const x = Math.max(0, Math.min(rect.width, e.clientX - rect.left));
                          const N = saliencyData.series.length;
                          const idx = Math.max(0, Math.min(N - 1, Math.floor((x / rect.width) * N)));
-                         const t = (saliencyData.total_duration || 0) * (idx / Math.max(1, N - 1));
+                         const t = saliencyData.analysed_duration * (idx / Math.max(1, N - 1));
                          const v = saliencyData.series[idx] || 0;
                          setHover({ x, t, v });
                        }}
@@ -418,7 +480,7 @@ export const SaliencyVisualization = ({ selectedFile, model, dataset }: Saliency
                     )}
                   </div>
                 ) : (
-                  <div className="absolute inset-0 z-10 rounded overflow-hidden flex">
+                  <div className="absolute inset-0 z-10 rounded overflow-hidden">
                     {saliencyData.segments && saliencyData.segments.length > 0 ? (
                       generateSaliencyBars()
                     ) : (
@@ -457,9 +519,7 @@ export const SaliencyVisualization = ({ selectedFile, model, dataset }: Saliency
               </div>
             )}
             <div className="text-muted-foreground">
-              {selectedMethod === 'shap' && 'SHAP: additive feature attributions (dense, more stable).'}
-              {selectedMethod === 'lime' && 'LIME: local perturbation explanations (can be noisy).'}
-              {selectedMethod === 'gradcam' && 'Grad-CAM: gradient-weighted attention (coarser focus).'}
+              {method.description}
             </div>
           </div>
 
@@ -468,6 +528,7 @@ export const SaliencyVisualization = ({ selectedFile, model, dataset }: Saliency
             <div className="text-xs space-y-2">
               <div className="font-medium">Top Salient Segments:</div>
               {saliencyData.segments
+                .filter(segment => segment.intensity > 0)
                 .sort((a, b) => b.intensity - a.intensity)
                 .slice(0, 5)
                 .map((segment, idx) => (

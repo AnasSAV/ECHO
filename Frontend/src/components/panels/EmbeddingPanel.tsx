@@ -257,6 +257,11 @@ export const EmbeddingPanel = ({ model = "whisper-base", dataset = "common-voice
               onSelectionChange={setSelectedPoints2D}
             />
           </div>
+          {embeddingData?.length_removed && (
+            <p className="text-xs text-muted-foreground">
+              Differences explained by clip length are removed; they would otherwise dominate this plot.
+            </p>
+          )}
 
           {/* Analysis Panel - Show when files are selected (2D or 3D) */}
           {selectedFiles.length > 0 && (

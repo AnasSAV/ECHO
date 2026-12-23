@@ -18,7 +18,15 @@ export interface Wav2Vec2Prediction {
   predicted_emotion: string;
   probabilities: Record<string, number>;
   confidence: number;
-  ground_truth_emotion?: string;
+  /** The dataset's own label */
+  ground_truth_emotion?: string | null;
+  /** False for labels the model has no class for, such as "calm" */
+  ground_truth_known_to_model?: boolean | null;
+  is_correct?: boolean | null;
+  /** The model was trained on this dataset */
+  dataset_in_training?: boolean;
+  /** Probabilities were scaled to match how often the model is right on new speech */
+  calibrated?: boolean;
 }
 
 /** Metrics are null when there is no reference transcript to compare with. */
