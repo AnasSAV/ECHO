@@ -141,11 +141,11 @@ async def test_giving_up_stops_requests_that_compute(path, stopped):
 
 async def test_a_burst_leaves_room_for_simple_requests(client, monkeypatch):
     """More waiting predictions than the shared thread pool has threads"""
-    from app.services import dataset_service, predictions
+    from app.services import dataset_catalog, predictions
     go = threading.Event()
     monkeypatch.setitem(predictions.MODEL_FUNCTIONS, "whisper-base", lambda path: go.wait(5) and "text")
     monkeypatch.setattr(predictions, "file_fingerprint", lambda path: path.name)
-    monkeypatch.setattr("app.api.routes.inferences.resolve_file", lambda dataset, name, sid=None: dataset_service.DATA_DIR / name)
+    monkeypatch.setattr("app.api.routes.inferences.resolve_file", lambda dataset, name, sid=None: dataset_catalog.DATA_DIR / name)
     burst = [asyncio.create_task(client.post("/inferences/run", json={
         "model": "whisper-base", "dataset": "ravdess", "dataset_file": f"{i}.wav"})) for i in range(80)]
     await asyncio.sleep(0.2)

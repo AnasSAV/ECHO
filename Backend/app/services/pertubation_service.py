@@ -7,6 +7,7 @@ import soundfile as sf
 from pathlib import Path
 from typing import List, Dict, Any, Optional, Tuple
 from .dataset_service import resolve_file
+from .languages import copy_suffix
 from app.core.security import resolve_upload_path
 
 logger = logging.getLogger(__name__)
@@ -272,7 +273,7 @@ def perturb_and_save(file_path: str, perturbations: List[Dict[str, Any]], output
     
     # Generate output filename
     # Always WAV: lossless and writable for every input format
-    output_filename = f"{resolved_path.stem}_perturbed_{uuid.uuid4().hex[:8]}.wav"
+    output_filename = f"{resolved_path.stem}_perturbed_{uuid.uuid4().hex[:8]}{copy_suffix(resolved_path)}"
     output_path = Path(output_dir) / output_filename
     
     # Ensure output directory exists

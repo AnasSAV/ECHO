@@ -39,14 +39,20 @@ class ModelSpec:
     source: str                          # Hugging Face repository
     built_in: bool = False
     trained_on: tuple = ()               # datasets of the app that the model has seen
-    calibrated: bool = False             # EMOTION_TEMPERATURE was fitted for this model
+    # Divides the scores of an emotion model before they become probabilities, so that these match
+    # how often it is right on speech it wasn't trained on. None = not known, scores stay as they are.
+    temperature: Optional[float] = None
 
 
 BUILT_IN = (
     ModelSpec("whisper-base", "Whisper Base", TRANSCRIPTION, "openai/whisper-base", True),
     ModelSpec("whisper-large", "Whisper Large v3", TRANSCRIPTION, "openai/whisper-large-v3", True),
-    ModelSpec("wav2vec2", "Wav2Vec2", EMOTION, "r-f/wav2vec-english-speech-emotion-recognition", True,
-              trained_on=("ravdess",), calibrated=True),
+    ModelSpec("wavlm", "WavLM", EMOTION, "microsoft/wavlm-large", True, temperature=1.0,
+              trained_on=("crema-d", "crema-d-full", "enterface", "jl-corpus", "emns", "oreau", "emozionalmente",
+                          "mesd", "resd", "subesco")),
+    # On CREMA-D it is right 47% of the time at 94% confidence; 4.75 was fitted on half of its speakers
+    ModelSpec("wav2vec2", "Wav2Vec2", EMOTION, "r-f/wav2vec-english-speech-emotion-recognition", True, temperature=4.75,
+              trained_on=("ravdess", "ravdess-full", "tess")),
 )
 
 _REPOSITORY = re.compile(r"[A-Za-z0-9][\w.-]*/[A-Za-z0-9][\w.-]*")

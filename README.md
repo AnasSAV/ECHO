@@ -53,7 +53,7 @@ ECHO extends the interpretability paradigm to audio models, providing researcher
 * **Data Visualization**: Plotly and custom React components
 * **Audio Processing**: Web Audio API
 * **Backend**: FastAPI + Python 3.11+
-* **Models**: Transformer-based audio models (Whisper, Wav2Vec2)
+* **Models**: Transformer-based audio models (Whisper, WavLM, Wav2Vec2)
 * **Storage**: SQLite for results, datasets and jobs; Redis for sessions
 
 ## Prerequisites
@@ -109,7 +109,7 @@ The datasets are kept out of the working tree (`Backend/data/` is gitignored) bu
 
 [CREMA-D](https://github.com/CheyneyComputerScience/CREMA-D) is made available under the [Open Database License](http://opendatacommons.org/licenses/odbl/1.0/); its authors ask users to fill in the short form linked from their repository. The subset has one clip by a woman and one by a man for each of the 6 emotions and 12 sentences, listed in `Backend/scripts/crema_d_subset.csv`.
 
-**Use CREMA-D to judge the emotion model.** The model was trained on RAVDESS, so its results there are far too good. CREMA-D is new to it, and difficult: people listening to the audio alone recognised the intended emotion in 41% of clips ([Cao et al., 2014](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC4313618/)).
+There are [many more datasets](#more-datasets) to download, and [a choice of emotion models](#emotion-models): judge each of them on a dataset it wasn't trained on.
 
 #### Using Miniconda (alternative)
 ```bash
@@ -141,6 +141,75 @@ Open your browser and navigate to [http://localhost:8080](http://localhost:8080)
 
 In development the frontend sends API calls to `/api`, and the Vite dev server forwards them to the backend on port 8000. Only port 8080 needs to be reachable from your browser, which matters when you work over SSH or VS Code port forwarding. To point the dev server at a backend elsewhere, set `VITE_PROXY_TARGET`. To skip the proxy and have the browser call a backend directly, set `VITE_API_BASE_URL`.
 
+## Emotion Models
+
+**WavLM** is right more often on new recordings. It is [WavLM Large](https://huggingface.co/microsoft/wavlm-large) with a small classifier of our own (`Backend/app/weights`, 1 MB), trained on nine datasets in seven languages. **Wav2Vec2** is [a model by r-f](https://huggingface.co/r-f/wav2vec-english-speech-emotion-recognition), trained on RAVDESS, TESS and SAVEE.
+
+The share of clips each gets right, averaged over the emotions (guessing gives 14 to 25%):
+
+| | WavLM | Wav2Vec2 |
+| --- | --- | --- |
+| EmoDB, German | **83%** | 54% |
+| PAVOQUE, German | **78%** | 59% |
+| CaFE, French | **66%** | 65% |
+| nEMO, Polish | **58%** | 47% |
+| Average of the nine datasets WavLM was trained on, each predicted by a version trained on the other eight | **55%** | 43% |
+| RAVDESS | 65% | 97%, trained on it |
+| TESS | 52% | 100%, trained on it |
+
+Judge a model on a dataset it wasn't trained on; the page says so where it was. Emotions are hard to tell from the voice alone: people recognised the intended emotion in 41% of CREMA-D's clips ([Cao et al., 2014](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC4313618/)). Acted recordings are also clearer than everyday speech.
+
+`python scripts/train_emotion_model.py` in `Backend` trains the classifier again and measures it, in about 10 minutes on a GPU. It only uses datasets whose licences allow commercial use.
+
+## More Datasets
+
+The samples are enough to try everything. 24 complete datasets with about 63,000 clips in 11 languages can be added, one at a time or all at once (9 GB to download):
+
+```bash
+cd Backend
+pip install pyarrow                                  # most of the downloads need it
+python scripts/get_datasets.py                       # lists them
+python scripts/get_datasets.py crema-d-full tess     # or: all
+```
+
+They appear in the dataset menu when the page is reloaded, and a complete dataset takes the place of its sample. Whisper transcribes each dataset in its own language. Use Whisper Large v3 for Tamil, Hindi and Arabic: Base gets most Hindi and Tamil words wrong. On a dataset with more than 300 files, the page asks whether to predict 300 at random or all of them.
+
+**Speech with emotions**
+
+| Name | Dataset | Language | Clips | Download | Licence |
+| --- | --- | --- | --- | --- | --- |
+| `crema-d-full` | [CREMA-D](https://github.com/CheyneyComputerScience/CREMA-D): 91 actors, 12 sentences, 6 emotions | English | 7,442 | 310 MB | ODbL 1.0 |
+| `ravdess-full` | [RAVDESS](https://zenodo.org/records/1188976): 24 actors, 2 sentences, 8 emotions | English | 1,440 | 51 MB | CC BY-NC-SA 4.0 |
+| `tess` | [TESS](https://doi.org/10.5683/SP2/E8H2MF): single words by an older and a younger woman, 7 emotions | English | 2,800 | 224 MB | CC BY-NC 4.0 |
+| `enterface` | [eNTERFACE](https://huggingface.co/datasets/amu-cai/CAMEO): 42 people of 14 nations reacting to stories, 6 emotions | English | 1,257 | 120 MB | MIT |
+| `jl-corpus` | [JL Corpus](https://huggingface.co/datasets/amu-cai/CAMEO): New Zealand English, 10 emotions, some of them subtle | English | 2,400 | 70 MB | CC0 |
+| `emns` | [EMNS](https://huggingface.co/datasets/amu-cai/CAMEO): one British narrator, 8 emotions including sarcasm | English | 1,205 | 155 MB | Apache 2.0 |
+| `emodb` | [EmoDB](https://zenodo.org/records/17651657): 10 German actors, 7 emotions | German | 816 | 111 MB | CC BY 4.0 |
+| `pavoque` | [PAVOQUE](https://huggingface.co/datasets/amu-cai/CAMEO): one German actor, 5 styles | German | 5,442 | 373 MB | CC BY-NC-SA 4.0 |
+| `cafe` | [CaFE](https://huggingface.co/datasets/amu-cai/CAMEO): 12 actors from Québec, 7 emotions | French | 936 | 54 MB | CC BY-NC-SA 4.0 |
+| `oreau` | [Oréau](https://huggingface.co/datasets/amu-cai/CAMEO): 32 French speakers, 7 emotions | French | 502 | 19 MB | CC BY 4.0 |
+| `emozionalmente` | [Emozionalmente](https://huggingface.co/datasets/amu-cai/CAMEO): 431 Italian amateurs, 7 emotions | Italian | 6,902 | 380 MB | CC BY 4.0 |
+| `mesd` | [MESD](https://huggingface.co/datasets/amu-cai/CAMEO): Mexican Spanish words by adults and children, 6 emotions | Spanish | 862 | 14 MB | CC BY 4.0 |
+| `nemo` | [nEMO](https://huggingface.co/datasets/amu-cai/CAMEO): 9 Polish actors, 6 emotions | Polish | 4,481 | 210 MB | CC BY-NC-SA 4.0 |
+| `resd` | [RESD](https://huggingface.co/datasets/amu-cai/CAMEO): acted Russian dialogues, 7 emotions | Russian | 1,396 | 144 MB | MIT |
+| `subesco` | [SUBESCO](https://huggingface.co/datasets/amu-cai/CAMEO): 20 Bengali speakers, 7 emotions | Bengali | 7,000 | 396 MB | CC BY 4.0 |
+
+**Speech recognition**
+
+| Name | Dataset | Language | Clips | Download | Licence |
+| --- | --- | --- | --- | --- | --- |
+| `librispeech` | [LibriSpeech](https://www.openslr.org/12): audiobooks, clear recordings | English | 2,620 | 350 MB | CC BY 4.0 |
+| `librispeech-other` | [LibriSpeech (difficult)](https://www.openslr.org/12): audiobooks that are harder to understand | English | 2,939 | 333 MB | CC BY 4.0 |
+| `edacc` | [EdAcc](https://groups.inf.ed.ac.uk/edacc/): real conversations in English with 24 accents | English | 8,785 | 3616 MB | CC BY-SA 4.0 |
+| `fleurs-ta` | [FLEURS Tamil](https://huggingface.co/datasets/google/fleurs): sentences from Wikipedia, read in Tamil | Tamil | 591 | 407 MB | CC BY 4.0 |
+| `fleurs-hi` | [FLEURS Hindi](https://huggingface.co/datasets/google/fleurs): sentences from Wikipedia, read in Hindi | Hindi | 418 | 250 MB | CC BY 4.0 |
+| `fleurs-ar` | [FLEURS Arabic](https://huggingface.co/datasets/google/fleurs): sentences from Wikipedia, read in Arabic | Arabic | 428 | 244 MB | CC BY 4.0 |
+| `fleurs-es` | [FLEURS Spanish](https://huggingface.co/datasets/google/fleurs): sentences from Wikipedia, read in Spanish | Spanish | 908 | 583 MB | CC BY 4.0 |
+| `fleurs-fr` | [FLEURS French](https://huggingface.co/datasets/google/fleurs): sentences from Wikipedia, read in French | French | 676 | 349 MB | CC BY 4.0 |
+| `fleurs-de` | [FLEURS German](https://huggingface.co/datasets/google/fleurs): sentences from Wikipedia, read in German | German | 862 | 569 MB | CC BY 4.0 |
+
+Only RAVDESS, TESS, CaFE, PAVOQUE and nEMO are limited to non-commercial use. Cite the authors of the datasets you use. Most emotion datasets come from [CAMEO](https://huggingface.co/datasets/amu-cai/CAMEO), a collection with the same form for all of them.
+
 ## Running with Docker
 
 This runs the whole application (Redis, backend, and the built frontend behind nginx) on port 8080:
@@ -167,10 +236,10 @@ The backend reads these environment variables. With Docker Compose, `COOKIE_SECU
 | `DATABASE_PATH` | `storage/echo.db` | SQLite file with results, datasets and jobs; created when missing |
 | `MAX_RESULTS_MB` | `2048` | Size of the stored results above which those unused for longest are deleted |
 | `EXTRA_MODELS` | empty | More models from Hugging Face, see below |
-| `WHISPER_LANGUAGE` | `en` | Language Whisper transcribes in; empty detects it per clip |
-| `EMOTION_TEMPERATURE` | `4.75` | Divides the emotion scores before they become percentages, so confidence matches how often the model is right on new speech; `1` turns it off |
+| `WHISPER_LANGUAGE` | `en` | Language Whisper transcribes your uploads and your own datasets in; empty detects it per clip. The other datasets have their own |
+| `EMOTION_TEMPERATURE` | empty | Divides the scores of the built-in emotion models before they become percentages. By default each has its own value, so confidence matches how often it is right on new speech; `1` turns it off |
 | `MAX_SALIENCY_SECONDS` | `12` | Longest part of a clip the emotion model is explained on; memory use grows with its square |
-| `PRELOAD_MODELS` | empty | Models to load at startup, comma-separated: `whisper-base`, `whisper-large`, `wav2vec2`, or the id of an extra model |
+| `PRELOAD_MODELS` | empty | Models to load at startup, comma-separated: `whisper-base`, `whisper-large`, `wavlm`, `wav2vec2`, or the id of an extra model |
 | `SESSION_TTL_SECONDS` | `86400` | How long an unused session and its uploads are kept |
 | `UPLOAD_SWEEP_INTERVAL_SECONDS` | `3600` | How often uploads of expired sessions are deleted; `0` disables it |
 | `MAX_UPLOAD_MB` / `MAX_REQUEST_MB` | `100` / `500` | Size limit per file / per request (nginx has its own limit in `Frontend/nginx.conf`) |
@@ -180,7 +249,7 @@ The backend reads these environment variables. With Docker Compose, `COOKIE_SECU
 
 ### More models
 
-`EXTRA_MODELS` adds models from Hugging Face to the model menu, as a comma-separated list of `task:repository`. The task is `transcription` (Whisper models) or `emotion` (audio classifiers based on Wav2Vec2 or HuBERT):
+`EXTRA_MODELS` adds models from Hugging Face to the model menu, as a comma-separated list of `task:repository`. The task is `transcription` (Whisper models) or `emotion` (audio classifiers based on Wav2Vec2, HuBERT or WavLM):
 
 ```bash
 EXTRA_MODELS="transcription:openai/whisper-small,emotion:superb/hubert-base-superb-er"
@@ -197,6 +266,7 @@ A model's id is its repository name without the owner, such as `whisper-small`. 
 | Request | Purpose |
 | --- | --- |
 | `POST /jobs` | Start a job with `kind`, `model`, `dataset` and `files`; the same job is joined, not started twice |
+| `GET /jobs` | The unfinished jobs of the session |
 | `GET /jobs/{id}?after=N` | Progress, and the outcomes after the first N |
 | `POST /jobs/{id}/pause`, `/resume` | Hold and continue it |
 | `DELETE /jobs/{id}` | Cancel it |
@@ -236,7 +306,7 @@ ECHO/
 │   │   ├── api/routes/      # Endpoints, one module per feature
 │   │   ├── core/            # Settings, sessions, security, database, lines of work
 │   │   └── services/        # Models, results, jobs, datasets, perturbations, upload cleanup
-│   ├── data/                # Sample datasets (not tracked; see scripts/get_datasets.sh)
+│   ├── data/                # Sample datasets (not tracked; see scripts/get_datasets.sh and .py)
 │   ├── tests/               # Backend tests
 │   ├── uploads/             # User-uploaded audio files (not tracked)
 │   ├── storage/             # The database (not tracked)
@@ -264,6 +334,8 @@ ECHO/
 ### Backend
 - `pytest` - Run backend tests (`pytest -m "not models"` skips the tests that need model weights)
 - `uvicorn app.main:app --reload` - Start the API server in development mode
+- `python scripts/get_datasets.py` - List and download datasets
+- `python scripts/train_emotion_model.py` - Train the classifier of the WavLM emotion model
 - `python scripts/export_openapi.py` - Write the description of the API to `openapi.json`
 
 ## Usage
@@ -321,7 +393,7 @@ For security-related issues, please refer to our [Security Policy](SECURITY.md).
 - [ ] Advanced perturbation techniques
 - [ ] Real-time audio processing capabilities
 - [x] Export functionality for visualizations
-- [ ] Multi-language support
+- [x] Datasets and transcripts in several languages
 - [ ] Plugin system for custom analysis tools
 
 ## License

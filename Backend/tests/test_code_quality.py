@@ -96,17 +96,15 @@ def test_preload_runs_in_background(monkeypatch):
     assert seen == [["wav2vec2", "whisper-base"]]
 
 
-def test_whisper_decodes_in_configured_language(monkeypatch):
+def test_whisper_decodes_in_the_given_language():
     from app.services import model_loader_service as mls
 
     bundle = mls.WhisperBundle.__new__(mls.WhisperBundle)  # no weights needed
     bundle.model = SimpleNamespace(generation_config=SimpleNamespace(is_multilingual=True))
-    monkeypatch.setattr(mls.settings, "WHISPER_LANGUAGE", "en")
-    assert bundle.generate_kwargs == {"task": "transcribe", "language": "en"}
-    monkeypatch.setattr(mls.settings, "WHISPER_LANGUAGE", "")
-    assert bundle.generate_kwargs == {"task": "transcribe"}
+    assert bundle.generate_kwargs("ta") == {"task": "transcribe", "language": "ta"}
+    assert bundle.generate_kwargs("") == {"task": "transcribe"}
     bundle.model.generation_config.is_multilingual = False  # these refuse both options
-    assert bundle.generate_kwargs == {}
+    assert bundle.generate_kwargs("ta") == {}
 
 
 def test_sweeper_starts_and_stops_with_the_app(monkeypatch):

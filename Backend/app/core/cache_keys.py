@@ -5,7 +5,7 @@ from collections import OrderedDict
 from pathlib import Path
 
 _CHUNK = 1024 * 1024
-_MEMO_SIZE = 4096
+_MEMO_SIZE = 100_000   # the largest datasets have thousands of files
 _memo: "OrderedDict[tuple, str]" = OrderedDict()
 _lock = threading.Lock()
 

@@ -3,10 +3,12 @@ import difflib
 import json
 import logging
 import re
+import unicodedata
 from collections import Counter
 from functools import lru_cache
+from typing import Optional
 
-from transformers.models.whisper.english_normalizer import BasicTextNormalizer, EnglishTextNormalizer
+from transformers.models.whisper.english_normalizer import EnglishTextNormalizer
 from transformers.utils import cached_file
 
 from app.core.settings import settings
@@ -28,16 +30,30 @@ def _british_to_american() -> dict:
     return {}
 
 
-def normalise(text: str) -> str:
+def _words_only(text: str) -> str:
+    """
+    No punctuation or symbols. Unlike Whisper's normaliser for other languages, this keeps combining
+    marks: without them, words in Tamil, Hindi or Bengali fall apart into single letters.
+    """
+    text = unicodedata.normalize("NFKC", re.sub(r"[<\[(][^>\])]*[>\])]", " ", text.lower()))
+    # Invisible joiners (Cf) are part of a word; anything else of these kinds separates words
+    return " ".join("".join(
+        "" if unicodedata.category(c) == "Cf" else " " if unicodedata.category(c)[0] in "PSZC" else c for c in text).split())
+
+
+def normalise(text: str, language: Optional[str] = None) -> str:
     """
     Text as Whisper's own evaluation compares it: no case or punctuation, and in English also
     the same form for contractions, numbers and spellings ("don't" / "do not", "20" / "twenty").
+    Without a language it is WHISPER_LANGUAGE.
     """
-    if settings.WHISPER_LANGUAGE.lower() in ("en", "english"):
+    if (settings.WHISPER_LANGUAGE if language is None else language).lower() in ("en", "english"):
+        # The normaliser leaves full stops of an ellipsis behind, as words or parts of them
+        text = re.sub(r"…|\.{2,}", " ", text)
         # The normaliser reads the O of O'Neil as a zero
         text = re.sub(r"\b([Oo])['’](?=[A-Za-z]{2})", r"\1", text)
         return EnglishTextNormalizer(_british_to_american())(text).strip()
-    return BasicTextNormalizer()(text).strip()
+    return _words_only(text)
 
 
 def edit_distance(a, b) -> int:
@@ -76,18 +92,29 @@ def align_words(predicted: list, reference: list) -> list:
     return steps[::-1]
 
 
-def align_transcript(predicted: str, reference: str) -> list:
+def align_transcript(predicted: str, reference: str, language: Optional[str] = None) -> list:
     """Word by word comparison of two texts, in the form their error rate is measured in."""
     return [{"kind": kind, "reference": r, "predicted": p}
-            for kind, r, p in align_words(normalise(predicted).split(), normalise(reference).split())]
+            for kind, r, p in align_words(normalise(predicted, language).split(), normalise(reference, language).split())]
 
 
-def transcript_metrics(predicted: str, reference: str) -> dict:
+def word_errors(predicted: str, reference: str, language: Optional[str] = None) -> Optional[dict]:
+    """Wrong, missing and extra words and what they add up to; None if the reference has no words."""
+    p, r = normalise(predicted, language), normalise(reference, language)
+    if not r:
+        return None
+    kinds = Counter(kind for kind, _, _ in align_words(p.split(), r.split()))
+    errors = {f"{kind}_words": kinds[kind] for kind in ("wrong", "missing", "extra")}
+    words = len(r.split())
+    return {"word_error_rate": sum(errors.values()) / words, "words": words, "exact_match": p == r, **errors}
+
+
+def transcript_metrics(predicted: str, reference: str, language: Optional[str] = None) -> dict:
     """
     Error rates of a transcript. WER can exceed 1 when the model adds words; accuracy is
     1 - WER, never below 0. Everything is None if the reference has no words.
     """
-    p, r = normalise(predicted), normalise(reference)
+    p, r = normalise(predicted, language), normalise(reference, language)
     p_words, r_words = p.split(), r.split()
     metrics = {"word_count_predicted": len(p_words), "word_count_truth": len(r_words),
                "wrong_words": None, "missing_words": None, "extra_words": None}

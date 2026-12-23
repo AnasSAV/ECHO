@@ -17,7 +17,7 @@ const JOBS: Record<AnalysisType, JobRequest["kind"]> = {
   'audio-features': 'audio-features',
 };
 /** Same limit as the server's */
-export const MAX_FILES = 5000;
+export const MAX_FILES = 20_000;
 
 /** Analyses a selection of any size: a job computes what isn't known yet, then one request sums it all up. */
 export async function fetchAnalysis(

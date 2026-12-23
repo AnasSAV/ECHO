@@ -15,7 +15,7 @@ import { UploadButton } from "@/components/audio/UploadButton";
 import { ThemeMenu } from "./ThemeMenu";
 import { getJson, type Schema } from '@/lib/api';
 import { CustomDatasetManager } from '@/components/dataset/CustomDatasetManager';
-import { BUILT_IN_DATASETS } from "@/lib/datasets";
+import { builtInDatasets, datasetInfo, datasetLabel, languageName, type DatasetInfo } from "@/lib/datasets";
 import { allModels } from "@/lib/models";
 import { ViewMenu } from "./ViewMenu";
 import type { UploadedFile } from "@/types/api";
@@ -40,8 +40,24 @@ interface ToolbarProps {
   onStartTour: () => void;
 }
 
+const DatasetGroup = ({ title, datasets }: { title: string; datasets: DatasetInfo[] }) => datasets.length > 0 && (
+  <SelectGroup>
+    <SelectLabel className="text-xs">{title}</SelectLabel>
+    {datasets.map(({ id, label, language, files }) => (
+      <SelectItem key={id} value={id}>
+        {label}
+        <span className="ml-2 text-xs opacity-90">
+          {language !== "en" && `${languageName(language)}, `}{files > 0 && `${files.toLocaleString("en")} files`}
+        </span>
+      </SelectItem>
+    ))}
+  </SelectGroup>
+);
+
 export const Toolbar = ({apiData, setApiData, selectedFile, uploadedFiles, onFileSelect, model, setModel, dataset, setDataset, onDatasetChanged, viewQuery, viewNote, onOpenView, onUploaded, onStartTour}: ToolbarProps) => {
   const [customDatasets, setCustomDatasets] = useState<Schema["DatasetInfo"][]>([]);
+
+  const info = datasetInfo(dataset);
 
   const fetchCustomDatasets = async () => {
     try {
@@ -74,7 +90,7 @@ export const Toolbar = ({apiData, setApiData, selectedFile, uploadedFiles, onFil
             <span className="text-xs font-medium">Model</span>
             <HelpTip about="the models">
               <p><b>Whisper</b> models write down what is said. Large v3 makes fewer mistakes than Base but is about 5 times slower.</p>
-              <p><b>Wav2Vec2</b> and <b>HuBERT</b> models name the emotion in the voice.</p>
+              <p><b>WavLM</b> and <b>Wav2Vec2</b> name the emotion in the voice. WavLM is right more often on recordings that are new to it.</p>
             </HelpTip>
             <Select value={model} onValueChange={setModel}>
               <SelectTrigger className="w-40 h-7 border-border text-xs" aria-label="Model">
@@ -89,15 +105,22 @@ export const Toolbar = ({apiData, setApiData, selectedFile, uploadedFiles, onFil
           <div className="flex items-center gap-1.5">
             <span className="text-xs font-medium">Dataset</span>
             <HelpTip about="the datasets">
-              {BUILT_IN_DATASETS.map(({ id, label, about }) => <p key={id}><b>{label}</b>: {about}</p>)}
-              <p>Datasets of your own are made under Manage Datasets.</p>
+              {info && (
+                <>
+                  <p><b>{info.label}</b>: {info.about}. {languageName(info.language)}, {info.files.toLocaleString("en")} files.</p>
+                  {info.url && <p>Licence: {info.license}. <a className="underline" href={info.url} target="_blank" rel="noreferrer">Where it comes from</a></p>}
+                </>
+              )}
+              <p>Whisper writes each dataset down in its own language.</p>
+              <p>Datasets of your own are made under Manage Datasets. The README lists more to download.</p>
             </HelpTip>
             <Select value={dataset} onValueChange={setDataset}>
-              <SelectTrigger className="w-40 h-7 border-border text-xs" aria-label="Dataset">
-                <SelectValue />
+              <SelectTrigger className="w-48 h-7 border-border text-xs" aria-label="Dataset">
+                <SelectValue><span className="truncate">{datasetLabel(dataset)}</span></SelectValue>
               </SelectTrigger>
               <SelectContent>
-                {BUILT_IN_DATASETS.map(({ id, label }) => <SelectItem key={id} value={id}>{label}</SelectItem>)}
+                <DatasetGroup title="Emotion" datasets={builtInDatasets().filter(d => d.emotions)} />
+                <DatasetGroup title="Speech recognition" datasets={builtInDatasets().filter(d => !d.emotions)} />
                 {customDatasets.length > 0 && (
                   <SelectGroup>
                     <SelectLabel className="text-xs">Your datasets</SelectLabel>

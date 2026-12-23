@@ -5,9 +5,9 @@ from pathlib import Path
 import numpy as np
 
 from app.core.cache_keys import file_fingerprint
-from app.core.settings import settings
 from app.core.work import audio_lane, model_lane
 from app.services import results
+from app.services.languages import language_of
 from app.services.model_loader_service import (
     extract_audio_frequency_features,
     extract_wav2vec2_embeddings,
@@ -29,7 +29,7 @@ MODEL_FUNCTIONS = {
 def prediction_key(model: str, path: Path) -> str:
     """Key of a prediction: the audio, and the settings that the result depends on."""
     spec = get_model(model)
-    setting = settings.WHISPER_LANGUAGE if spec.task == TRANSCRIPTION else f"t{temperature_of(model):g}"
+    setting = language_of(path) if spec.task == TRANSCRIPTION else f"t{temperature_of(model):g}"
     return f"{model}_v5_{setting}_{file_fingerprint(path)}"
 
 

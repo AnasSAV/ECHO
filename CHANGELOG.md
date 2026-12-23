@@ -42,6 +42,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Work on many files is a job of the backend (`/jobs`), which goes on when the page is closed and after a restart of the backend
 - Results, custom datasets and jobs are stored in an SQLite database, so they survive a restart; settings `DATABASE_PATH` and `MAX_RESULTS_MB`
 - The API is described in `Backend/openapi.json`, from which the types of the interface are generated
+- 24 complete datasets with about 63,000 clips in 11 languages can be downloaded with `scripts/get_datasets.py`: 15 of emotional speech and 9 for speech recognition. The dataset menu lists those that are there, with their language, size and licence
+- WavLM as an emotion model, with a classifier trained on nine datasets in seven languages (`scripts/train_emotion_model.py`)
+- On datasets with more than 300 files, a random sample can be predicted instead of everything, and the embedding plot starts with 300 files spread over the dataset
+- `GET /datasets` lists the datasets, and `GET /jobs` the unfinished jobs of a session
 
 ### Changed
 - Whisper transcribes in English by default instead of detecting the language of each clip, so some transcripts differ from before; set `WHISPER_LANGUAGE` to empty for the old behaviour
@@ -59,7 +63,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Whisper's saliency method `gradcam` is replaced by `gradient`: Grad-CAM was no better than chance on it. It remains for the emotion model
 - `/inferences/wav2vec2-batch` and `/inferences/whisper-batch` no longer return `cache_info`
 - A prediction or perturbation that fails returns an error status instead of a result
-- Analyses of a selection cover all of its files instead of the first 50; the API accepts up to 5000 files per request
+- Analyses of a selection cover all of its files instead of the first 50; the API accepts many files per request
 - Text in the interface is at least 12 px, and the header says ECHO
 - Each model works in a thread of its own and does what someone waits for before work on whole datasets. Identical requests are computed once, and work nobody waits for any more is dropped
 - Redis is only used for sessions and results that the interface stores itself
@@ -67,6 +71,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Missing or invalid fields of a request are answered with status 422 instead of 400
 - `/evaluation` returns its figures under `scores`, which is null until a file is scored; values that are unknown are null instead of left out
 - Everything can be reached by keyboard and has a name for screen readers, and no information depends on colour alone
+- Whisper transcribes each dataset in its own language; `WHISPER_LANGUAGE` is for uploads and your own datasets
+- `EMOTION_TEMPERATURE` has no default any more: each emotion model has a value of its own, which the setting replaces
+- Requests for many files accept up to 20,000
 
 ### Fixed
 - Whisper saliency was misplaced in time, and explained how active the encoder was instead of the transcript
@@ -84,6 +91,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The Upload button in the header and the player's back and forward buttons did nothing
 - Audio files can be dropped anywhere on the page
 - The attention panel offered layers and heads the model doesn't have, and showed layer 0 for them
+- Results of Wav2Vec2 on TESS are marked as too good: it was trained on that dataset as well
+- Words in Tamil, Hindi and Bengali were broken into letters when transcripts were compared
+- An ellipsis in an English transcript counted as a wrong word
+- After a reload, the page shows a job that is still running
 
 ## [1.0.0] - 2024-10-13
 

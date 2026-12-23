@@ -120,7 +120,7 @@ async def start(sid: str, kind: JobKind, model: str, dataset: str, files: list[s
         del _jobs[old.id]
 
     files = list(dict.fromkeys(files))
-    active = [j for j in _jobs.values() if j.sid == sid and j.active]
+    active = unfinished(sid)
     for job in active:
         if (job.kind, job.model, job.dataset) == (kind, model, dataset) and set(files) <= set(job.files):
             return job
@@ -146,6 +146,10 @@ def get(sid: str, job_id: str) -> Optional[Job]:
     """A job of this session; others' jobs don't exist as far as it can tell."""
     job = _jobs.get(job_id)
     return job if job is not None and job.sid == sid else None
+
+
+def unfinished(sid: str) -> list[Job]:
+    return [job for job in _jobs.values() if job.sid == sid and job.active]
 
 
 async def pause(job: Job) -> None:

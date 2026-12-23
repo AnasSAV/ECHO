@@ -10,7 +10,8 @@ interface UsePredictionsOptions {
   dataset: string;
   perturbation: PerturbationResult | null;
   /** Called for files that batch inference doesn't cover, so the table can show them too. */
-  onPrediction: (fileId: string, text: string) => void;
+  /** With the id of an upload, or the name of a dataset's file */
+  onPrediction: (file: string, text: string) => void;
 }
 
 /**
@@ -59,9 +60,8 @@ export function usePredictions({ selection, model, dataset, perturbation, onPred
           setWhisperPrediction(prediction);
           text = prediction.predicted_transcript;
         }
-        if (typeof selection === "object" && selection && isUploadedFile(selection)) {
-          onPrediction(selection.file_id, text);
-        }
+        if (typeof selection === "string") onPrediction(selection, text);
+        else if (selection) onPrediction(isUploadedFile(selection) ? selection.file_id : selection.filename, text);
       } catch (err) {
         if (signal.aborted) return;
         console.error("Prediction failed:", err);

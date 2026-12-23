@@ -34,7 +34,7 @@ const EmotionSummary = ({ evaluation: e, scores, onCell, cell }: EmotionSummaryP
     </Tiles>
     {e.dataset_in_training && (
       <p className="text-xs rounded border border-amber-300 bg-amber-50 text-amber-900 p-2">
-        The model was trained on this dataset, so these results are far better than on new recordings. CREMA-D is new to it.
+        The model was trained on this dataset, so these results are better than on new recordings. Judge it on a dataset that is new to it.
       </p>
     )}
     <div className="flex flex-wrap items-start gap-6">

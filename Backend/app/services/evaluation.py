@@ -3,7 +3,7 @@ from collections import Counter
 from typing import Dict, List, NamedTuple, Optional
 
 from app.services.ground_truth import GroundTruth
-from app.services.metrics import transcript_metrics
+from app.services.metrics import word_errors
 from app.services.model_registry import emotion_name
 
 
@@ -13,7 +13,7 @@ class Prediction(NamedTuple):
     truth: GroundTruth
 
 
-def evaluate_transcripts(predictions: List[Prediction]) -> dict:
+def evaluate_transcripts(predictions: List[Prediction], language: Optional[str] = None) -> dict:
     """
     Error rates over all files. The overall word error rate counts every word once (errors of
     all files / words of all references), so long clips weigh more than short ones.
@@ -21,15 +21,14 @@ def evaluate_transcripts(predictions: List[Prediction]) -> dict:
     files = []
     totals: Counter = Counter()
     for p in predictions:
-        metrics = transcript_metrics(p.payload["prediction"], p.truth.transcript)
-        if metrics["word_error_rate"] is None:
+        errors = word_errors(p.payload["prediction"], p.truth.transcript, language)
+        if errors is None:
             continue
-        errors = {kind: metrics[kind] for kind in ("wrong_words", "missing_words", "extra_words")}
-        totals.update(errors, words=metrics["word_count_truth"], exact=int(metrics["exact_match"]))
+        exact = errors.pop("exact_match")
         files.append({
-            "filename": p.filename, "reference": p.truth.transcript, "predicted": p.payload["prediction"],
-            "word_error_rate": metrics["word_error_rate"], "words": metrics["word_count_truth"], **errors,
-        })
+            "filename": p.filename, "reference": p.truth.transcript, "predicted": p.payload["prediction"], **errors})
+        del errors["word_error_rate"]
+        totals.update(errors, exact=int(exact))
     files.sort(key=lambda f: (-f["word_error_rate"], f["filename"]))
     if not files:
         return {"files": []}
@@ -89,9 +88,9 @@ def evaluate_emotions(predictions: List[Prediction]) -> dict:
     }
 
 
-def evaluate(transcription: bool, payloads: Dict[str, Optional[dict]], truths: Dict[str, GroundTruth]) -> dict:
+def evaluate(transcription: bool, payloads: Dict[str, Optional[dict]], truths: Dict[str, GroundTruth],
+             language: Optional[str] = None) -> dict:
     """`payloads`: cached prediction per file name, None where there is none yet."""
-    evaluate_task = evaluate_transcripts if transcription else evaluate_emotions
     labelled = [Prediction(name, payload, truths.get(name, GroundTruth())) for name, payload in payloads.items()]
     labelled = [p for p in labelled if (p.truth.transcript if transcription else p.truth.emotion)]
     done = [p for p in labelled if p.payload is not None]
@@ -99,5 +98,5 @@ def evaluate(transcription: bool, payloads: Dict[str, Optional[dict]], truths: D
         "total_files": len(payloads),
         "labelled_files": len(labelled),
         "predicted_files": len(done),
-        **evaluate_task(done),
+        **(evaluate_transcripts(done, language) if transcription else evaluate_emotions(done)),
     }

@@ -19,7 +19,7 @@ from scipy.ndimage import median_filter
 from transformers.models.whisper.tokenization_whisper import TO_LANGUAGE_CODE, _combine_tokens_into_words
 
 from app.core.cache_keys import file_fingerprint
-from app.core.settings import settings
+from app.services.languages import language_of
 from app.services.model_loader_service import WhisperBundle, whisper_for
 
 SAMPLE_RATE = 16000
@@ -51,6 +51,7 @@ class WhisperAnalysis:
     features: torch.Tensor        # log-mel input
     duration: float               # whole clip, in seconds
     analysed_duration: float      # part inside Whisper's window
+    language: str                 # that it was transcribed in, as a code
     self_attention: tuple = ()    # per layer [heads, tokens, tokens]
     cross_attention: tuple = ()   # per layer [heads, tokens, encoder frames]
     word_attention: "np.ndarray | None" = None  # [layers, heads, words, 1 + words]; column 0: start tokens
@@ -66,12 +67,12 @@ def _code_to_language() -> dict:
     return {code: name for name, code in TO_LANGUAGE_CODE.items()}
 
 
-def _start_tokens(bundle: WhisperBundle, features: torch.Tensor) -> tuple[list[int], str]:
-    """Start tokens Whisper decodes with, and the language they name."""
+def _start_tokens(bundle: WhisperBundle, features: torch.Tensor, language: str) -> tuple[list[int], str]:
+    """Start tokens Whisper decodes with, and the language they name. No language: it is detected."""
     tok = bundle.processor.tokenizer
     if not bundle.multilingual:
         return [tok.convert_tokens_to_ids("<|startoftranscript|>"), tok.convert_tokens_to_ids("<|notimestamps|>")], "en"
-    language = settings.WHISPER_LANGUAGE.lower()
+    language = language.lower()
     language = TO_LANGUAGE_CODE.get(language, language)
     if language:
         language_id = tok.convert_tokens_to_ids(f"<|{language}|>")
@@ -150,7 +151,7 @@ def _alignment_heads(bundle: WhisperBundle) -> list:
             for head in range(config.decoder_attention_heads)]
 
 
-def _analyse(bundle: WhisperBundle, audio: np.ndarray, keep_attention: bool) -> WhisperAnalysis:
+def _analyse(bundle: WhisperBundle, audio: np.ndarray, language: str, keep_attention: bool) -> WhisperAnalysis:
     tok = bundle.processor.tokenizer
     window = audio[: WINDOW_SECONDS * SAMPLE_RATE]
     duration, analysed = len(audio) / SAMPLE_RATE, len(window) / SAMPLE_RATE
@@ -158,12 +159,12 @@ def _analyse(bundle: WhisperBundle, audio: np.ndarray, keep_attention: bool) -> 
         raise ValueError("The audio file is empty")
     features = bundle.features(window, SAMPLE_RATE)
 
-    prefix, language = _start_tokens(bundle, features)
+    prefix, language = _start_tokens(bundle, features, language)
     generated = generate(bundle, features, language)
     end_token = tok.convert_tokens_to_ids("<|endoftext|>")
     text_ids = [t for t in generated if t < end_token]  # special tokens come after the text ones
     decoder_ids = torch.tensor([prefix + text_ids + [end_token]], device=features.device)
-    analysis = WhisperAnalysis(tok.decode(text_ids).strip(), [], decoder_ids, len(prefix), features, duration, analysed)
+    analysis = WhisperAnalysis(tok.decode(text_ids).strip(), [], decoder_ids, len(prefix), features, duration, analysed, language)
     if not analysis.text:
         return analysis
 
@@ -193,7 +194,7 @@ def analyse_whisper(audio_file, model: str = "whisper-base", keep_attention: boo
     bundle = whisper_for(model)
     audio = load_audio_16k(audio_file)
     with bundle.lock, torch.no_grad():
-        return _analyse(bundle, audio, keep_attention)
+        return _analyse(bundle, audio, language_of(audio_file), keep_attention)
 
 
 _RECENT_CLIPS = 32
@@ -206,7 +207,7 @@ def recent_analysis(audio_file, model: str = "whisper-base") -> WhisperAnalysis:
     Analysis of a clip, kept for the clips looked at last: another attention head, saliency
     method or word then doesn't run the transcription again. Without the raw attention.
     """
-    key = (model, file_fingerprint(Path(audio_file)), settings.WHISPER_LANGUAGE)
+    key = (model, file_fingerprint(Path(audio_file)), language_of(audio_file))
     with _recent_lock:
         if key in _recent:
             _recent.move_to_end(key)

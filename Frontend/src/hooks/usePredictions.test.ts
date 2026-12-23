@@ -49,6 +49,14 @@ describe("usePredictions", () => {
     expect(onPrediction).toHaveBeenCalledWith("u1.wav", "hello");
   });
 
+  it("reports files of a dataset by name", async () => {
+    const calls = stubFetch();
+    const onPrediction = vi.fn();
+    renderHook(() => usePredictions({ ...base, selection: "a.wav", onPrediction }));
+    await act(async () => calls[0].answer({ predicted_transcript: "hello" }));
+    await waitFor(() => expect(onPrediction).toHaveBeenCalledWith("a.wav", "hello"));
+  });
+
   it("scores a perturbed copy against the reference of its original", async () => {
     const calls = stubFetch();
     const perturbation = { success: true, perturbed_file: "uploads/p.wav", filename: "p.wav", duration_ms: 1000, sample_rate: 16000, applied_perturbations: [], error: null };

@@ -39,6 +39,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/datasets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Datasets
+         * @description The built-in datasets that have been downloaded
+         */
+        get: operations["list_datasets_datasets_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/evaluation": {
         parameters: {
             query?: never;
@@ -344,7 +364,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Unfinished Jobs
+         * @description The session's jobs that are running or paused, without their outcomes
+         */
+        get: operations["unfinished_jobs_jobs_get"];
         put?: never;
         /**
          * Start Job
@@ -993,6 +1017,20 @@ export interface components {
             datasets: components["schemas"]["DatasetInfo"][];
             total_datasets: number;
         };
+        DatasetSummary: {
+            about: string;
+            /** @description Labelled with emotions; otherwise it is for speech recognition */
+            emotions: boolean;
+            files: number;
+            id: string;
+            label: string;
+            /** @description Language code, such as en */
+            language: string;
+            license: string;
+            /** @description Models that were trained on it, so their results on it are too good */
+            trained_on: string[];
+            url: string;
+        };
         DatasetUpload: {
             dataset_metadata: components["schemas"]["DatasetInfo"] | null;
             dataset_name: string;
@@ -1560,6 +1598,26 @@ export interface operations {
             };
         };
     };
+    list_datasets_datasets_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DatasetSummary"][];
+                };
+            };
+        };
+    };
     evaluate_dataset_evaluation_get: {
         parameters: {
             query: {
@@ -1911,6 +1969,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TranscriptWords"];
+                };
+            };
+        };
+    };
+    unfinished_jobs_jobs_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobStatus"][];
                 };
             };
         };

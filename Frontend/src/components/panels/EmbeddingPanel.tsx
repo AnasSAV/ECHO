@@ -18,6 +18,7 @@ import { Image, RefreshCw, Eye, Box, Square, BarChart3 } from "lucide-react";
 import { getFeatureExplanation } from "@/lib/audioFeatures";
 import { isEmotion, isTranscription, modelLabel } from "@/lib/models";
 import { rowFilename, type DatasetRow } from "@/lib/datasetRows";
+import { evenSample } from "@/lib/datasets";
 import { coloringFor, colorOptions, defaultColor } from "@/lib/plotColors";
 import { PlotLegend } from "../visualization/PlotLegend";
 import { fetchAnalysis, modelAnalysisType, type Analysis, type AnalysisType } from "@/lib/analysis";
@@ -40,7 +41,10 @@ const NO_PREDICTIONS: Record<string, string> = {};
 const NO_ERRORS: Record<string, number> = {};
 
 export const EmbeddingPanel = ({ model = "whisper-base", dataset = "common-voice", rows = NO_ROWS, predictionMap = NO_PREDICTIONS, errors = NO_ERRORS, selectedFile, onFileSelect }: EmbeddingPanelProps) => {
-  const availableFiles = useMemo(() => rows.map(rowFilename), [rows]);
+  // A large dataset is only plotted completely on request
+  const [completeDataset, setCompleteDataset] = useState<string | null>(null);
+  const plottedRows = useMemo(() => completeDataset === dataset ? rows : evenSample(rows), [rows, dataset, completeDataset]);
+  const availableFiles = useMemo(() => plottedRows.map(rowFilename), [plottedRows]);
   const chartColors = useChartColors();
   const [reductionMethod, setReductionMethod] = useState("pca");
   const [chosenColor, setChosenColor] = useState<string | null>(null);
@@ -50,8 +54,8 @@ export const EmbeddingPanel = ({ model = "whisper-base", dataset = "common-voice
   // A column chosen in one dataset may not exist in the next
   const colorId = colors.some(option => option.id === chosenColor) ? chosenColor! : defaultColor(colors);
   const coloring = useMemo(
-    () => coloringFor(colors.find(option => option.id === colorId), rows, predictionMap, errors, isTranscription(model), chartColors),
-    [colors, colorId, rows, predictionMap, errors, model, chartColors]
+    () => coloringFor(colors.find(option => option.id === colorId), plottedRows, predictionMap, errors, isTranscription(model), chartColors),
+    [colors, colorId, plottedRows, predictionMap, errors, model, chartColors]
   );
   useEffect(() => setIsolatedGroup(null), [colorId, dataset]);
   const [is3D, setIs3D] = useState(false);
@@ -274,6 +278,12 @@ export const EmbeddingPanel = ({ model = "whisper-base", dataset = "common-voice
               <div className="text-xs flex items-center gap-2 p-3 bg-primary/5 rounded-sm border border-primary/20">
                 <div className="w-2 h-2 bg-primary rounded-full animate-pulse"></div>
                 Click <RefreshCw className="inline h-3 w-3 mx-1" /> to extract embeddings from all {availableFiles.length} files
+              </div>
+            )}
+            {plottedRows.length < rows.length && (
+              <div className="flex items-center justify-between gap-2 rounded border border-border bg-muted/40 p-2 text-xs">
+                {plottedRows.length} of {rows.length.toLocaleString("en")} files, evenly spread
+                <Button size="sm" variant="outline" className="h-6" onClick={() => setCompleteDataset(dataset)}>Plot all</Button>
               </div>
             )}
             {error && (

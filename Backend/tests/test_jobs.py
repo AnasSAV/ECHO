@@ -163,6 +163,18 @@ async def test_jobs_belong_to_a_session(client, model):
         assert (await request).status_code == 404
 
 
+async def test_a_reloaded_page_finds_its_jobs(client, model):
+    model.loose = False
+    assert (await client.get("/jobs")).json() == []
+    job = (await client.post("/jobs", json=JOB)).json()
+    model.permits.release()
+    await _until(client, job, lambda s: s["done"] == 1)
+    found = (await client.get("/jobs")).json()
+    assert [(j["id"], j["dataset"], j["done"], j["outcomes"]) for j in found] == [(job["id"], "ravdess", 1, [])]
+    await client.delete(f"/jobs/{job['id']}")
+    assert (await client.get("/jobs")).json() == []
+
+
 async def test_requests_that_make_no_sense(client, model, monkeypatch):
     for change, status in (({"kind": "dance"}, 422), ({"files": []}, 422), ({"model": "x"}, 400)):
         assert (await client.post("/jobs", json={**JOB, **change})).status_code == status

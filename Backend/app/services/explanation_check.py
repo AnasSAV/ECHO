@@ -14,7 +14,7 @@ from app.core.settings import settings
 from app.services.model_loader_service import get_emotion, temperature_of, whisper_for
 from app.services.model_registry import is_transcription
 from app.services import saliency_service as sal
-from app.services.whisper_analysis import NoSpeechError, _start_tokens, generate, load_audio_16k, recent_analysis
+from app.services.whisper_analysis import NoSpeechError, generate, load_audio_16k, recent_analysis
 
 SLICES = 32
 REMOVED = (0, 2, 4, 6, 8, 12, 16)   # slices silenced at each point of the curve
@@ -105,7 +105,7 @@ def check_explanation(audio_file_path: str, model: str, method: Optional[str] = 
             result.update(_check(x, method, lambda removals: np.exp(_scores(x, removals))))
             with torch.no_grad():
                 tok = bundle.processor.tokenizer
-                ids = generate(bundle, _silenced(x, result["top_slices"]), _start_tokens(bundle, x.inputs)[1])
+                ids = generate(bundle, _silenced(x, result["top_slices"]), analysis.language)
         end = tok.convert_tokens_to_ids("<|endoftext|>")
         target = f'the word "{analysis.words[word_index].text}"' if word_index is not None else "the transcript"
         return {**result, "target": target, "before": analysis.text,
