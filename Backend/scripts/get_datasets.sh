@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Restore the bundled Common Voice and RAVDESS subsets into Backend/data/.
-# Backend/data/ is gitignored, but the subsets are kept in the repository history
-# (commit 0126cd1), so this works offline in any full clone.
+# Put the Common Voice, RAVDESS and CREMA-D subsets into Backend/data/, which is gitignored.
+# Common Voice and RAVDESS are kept in the repository history (commit 0126cd1), so they are
+# restored offline in any full clone. CREMA-D is downloaded (12 MB).
 set -euo pipefail
 
 DATA_COMMIT=0126cd152fe77d19ab3b62846215abeeede74188
@@ -17,3 +17,6 @@ git -C "$ROOT" archive "$DATA_COMMIT" Backend/data | tar -x -C "$ROOT"
 cv=$(find "$ROOT/Backend/data/common_voice_valid_dev" -name '*.mp3' | wc -l)
 rv=$(find "$ROOT/Backend/data/ravdess_subset" -name '*.wav' | wc -l)
 echo "Restored Backend/data: ${cv} Common Voice clips, ${rv} RAVDESS clips"
+
+python3 "$ROOT/Backend/scripts/get_crema_d.py" ||
+  echo "Continuing without CREMA-D; run Backend/scripts/get_crema_d.py to try again" >&2

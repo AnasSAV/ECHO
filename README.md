@@ -95,11 +95,15 @@ python -m pip install --upgrade pip
 # (also covers ARM64 machines such as DGX Spark):
 #   pip install torch --index-url https://download.pytorch.org/whl/cu130
 pip install -r requirements.txt
-./scripts/get_datasets.sh   # restores the Common Voice and RAVDESS subsets into Backend/data
+./scripts/get_datasets.sh   # puts the Common Voice, RAVDESS and CREMA-D subsets into Backend/data
 uvicorn app.main:app --reload
 ```
 
-The datasets are kept out of the working tree (`Backend/data/` is gitignored) but are stored in the repository history; `scripts/get_datasets.sh` restores them. The RAVDESS subset is licensed CC BY-NC-SA 4.0 (non-commercial use only); Common Voice is CC0.
+The datasets are kept out of the working tree (`Backend/data/` is gitignored) but Common Voice and RAVDESS are stored in the repository history, and `scripts/get_datasets.sh` restores them. It also downloads 144 clips of CREMA-D (12 MB). The RAVDESS subset is licensed CC BY-NC-SA 4.0 (non-commercial use only); Common Voice is CC0.
+
+[CREMA-D](https://github.com/CheyneyComputerScience/CREMA-D) is made available under the [Open Database License](http://opendatacommons.org/licenses/odbl/1.0/); its authors ask users to fill in the short form linked from their repository. The subset has one clip by a woman and one by a man for each of the 6 emotions and 12 sentences, listed in `Backend/scripts/crema_d_subset.csv`.
+
+**Use CREMA-D to judge the emotion model.** The model was trained on RAVDESS, so its results there are far too good. CREMA-D is new to it, and difficult: people listening to the audio alone recognised the intended emotion in 41% of clips ([Cao et al., 2014](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC4313618/)).
 
 #### Using Miniconda (alternative)
 ```bash

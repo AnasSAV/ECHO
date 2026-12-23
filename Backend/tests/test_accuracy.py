@@ -13,7 +13,7 @@ import torch
 
 from app.api.routes import attention, emotions, saliency
 from app.core.settings import settings
-from app.services import metrics, saliency_service as sal, whisper_analysis as wa
+from app.services import dataset_service, metrics, saliency_service as sal, whisper_analysis as wa
 from app.services import model_loader_service as mls
 from app.services import pertubation_service as ps
 
@@ -108,8 +108,8 @@ async def test_ravdess_labels_are_compared_in_the_models_terms(client, tmp_path,
     folder.mkdir()
     (folder / "b.wav").write_bytes(label.encode())
     (folder / "ravdess_subset_metadata.csv").write_text(f"filename,emotion\nb.wav,{label}\n")
-    monkeypatch.setattr(emotions, "DATA_DIR", tmp_path)
-    monkeypatch.setattr(emotions, "resolve_file", lambda dataset, name, sid=None: folder / name)
+    monkeypatch.setitem(dataset_service.DATASET_PATHS, "ravdess", folder / "ravdess_subset_metadata.csv")
+    monkeypatch.setitem(dataset_service.DATASET_BASE_DIRS, "ravdess", folder)
     monkeypatch.setattr(emotions, "predict_emotion_wave2vec", lambda path: {
         "predicted_emotion": "fear", "probabilities": {"fear": 0.6, "happy": 0.4}, "confidence": 0.6})
     for _ in range(2):  # computed, then cached

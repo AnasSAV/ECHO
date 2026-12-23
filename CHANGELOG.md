@@ -19,6 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The embedding plot can be coloured by emotion, prediction, duration and other columns, with a legend that isolates a group
 - The file table sorts by any column, and jumps to the page of a file picked in the plot
 - Whisper Large v3 can be chosen in the model menu
+- CREMA-D as a built-in dataset: 144 clips of acted emotions that the emotion model wasn't trained on
+- Whisper transcripts of RAVDESS and CREMA-D are listed next to the sentence that was spoken
 
 ### Changed
 - Whisper transcribes in English by default instead of detecting the language of each clip, so some transcripts differ from before; set `WHISPER_LANGUAGE` to empty for the old behaviour
@@ -48,6 +50,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Files dropped onto the page and perturbed copies were missing from the table
 - The search box above the table had no effect
 - Reloading a custom dataset emptied the table
+- The sample rate of dataset files was always shown as 8 kHz
 - The attention panel offered layers and heads the model doesn't have, and showed layer 0 for them
 
 ## [1.0.0] - 2024-10-13

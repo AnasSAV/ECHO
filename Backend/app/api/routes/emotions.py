@@ -2,7 +2,6 @@
 import asyncio
 import logging
 
-import pandas as pd
 from fastapi import APIRouter, Body, HTTPException, Request
 
 from app.api.common import get_session_id, upload_path_or_404
@@ -10,7 +9,8 @@ from app.core.cache_keys import file_fingerprint
 from app.core.redis import cache_result, get_result
 from app.core.security import UPLOAD_DIR, resolve_upload_path
 from app.core.settings import settings
-from app.services.dataset_service import DATA_DIR, resolve_file
+from app.services.dataset_service import resolve_file
+from app.services.ground_truth import TRAINING_DATASETS, ground_truth, model_emotion
 from app.services.model_loader_service import (
     predict_emotion_wave2vec,
     predict_emotion_wave2vec_with_attention,
@@ -19,41 +19,24 @@ from app.services.model_loader_service import (
 logger = logging.getLogger(__name__)
 router = APIRouter()
 
-# RAVDESS names two emotions differently from the model, and has one ("calm") it can't predict
-RAVDESS_TO_MODEL_LABEL = {"fearful": "fear", "surprised": "surprise"}
-
-
 def _cache_version() -> str:
     # v4: calibrated probabilities, which depend on the temperature
     return f"v4_t{settings.EMOTION_TEMPERATURE:g}"
 
 
-def _with_ground_truth(result: dict, dataset, dataset_file) -> dict:
+def _with_ground_truth(result: dict, dataset, dataset_file, session_id=None) -> dict:
     """The prediction plus the dataset's own label, whether the model knows it, and if it matches."""
-    label = _ravdess_label(dataset_file) if dataset == "ravdess" and dataset_file else None
-    model_label = RAVDESS_TO_MODEL_LABEL.get(label, label)
-    known = model_label in result["probabilities"] if label else None
+    label = ground_truth(dataset, dataset_file, session_id).emotion
+    # RAVDESS has an emotion ("calm") that the model can't predict
+    known = model_emotion(label) in result["probabilities"] if label else None
     return {
         **result,
         "ground_truth_emotion": label,
         "ground_truth_known_to_model": known,
-        "is_correct": result["predicted_emotion"] == model_label if known else None,
-        # The model was trained on RAVDESS, so being right here says little about new recordings
-        "dataset_in_training": dataset == "ravdess",
+        "is_correct": result["predicted_emotion"] == model_emotion(label) if known else None,
+        "dataset_in_training": dataset in TRAINING_DATASETS,
         "calibrated": settings.EMOTION_TEMPERATURE != 1,
     }
-
-
-def _ravdess_label(dataset_file: str):
-    metadata_path = DATA_DIR / "ravdess_subset" / "ravdess_subset_metadata.csv"
-    if not metadata_path.exists():
-        return None
-    df = pd.read_csv(metadata_path)
-    rows = df[df["filename"] == dataset_file]
-    for column in ("emotion", "label", "category"):
-        if column in df.columns and not rows.empty:
-            return str(rows.iloc[0][column]).strip().lower()
-    return None
 
 
 @router.post("/inferences/wav2vec2-batch")
@@ -220,7 +203,7 @@ async def get_wav2vec2_detailed_prediction(
             # Debug: Check if cached result has attention
             cached_layers = len(cached_prediction.get("attention", [])) if cached_has_attention else 0
             logger.info(f"Returning cached wav2vec2 result - has attention: {cached_has_attention}, layers: {cached_layers}")
-            return _with_ground_truth(cached_prediction, dataset, dataset_file)
+            return _with_ground_truth(cached_prediction, dataset, dataset_file, session_id)
     
     # Get detailed prediction with probabilities and conditionally include attention
     try:
@@ -251,7 +234,7 @@ async def get_wav2vec2_detailed_prediction(
             attention_shape = f"layers: {len(detailed_result['attention'])}"
             logger.info(f"Attention shape: {attention_shape}")
         
-        return _with_ground_truth(detailed_result, dataset, dataset_file)
+        return _with_ground_truth(detailed_result, dataset, dataset_file, session_id)
         
     except Exception as e:
         logger.exception("Error getting detailed wav2vec2 prediction")

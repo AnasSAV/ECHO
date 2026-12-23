@@ -1,7 +1,6 @@
 """Whisper transcripts: batch term analysis and accuracy against ground truth."""
 import logging
 
-import pandas as pd
 from fastapi import APIRouter, HTTPException, Request
 
 from app.api.common import get_session_id, upload_path_or_404
@@ -9,7 +8,8 @@ from app.api.routes.inferences import run_inference
 from app.core.cache_keys import file_fingerprint
 from app.core.redis import get_result
 from app.core.security import UPLOAD_DIR, resolve_upload_path
-from app.services.dataset_service import DATA_DIR, resolve_file
+from app.services.dataset_service import resolve_file
+from app.services.ground_truth import ground_truth
 from app.services.metrics import transcript_metrics
 
 logger = logging.getLogger(__name__)
@@ -224,57 +224,19 @@ async def get_whisper_accuracy(request: Request):
         else:
             predicted_transcript = str(cached_result)
         
-        # Get ground truth from dataset metadata
-        ground_truth = ""
-        if dataset and dataset_file:
-            # Load dataset metadata
-            if dataset == "common-voice":
-                metadata_path = DATA_DIR / "common_voice_valid_dev" / "common_voice_valid_data_metadata.csv"
-            elif dataset == "ravdess":
-                metadata_path = DATA_DIR / "ravdess_subset" / "ravdess_subset_metadata.csv"
-            elif dataset.startswith("custom:"):
-                # For custom datasets, ground truth is not available - skip ground truth extraction
-                ground_truth = ""
-                metadata_path = None
-            else:
-                raise HTTPException(status_code=400, detail=f"Unknown dataset: {dataset}")
-            
-            if metadata_path and metadata_path.exists():
-                df = pd.read_csv(metadata_path)
-                # Find the row for this file
-                # Try both with and without path prefix
-                file_rows = df[df['filename'] == dataset_file]
-                if file_rows.empty:
-                    # Try with path prefix for common-voice
-                    if dataset == "common-voice":
-                        file_rows = df[df['filename'] == f"cv-valid-dev/{dataset_file}"]
-                
-                if not file_rows.empty:
-                    # Try different column names for transcript/text
-                    if dataset == "common-voice":
-                        # For common-voice, use 'text' column
-                        for col in ['text', 'transcript', 'sentence', 'label']:
-                            if col in df.columns:
-                                ground_truth = str(file_rows.iloc[0][col])
-                                break
-                    elif dataset == "ravdess":
-                        # For RAVDESS, use 'statement' column
-                        for col in ['statement', 'text', 'transcript', 'sentence']:
-                            if col in df.columns:
-                                ground_truth = str(file_rows.iloc[0][col])
-                                break
-        
+        truth = ground_truth(dataset, dataset_file, session_id).transcript or ""
+
         # If ground truth is not available, we'll return None for metrics but still provide the prediction
-        has_ground_truth = bool(ground_truth)
-        if not ground_truth:
+        has_ground_truth = bool(truth)
+        if not truth:
             logger.debug(f"No ground truth found for dataset: {dataset}, file: {dataset_file}. Continuing without accuracy metrics.")
         
         # Calculate accuracy metrics only if ground truth is available
         if has_ground_truth:
-            accuracy_metrics = transcript_metrics(predicted_transcript, ground_truth)
+            accuracy_metrics = transcript_metrics(predicted_transcript, truth)
             return {
                 "predicted_transcript": predicted_transcript,
-                "ground_truth": ground_truth,
+                "ground_truth": truth,
                 **accuracy_metrics
             }
         else:
