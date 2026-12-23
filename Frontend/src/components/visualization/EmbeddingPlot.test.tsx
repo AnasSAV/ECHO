@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -11,9 +11,13 @@ vi.mock("../../contexts/EmbeddingContext", () => ({
 }));
 
 // Records what would be plotted instead of drawing with WebGL
-const plotted = vi.hoisted(() => ({ props: [] as Array<{ data: Array<{ x: number[]; type: string }> }> }));
+interface PlotProps {
+  data: Array<{ x: number[]; type: string }>;
+  onSelected: (event: unknown) => void;
+}
+const plotted = vi.hoisted(() => ({ props: [] as PlotProps[] }));
 vi.mock("./Plot", () => ({
-  default: (props: { data: Array<{ x: number[]; type: string }> }) => {
+  default: (props: PlotProps) => {
     plotted.props.push(props);
     return <div data-testid="plot" />;
   },
@@ -68,5 +72,24 @@ describe("EmbeddingPlot", () => {
     render(<Parent />);
     expect(screen.getByText("0 selected")).toBeInTheDocument();
     expect(plotted.props.at(-1)!.data[0].type).toBe("scatter3d");
+  });
+
+  it("keeps a selection when the plot redraws, and leaves out the origin marker", () => {
+    embeddingState.current.embeddingData = {
+      reduced_embeddings: [{ filename: "a.wav", coordinates: [1, 2] }],
+    };
+    const onSelectionChange = vi.fn();
+    render(<EmbeddingPlot onSelectionChange={onSelectionChange} />);
+    const { onSelected } = plotted.props.at(-1)!;
+    const range = { x: [0, 2], y: [0, 3] };
+    act(() => {
+      onSelected({ points: [{ customdata: ["a.wav", "center"] }, { x: 0, y: 0 }], range });
+      onSelected({ points: [] }); // sent by Plotly on redraw
+      onSelected(undefined);
+    });
+    expect(onSelectionChange.mock.calls).toEqual([[["a.wav"]]]);
+
+    act(() => onSelected({ points: [], range })); // the user selected an empty area
+    expect(onSelectionChange).toHaveBeenLastCalledWith([]);
   });
 });

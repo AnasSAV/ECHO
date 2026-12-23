@@ -52,8 +52,10 @@ const calculateAngleToPlane = (x: number, y: number, z: number, plane: PlaneType
   return 90 - angleToNormal;
 };
 
-// Raw file name of a point (its text is HTML-formatted)
-const pointFilename = (point: { customdata?: unknown }) => String((point.customdata as unknown[])[0]);
+// Raw file names of the clicked or selected points (their text is HTML-formatted).
+// The origin marker is a point too, but has no file.
+const pointFilenames = (points: Array<{ customdata?: unknown }>) =>
+  points.flatMap(point => Array.isArray(point.customdata) ? [String(point.customdata[0])] : []);
 
 // Separate component for the actual plot content
 interface EmbeddingPlotContentProps {
@@ -81,15 +83,16 @@ const EmbeddingPlotContent = ({ selectedMethod, is3D, onPointSelect, onAngleRang
 
   // Handle point selection
   const handlePointClick = useCallback((event: Readonly<PlotMouseEvent>) => {
-    const point = event.points?.[0];
-    if (point) onPointSelect?.(pointFilename(point));
+    const [filename] = pointFilenames(event.points ?? []);
+    if (filename) onPointSelect?.(filename);
   }, [onPointSelect]);
 
   // Handle 2D box/lasso selection
   const handleSelection = useCallback((event: Readonly<PlotSelectionEvent>) => {
-    if (!is3D && onSelectionChange && event?.points) {
-      onSelectionChange(event.points.map(pointFilename));
-    }
+    // Redrawing the plot also sends this event, with no points and no selected area:
+    // only the user's own box or lasso may change the selection
+    if (is3D || !(event?.range || event?.lassoPoints)) return;
+    onSelectionChange?.(pointFilenames(event.points ?? []));
   }, [is3D, onSelectionChange]);
 
   // Handle deselection

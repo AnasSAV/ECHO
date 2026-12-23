@@ -549,7 +549,7 @@ def extract_audio_frequency_features(audio_file_path: str) -> dict:
         "tonnetz": {
             f"tonnetz_{i+1}_mean": float(np.mean(tonnetz[i])) for i in range(6)
         },
-        "tempo": float(tempo),
+        "tempo": float(np.ravel(tempo)[0]),  # librosa returns a one-element array
         "duration": float(len(audio) / sr),
         "sample_rate": int(sr)
     }
