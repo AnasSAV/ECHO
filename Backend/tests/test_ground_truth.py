@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from app.api.routes import emotions, inferences
+from app.api.routes import inferences
 from app.services import dataset_service
 
 
@@ -67,8 +67,7 @@ async def test_accuracy_missing_file_is_404(client, data_dir):
 
 
 async def test_detailed_emotion_includes_ground_truth(client, data_dir, monkeypatch):
-    monkeypatch.setattr(emotions, "predict_emotion_wave2vec",
-                        lambda path: {"predicted_emotion": "sad", "probabilities": {"sad": 1.0}, "confidence": 1.0})
+    monkeypatch.setitem(inferences.MODEL_FUNCTIONS, "wav2vec2", lambda path: {"predicted_emotion": "sad", "probabilities": {"sad": 1.0}, "confidence": 1.0})
     resp = await client.post("/inferences/wav2vec2-detailed",
                              json={"dataset": "ravdess", "dataset_file": "b.wav", "include_attention": False})
     assert resp.status_code == 200, resp.text
@@ -84,8 +83,7 @@ async def test_crema_d_has_transcripts_and_emotions(client, tmp_path, monkeypatc
     monkeypatch.setitem(dataset_service.DATASET_BASE_DIRS, "crema-d", tmp_path)
     monkeypatch.setitem(dataset_service.DATASET_PATHS, "crema-d", tmp_path / "m.csv")
     monkeypatch.setitem(inferences.MODEL_FUNCTIONS, "whisper-base", lambda path: "the surface is thick")
-    monkeypatch.setattr(emotions, "predict_emotion_wave2vec",
-                        lambda path: {"predicted_emotion": "angry", "probabilities": {"angry": 1.0}, "confidence": 1.0})
+    monkeypatch.setitem(inferences.MODEL_FUNCTIONS, "wav2vec2", lambda path: {"predicted_emotion": "angry", "probabilities": {"angry": 1.0}, "confidence": 1.0})
 
     assert (await _accuracy(client, "crema-d", "c.wav")).json()["word_error_rate"] == pytest.approx(0.25)
     body = (await client.post("/inferences/wav2vec2-detailed",

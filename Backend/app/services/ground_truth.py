@@ -2,29 +2,14 @@
 from pathlib import Path
 from typing import Dict, NamedTuple, Optional
 
+from app.services.custom_dataset_service import EMOTION_COLUMNS, TRANSCRIPT_COLUMNS
 from app.services.dataset_service import load_metadata
-
-TRANSCRIPT_COLUMNS = ("text", "transcript", "sentence", "statement")
-EMOTION_COLUMNS = ("emotion", "label", "category")
-
-# Names that datasets use for the emotion model's classes
-MODEL_EMOTIONS = {
-    "fearful": "fear", "surprised": "surprise", "anger": "angry", "happiness": "happy",
-    "sadness": "sad", "disgusted": "disgust",
-}
-
-# The emotion model was trained on these, so being right there says little about new recordings
-TRAINING_DATASETS = {"ravdess"}
 
 
 class GroundTruth(NamedTuple):
     transcript: Optional[str] = None
-    # As written in the dataset, in lower case; model_emotion() gives the model's name for it
+    # As written in the dataset, in lower case; see emotion_name() for comparisons
     emotion: Optional[str] = None
-
-
-def model_emotion(label: Optional[str]) -> Optional[str]:
-    return MODEL_EMOTIONS.get(label, label)
 
 
 def _first(row: Dict[str, str], columns) -> Optional[str]:

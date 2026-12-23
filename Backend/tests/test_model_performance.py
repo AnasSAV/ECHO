@@ -17,7 +17,7 @@ from app.core.security import UPLOAD_DIR
 from app.services import model_loader_service as mls
 from app.services import saliency_service, whisper_analysis
 
-BASE = mls.WHISPER_MODEL_IDS["base"]
+BASE = "openai/whisper-base"
 
 
 # --- Whisper is loaded once ----------------------------------------------------------
@@ -80,11 +80,11 @@ def test_transcription_does_not_load_models_per_request(speechlike_wav, monkeypa
     monkeypatch.setattr(mls.WhisperForConditionalGeneration, "from_pretrained", fail)
     monkeypatch.setattr(mls.WhisperProcessor, "from_pretrained", fail)
 
-    assert isinstance(mls.transcribe_whisper_base(str(speechlike_wav)), str)
+    assert isinstance(mls.transcribe_whisper("whisper-base", str(speechlike_wav)), str)
     result = whisper_analysis.transcribe_with_attention(str(speechlike_wav), "base")
     assert result["attention"] is not None
     assert len(result["attention"]) == bundle.model.config.decoder_layers
-    assert mls.extract_whisper_embeddings(str(speechlike_wav), "base").shape == (bundle.model.config.d_model,)
+    assert mls.extract_whisper_embeddings(str(speechlike_wav), "whisper-base").shape == (bundle.model.config.d_model,)
 
 
 def test_one_whisper_copy_serves_every_feature():
@@ -111,7 +111,7 @@ def test_features_follow_model_dtype(speechlike_wav):
 @pytest.mark.skipif(not torch.cuda.is_available(), reason="whisper-large is fp16 only on GPU")
 @pytest.mark.models
 def test_whisper_large_embeddings_and_saliency_work(speechlike_wav):
-    emb = mls.extract_whisper_embeddings(str(speechlike_wav), "large")
+    emb = mls.extract_whisper_embeddings(str(speechlike_wav), "whisper-large")
     assert emb.dtype == np.float32 and emb.shape == (1280,) and np.isfinite(emb).all()
 
     sal = saliency_service.generate_saliency(str(speechlike_wav), "whisper-large")
@@ -225,7 +225,7 @@ async def test_embedding_endpoint_and_upload_share_one_cache(client, speechlike_
 
     calls = []
 
-    def fake_extract(path):
+    def fake_extract(path, model):
         calls.append(path)
         return np.ones(4, dtype=np.float32)
 

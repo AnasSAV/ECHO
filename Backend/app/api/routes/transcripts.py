@@ -3,14 +3,13 @@ import logging
 
 from fastapi import APIRouter, HTTPException, Request
 
-from app.api.common import get_session_id, upload_path_or_404
-from app.api.routes.inferences import run_inference
-from app.core.cache_keys import file_fingerprint
-from app.core.redis import get_result
+from app.api.common import audio_path_or_404, get_session_id, model_or_400
+from app.api.routes.inferences import cached_prediction
 from app.core.security import UPLOAD_DIR, resolve_upload_path
 from app.services.dataset_service import resolve_file
 from app.services.ground_truth import ground_truth
-from app.services.metrics import transcript_metrics
+from app.services.metrics import align_transcript, transcript_metrics
+from app.services.model_registry import TRANSCRIPTION
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -35,10 +34,11 @@ async def batch_whisper_analysis(request: Request):
         if len(filenames) > 50:  # Limit batch size
             raise HTTPException(status_code=400, detail="Too many files. Maximum 50 files per batch.")
         
+        model_or_400(model, TRANSCRIPTION)
+
         # Process each file - try to get from cache first
         individual_transcripts = []
         all_words = []
-        cached_count = 0
         missing_count = 0
         
         session_id = get_session_id(request)
@@ -57,51 +57,8 @@ async def batch_whisper_analysis(request: Request):
                         missing_count += 1
                         continue
                 
-                # Create cache key (same as used in regular inference)
-                file_content_hash = file_fingerprint(file_path)
-                cache_key = f"{model}_{file_content_hash}"
-                
-                # Try to get from cache first
-                cached_result = await get_result(model, cache_key)
-                
-                transcript = None
-                if cached_result is not None:
-                    # Extract transcript from cached result
-                    if isinstance(cached_result, dict):
-                        transcript = cached_result.get("prediction", cached_result.get("transcript"))
-                    else:
-                        transcript = cached_result
-                    cached_count += 1
-                    logger.info(f"Using cached transcript for {filename}")
-                else:
-                    # Not in cache - run inference to generate transcript
-                    logger.info(f"No cached transcript found for {filename}, running inference...")
-                    try:
-                        # Run inference to generate transcript
-                        inference_result = await run_inference(model, None, dataset, filename, session_id)
-                        
-                        if inference_result and isinstance(inference_result, dict):
-                            transcript = inference_result.get("prediction", inference_result.get("transcript"))
-                            if transcript:
-                                logger.info(f"Generated and cached transcript for {filename}")
-                                # The transcript is automatically cached by run_inference
-                            else:
-                                logger.warning(f"No transcript in inference result for {filename}")
-                                missing_count += 1
-                                continue
-                        elif isinstance(inference_result, str):
-                            transcript = inference_result
-                            logger.info(f"Generated transcript for {filename}")
-                        else:
-                            logger.warning(f"Invalid inference result for {filename}: {type(inference_result)}")
-                            missing_count += 1
-                            continue
-                            
-                    except Exception as inference_error:
-                        logger.error(f"Failed to run inference for {filename}: {inference_error}")
-                        missing_count += 1
-                        continue
-                
+                transcript = (await cached_prediction(model, file_path))["prediction"]
+
                 if transcript:
                     # Clean and tokenize transcript
                     words = transcript.lower().split()
@@ -122,7 +79,7 @@ async def batch_whisper_analysis(request: Request):
                 missing_count += 1
                 continue
         
-        logger.info(f"Successfully processed {len(individual_transcripts)} files out of {len(filenames)} (cached: {cached_count}, generated: {len(individual_transcripts) - cached_count}, failed: {missing_count})")
+        logger.info(f"Transcribed {len(individual_transcripts)} files out of {len(filenames)} (failed: {missing_count})")
         if not individual_transcripts:
             raise HTTPException(status_code=404, detail=f"Could not process any of the selected files. Failed to generate transcripts for {missing_count} files.")
         
@@ -149,11 +106,6 @@ async def batch_whisper_analysis(request: Request):
                 "total_words": total_words,
                 "unique_words": len(word_counts),
                 "avg_words_per_file": sum(t["word_count"] for t in individual_transcripts) / len(individual_transcripts)
-            },
-            "cache_info": {
-                "cached_count": cached_count,
-                "missing_count": missing_count,
-                "cache_hit_rate": cached_count / len(filenames) if filenames else 0
             }
         }
         
@@ -166,96 +118,21 @@ async def batch_whisper_analysis(request: Request):
 
 @router.post("/inferences/whisper-accuracy")
 async def get_whisper_accuracy(request: Request):
-    """
-    Get whisper prediction from cache and compare with ground truth
-    """
-    try:
-        body = await request.json()
-        model = body.get("model", "whisper-base")
-        dataset = body.get("dataset")
-        dataset_file = body.get("dataset_file")
-        file_path = body.get("file_path")
-        
-        if not dataset_file and not file_path:
-            raise HTTPException(status_code=400, detail="Either dataset_file or file_path must be provided")
-        
-        session_id = get_session_id(request)
-        
-        # Get file path
-        if file_path:
-            resolved_path = upload_path_or_404(file_path)
-        else:
-            try:
-                resolved_path = resolve_file(dataset, dataset_file, session_id)
-            except (FileNotFoundError, ValueError) as e:
-                raise HTTPException(status_code=404, detail=str(e))
-        
-        if not resolved_path.exists():
-            raise HTTPException(status_code=404, detail="Audio file not found")
-        
-        # Create cache key and get cached prediction
-        file_content_hash = file_fingerprint(resolved_path)
-        cache_key = f"{model}_{file_content_hash}"
-        
-        cached_result = await get_result(model, cache_key)
-        
-        if cached_result is None:
-            # If not cached, run inference first
-            logger.debug(f"No cached result found, running inference for {dataset_file}")
-            try:
-                # Run inference to get the prediction and cache it
-                if dataset and dataset_file:
-                    inference_result = await run_inference(model, None, dataset, dataset_file, session_id)
-                else:
-                    inference_result = await run_inference(model, str(resolved_path), None, None, session_id)
-                
-                # Now try to get the cached result again
-                cached_result = await get_result(model, cache_key)
-                if cached_result is None:
-                    # If still not cached, use the inference result directly
-                    cached_result = {"prediction": inference_result}
-            except Exception as e:
-                logger.warning("Failed to run inference for %s", dataset_file, exc_info=True)
-                raise HTTPException(status_code=500, detail=f"Failed to run inference for {dataset_file}: {str(e)}")
-        
-        # Extract transcript from cached result
-        if isinstance(cached_result, dict):
-            predicted_transcript = cached_result.get("prediction", cached_result.get("transcript", ""))
-        else:
-            predicted_transcript = str(cached_result)
-        
-        truth = ground_truth(dataset, dataset_file, session_id).transcript or ""
+    """Transcript of a file, compared with the dataset's own when there is one"""
+    body = await request.json()
+    dataset, dataset_file = body.get("dataset"), body.get("dataset_file")
+    model = model_or_400(body.get("model", "whisper-base"), TRANSCRIPTION).id
+    path = audio_path_or_404(request, body.get("file_path"), dataset, dataset_file)
 
-        # If ground truth is not available, we'll return None for metrics but still provide the prediction
-        has_ground_truth = bool(truth)
-        if not truth:
-            logger.debug(f"No ground truth found for dataset: {dataset}, file: {dataset_file}. Continuing without accuracy metrics.")
-        
-        # Calculate accuracy metrics only if ground truth is available
-        if has_ground_truth:
-            accuracy_metrics = transcript_metrics(predicted_transcript, truth)
-            return {
-                "predicted_transcript": predicted_transcript,
-                "ground_truth": truth,
-                **accuracy_metrics
-            }
-        else:
-            # Return just the prediction without ground truth metrics
-            return {
-                "predicted_transcript": predicted_transcript,
-                "ground_truth": "",
-                "accuracy_percentage": None,
-                "word_error_rate": None,
-                "character_error_rate": None,
-                "levenshtein_distance": None,
-                "exact_match": None,
-                "character_similarity": None,
-                "word_count_predicted": len(predicted_transcript.split()) if predicted_transcript else 0,
-                "word_count_truth": 0
-            }
-        
-    except HTTPException:
-        raise
+    try:
+        predicted = (await cached_prediction(model, path))["prediction"]
+        truth = ground_truth(dataset, dataset_file, get_session_id(request)).transcript or ""
+        return {
+            "predicted_transcript": predicted,
+            "ground_truth": truth,
+            **transcript_metrics(predicted, truth),
+            "diff": align_transcript(predicted, truth) if truth else None,
+        }
     except Exception as e:
         logger.exception("Error in whisper accuracy calculation")
-        raise HTTPException(status_code=500, detail=f"Accuracy calculation failed: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Accuracy calculation failed: {e}")

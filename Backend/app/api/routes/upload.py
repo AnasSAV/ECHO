@@ -51,8 +51,6 @@ def _audio_info(file_path: Path) -> tuple:
 async def _warm_embedding(model: str, file_path: str) -> None:
     """Compute and cache the upload's embedding so the embeddings panel finds it ready."""
     from app.api.routes.embeddings import get_or_compute_embedding
-    if not (model.startswith("whisper") or model == "wav2vec2"):
-        return
     try:
         await get_or_compute_embedding(model, Path(file_path))
     except Exception:

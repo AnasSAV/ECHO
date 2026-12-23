@@ -1,3 +1,5 @@
+import csv
+import io
 import json
 import logging
 from pathlib import Path
@@ -8,10 +10,52 @@ import shutil
 
 from app.core.security import is_valid_sid, validate_dataset_name, safe_filename, safe_join
 
+# Metadata columns that hold a reference to compare predictions with
+TRANSCRIPT_COLUMNS = ("text", "transcript", "sentence", "statement")
+EMOTION_COLUMNS = ("emotion", "label", "category")
+
 logger = logging.getLogger(__name__)
 
 # Base directory for session-based custom datasets
 SESSIONS_BASE_DIR = Path("uploads/sessions")
+
+_FILENAME_COLUMNS = ("filename", "file", "path", "file_name", "name")
+_MAX_LABEL_BYTES = 5 * 1024 * 1024
+_MAX_LABEL_COLUMNS = 30
+
+
+def parse_labels(table: bytes) -> Dict[str, Dict[str, str]]:
+    """Columns per lower-case file name, from a CSV with a header (comma, semicolon or tab)."""
+    if len(table) > _MAX_LABEL_BYTES:
+        raise ValueError("The label file is larger than 5 MB")
+    try:
+        text = table.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        raise ValueError("The label file must be a CSV in UTF-8")
+    header = text.lstrip().split("\n", 1)[0]
+    delimiter = max(",;\t", key=header.count)
+    try:
+        rows = list(csv.DictReader(io.StringIO(text.lstrip()), delimiter=delimiter))
+    except csv.Error as e:
+        raise ValueError(f"The label file is not a valid CSV: {e}")
+    columns = {str(c).strip().lower(): c for c in (rows[0] if rows else {}) if c}
+    name_column = next((c for c in _FILENAME_COLUMNS if c in columns), None)
+    if name_column is None:
+        raise ValueError("The label file needs a header with a 'filename' column")
+    if not set(columns) & {*TRANSCRIPT_COLUMNS, *EMOTION_COLUMNS}:
+        raise ValueError("The label file needs a 'text' column with transcripts, or an 'emotion' column")
+    if len(columns) > _MAX_LABEL_COLUMNS:
+        raise ValueError(f"The label file has more than {_MAX_LABEL_COLUMNS} columns")
+    # These describe the file itself and come from the audio
+    kept = {c: original for c, original in columns.items()
+            if c not in (*_FILENAME_COLUMNS, "duration", "sample_rate", "size", "uploaded_at")}
+    labels = {}
+    for row in rows:
+        name = Path((row[columns[name_column]] or "").strip().replace("\\", "/")).name.lower()
+        if name:
+            labels[name] = {c: row[original].strip() for c, original in kept.items() if (row[original] or "").strip()}
+    return labels
+
 
 class CustomDatasetManager:
     """Manages session-based custom datasets"""
@@ -177,6 +221,35 @@ class CustomDatasetManager:
         
         return file_path
     
+    def set_labels(self, dataset_name: str, table: bytes) -> Dict:
+        """
+        Attach the columns of a CSV file (transcripts, emotions, speakers, ...) to the dataset's
+        files. Rows are matched by file name, as uploaded; new labels replace all earlier ones.
+        """
+        metadata_file = self._dataset_dir(dataset_name) / "dataset_metadata.json"
+        if not metadata_file.exists():
+            raise FileNotFoundError(f"Dataset '{dataset_name}' does not exist")
+        labels = parse_labels(table)
+        with metadata_file.open("r") as f:
+            metadata = json.load(f)
+        unused = set(labels)
+        labelled = 0
+        for info in metadata["files"]:
+            names = [Path(n).name.lower() for n in (info["original_filename"], info["filename"])]
+            key = next((k for name in names for k in (name, Path(name).stem) if k in labels), None)
+            info["labels"] = labels[key] if key else {}
+            unused.discard(key)
+            labelled += key is not None
+        with metadata_file.open("w") as f:
+            json.dump(metadata, f, indent=2)
+        return {
+            "labelled_files": labelled,
+            "total_files": len(metadata["files"]),
+            "columns": sorted({column for row in labels.values() for column in row}),
+            "unlabelled": [i["filename"] for i in metadata["files"] if not i["labels"]][:20],
+            "unmatched_rows": sorted(unused)[:20],
+        }
+
     def get_dataset_files_as_csv_format(self, dataset_name: str) -> List[Dict[str, str]]:
         """Get dataset files in the same format as global datasets (for compatibility)"""
         metadata = self.get_dataset_metadata(dataset_name)
@@ -186,6 +259,7 @@ class CustomDatasetManager:
         csv_format_files = []
         for file_info in metadata["files"]:
             csv_format_files.append({
+                **file_info.get("labels", {}),
                 "filename": file_info["filename"],
                 "duration": str(file_info["duration"]),
                 "sample_rate": str(file_info.get("sample_rate", 0)),

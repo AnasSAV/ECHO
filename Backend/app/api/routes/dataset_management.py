@@ -136,6 +136,23 @@ async def upload_files_to_dataset(
         raise HTTPException(status_code=500, detail=f"Failed to upload files: {str(e)}")
 
 
+@router.post("/dataset/{dataset_name}/labels")
+async def upload_labels(
+    request: Request,
+    dataset_name: str,
+    file: UploadFile = File(..., description="CSV with a filename column, and text (transcripts) or emotion")
+):
+    """Add transcripts or emotions to a custom dataset, so that predictions can be scored"""
+    session_id = get_session_id(request)
+    try:
+        table = await read_upload_with_limit(file)
+        return get_custom_dataset_manager(session_id).set_labels(dataset_name, table)
+    except FileNotFoundError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
 @router.get("/dataset/list")
 async def list_custom_datasets(request: Request):
     """List all custom datasets in the current session"""

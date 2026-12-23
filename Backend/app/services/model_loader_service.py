@@ -5,7 +5,8 @@ import torch
 from transformers import (
     pipeline,
     AutoConfig,
-    Wav2Vec2FeatureExtractor,
+    AutoFeatureExtractor,
+    AutoModelForAudioClassification,
     Wav2Vec2Model,
     Wav2Vec2PreTrainedModel,
     WhisperProcessor,
@@ -17,13 +18,13 @@ from torch import nn
 from transformers.modeling_outputs import SequenceClassifierOutput
 from sklearn.decomposition import PCA
 from app.core.settings import settings
+from app.services.model_registry import EMOTION, TRANSCRIPTION, all_models, emotion_name, get_model
 from sklearn.manifold import TSNE
 import umap
 
 logger = logging.getLogger(__name__)
 
 
-WHISPER_MODEL_IDS = {"base": "openai/whisper-base", "large": "openai/whisper-large-v3"}
 _DEVICE = "cuda:0" if torch.cuda.is_available() else "cpu"
 
 
@@ -40,6 +41,9 @@ class WhisperBundle:
         # large-v3 in fp16 on GPU (as before); base stays fp32
         self.dtype = torch.float16 if (torch.cuda.is_available() and "large" in model_id) else torch.float32
         self.lock = threading.RLock()
+        kind = AutoConfig.from_pretrained(model_id).model_type
+        if kind != "whisper":
+            raise ValueError(f"{model_id} is a {kind} model; only Whisper models can be used for transcription")
         self.processor = WhisperProcessor.from_pretrained(model_id)
         self.model = WhisperForConditionalGeneration.from_pretrained(
             model_id, dtype=self.dtype, attn_implementation="sdpa"
@@ -63,8 +67,15 @@ class WhisperBundle:
             self.model.set_attn_implementation("sdpa")
 
     @property
+    def multilingual(self) -> bool:
+        """English-only models have no language or task to choose."""
+        return bool(getattr(self.model.generation_config, "is_multilingual", True))
+
+    @property
     def generate_kwargs(self) -> dict:
         """Language and task for decoding; with no language set, Whisper detects it per clip."""
+        if not self.multilingual:
+            return {}
         kwargs = {"task": "transcribe"}
         if settings.WHISPER_LANGUAGE:
             kwargs["language"] = settings.WHISPER_LANGUAGE
@@ -97,34 +108,28 @@ def get_whisper(model_id: str) -> WhisperBundle:
         return bundle
 
 
-def _whisper_id(model_size: str) -> str:
-    if model_size not in WHISPER_MODEL_IDS:
-        raise ValueError(f"Unsupported model size: {model_size}")
-    return WHISPER_MODEL_IDS[model_size]
+def whisper_for(model: str) -> WhisperBundle:
+    """The loaded Whisper model with this id, e.g. "whisper-base"."""
+    return get_whisper(get_model(model, TRANSCRIPTION).source)
 
 
-def transcribe_whisper(model_id, audio_file, chunk_length_s=30, batch_size=8) -> str:
-    """Transcript of a clip of any length. Word times and attention: see whisper_analysis."""
-    audio, _ = librosa.load(audio_file, sr=16000)
-    bundle = get_whisper(model_id)
+def transcribe_audio(model: str, clips: list, batch_size: int = 8) -> list:
+    """Transcripts of 16 kHz clips of any length. Word times and attention: see whisper_analysis."""
+    bundle = whisper_for(model)
     with bundle.lock:
-        result = bundle.pipe(audio.astype(np.float32), return_timestamps=False, chunk_length_s=chunk_length_s,
-                             batch_size=batch_size, generate_kwargs=bundle.generate_kwargs)
-    return result["text"]
+        results = bundle.pipe([clip.astype(np.float32) for clip in clips], return_timestamps=False,
+                              chunk_length_s=30, batch_size=batch_size, generate_kwargs=bundle.generate_kwargs)
+    return [result["text"] for result in results]
 
 
-def transcribe_whisper_large(audio_file_path):
-    return transcribe_whisper(WHISPER_MODEL_IDS["large"], audio_file_path)
+def transcribe_whisper(model: str, audio_file) -> str:
+    return transcribe_audio(model, [librosa.load(audio_file, sr=16000)[0]])[0]
 
 
-def transcribe_whisper_base(audio_file_path):
-    return transcribe_whisper(WHISPER_MODEL_IDS["base"], audio_file_path)
-
-
-def predict_emotion_wave2vec_with_attention(audio_path):
+def predict_emotion_wave2vec_with_attention(audio_path, model="wav2vec2"):
     """Predict emotion and return attention weights"""
     logger.info(f"predict_emotion_wave2vec_with_attention called: file={audio_path}")
-    result = predict_emotion_wave2vec(audio_path, return_attention=True)
+    result = predict_emotion_wave2vec(audio_path, return_attention=True, model=model)
     logger.info(f"predict_emotion_wave2vec_with_attention result: has_attention={bool(result.get('attention'))}")
     
     # No mock data fallback - return actual results only
@@ -207,17 +212,36 @@ def _load_emotion_model(model_id: str) -> "Wav2Vec2ForSpeechClassification":
     return model
 
 
-EMOTION_MODEL_ID = "r-f/wav2vec-english-speech-emotion-recognition"
+EMOTION_MODEL_ID = get_model("wav2vec2").source
 
 
 class EmotionBundle:
-    """The Wav2Vec2 emotion model, its feature extractor, device, and a lock for request threads."""
+    """An emotion model, its feature extractor, device, and a lock for request threads."""
 
     def __init__(self, model_id: str = EMOTION_MODEL_ID):
-        self.feature_extractor = Wav2Vec2FeatureExtractor.from_pretrained(model_id)
+        self.feature_extractor = AutoFeatureExtractor.from_pretrained(model_id)
         self.device = _DEVICE
-        self.model = _load_emotion_model(model_id).to(self.device)
+        if model_id == EMOTION_MODEL_ID:
+            model = _load_emotion_model(model_id)
+        else:
+            model = AutoModelForAudioClassification.from_pretrained(model_id, attn_implementation="eager").eval()
+            encoder = getattr(getattr(model, model.base_model_prefix, None), "encoder", None)
+            if not hasattr(encoder, "layers") or getattr(model.config, "id2label", None) is None:
+                raise ValueError(f"{model_id} is a {model.config.model_type} model; an emotion model needs "
+                                 "a Wav2Vec2-like encoder and class labels")
+        self.model = model.to(self.device)
+        # Class names by index, as the rest of the app calls them ("ang" -> "angry")
+        self.labels = [emotion_name(str(model.config.id2label[i])) for i in range(len(model.config.id2label))]
         self.lock = threading.RLock()
+
+    @property
+    def base(self):
+        """The model without its classification head."""
+        return getattr(self.model, self.model.base_model_prefix)
+
+    @property
+    def layers(self):
+        return self.base.encoder.layers
 
     def inputs(self, audio: np.ndarray, sample_rate: int = 16000):
         """(input_values, attention_mask) on the model's device."""
@@ -227,46 +251,57 @@ class EmotionBundle:
         return input_values, attention_mask
 
 
-_emotion_bundle = None
+_emotion_bundles: dict = {}
 _emotion_lock = threading.Lock()
 
 
-def get_emotion() -> EmotionBundle:
-    """Load the emotion model on first use (not at import) and reuse it."""
-    global _emotion_bundle
-    if _emotion_bundle is None:
+def get_emotion(model: str = "wav2vec2") -> EmotionBundle:
+    """Load an emotion model on first use (not at import) and reuse it."""
+    source = get_model(model, EMOTION).source
+    if source not in _emotion_bundles:
         with _emotion_lock:
-            if _emotion_bundle is None:
-                logger.info("Loading %s", EMOTION_MODEL_ID)
-                _emotion_bundle = EmotionBundle()
-    return _emotion_bundle
+            if source not in _emotion_bundles:
+                logger.info("Loading %s", source)
+                _emotion_bundles[source] = EmotionBundle(source)
+    return _emotion_bundles[source]
 
 
 def preload_models(names) -> None:
-    """Load models ahead of the first request. Names: wav2vec2, whisper-base, whisper-large."""
+    """Load models ahead of the first request, by id: wav2vec2, whisper-base, ..."""
     for name in names:
-        if name == "wav2vec2":
-            get_emotion()
-        elif name.startswith("whisper-"):
-            get_whisper(_whisper_id(name.split("-", 1)[1]))
-        else:
+        spec = all_models().get(name)
+        if spec is None:
             logger.warning("Unknown model in PRELOAD_MODELS: %s", name)
+        elif spec.task == EMOTION:
+            get_emotion(name)
+        else:
+            whisper_for(name)
+
 
 _MAX_ATTENTION_HEADS = 16   # heads returned per layer
 _MAX_ATTENTION_FRAMES = 100  # frames kept per axis, to bound response size
 
 
-def predict_emotion_wave2vec(audio_path, return_attention=False):
+def temperature_of(model: str) -> float:
+    """Divides the emotion scores; fitted for the built-in model only."""
+    return settings.EMOTION_TEMPERATURE if get_model(model).calibrated else 1.0
+
+
+def predict_emotion_wave2vec(audio_path, return_attention=False, model="wav2vec2"):
     """
-    Predict emotion with the fine-tuned Wav2Vec2 model.
+    Predict emotion with an emotion model.
 
     With return_attention=True the result also carries the same model's encoder
     self-attention: a list per layer of up to 16 heads, each at most 100x100 frames.
     It is None only if the model returns no attentions; nothing is ever substituted.
     """
-    audio, rate = librosa.load(audio_path, sr=16000)
-    emo = get_emotion()
-    input_values, attention_mask = emo.inputs(audio, rate)
+    return predict_emotion_audio(librosa.load(audio_path, sr=16000)[0], return_attention, model)
+
+
+def predict_emotion_audio(audio: np.ndarray, return_attention=False, model="wav2vec2"):
+    """predict_emotion_wave2vec for a 16 kHz clip in memory."""
+    emo = get_emotion(model)
+    input_values, attention_mask = emo.inputs(audio, 16000)
 
     with emo.lock, torch.no_grad():
         outputs = emo.model(
@@ -276,12 +311,11 @@ def predict_emotion_wave2vec(audio_path, return_attention=False):
         )
 
     # Calibrated: see EMOTION_TEMPERATURE. The predicted emotion doesn't depend on it.
-    probs = torch.nn.functional.softmax(outputs.logits.float() / settings.EMOTION_TEMPERATURE, dim=-1)[0]
+    probs = torch.nn.functional.softmax(outputs.logits.float() / temperature_of(model), dim=-1)[0]
     label_idx = int(torch.argmax(probs).item())
-    id2label = emo.model.config.id2label if isinstance(emo.model.config.id2label, dict) else {}
     result = {
-        "predicted_emotion": id2label.get(label_idx, str(label_idx)),
-        "probabilities": {id2label.get(i, f"emotion_{i}"): float(p) for i, p in enumerate(probs.tolist())},
+        "predicted_emotion": emo.labels[label_idx],
+        "probabilities": dict(zip(emo.labels, probs.tolist())),
         "confidence": float(probs[label_idx].item()),
     }
 
@@ -301,28 +335,7 @@ def predict_emotion_wave2vec(audio_path, return_attention=False):
     logger.debug("Emotion predicted=%s confidence=%.3f", result["predicted_emotion"], result["confidence"])
     return result
 
-def wave2vec(audio_file_path: str, return_probabilities: bool = False):
-    """
-    Predict emotion using wav2vec2 model.
-    
-    Args:
-        audio_file_path: Path to the audio file
-        return_probabilities: If True, returns detailed results with probabilities
-    
-    Returns:
-        If return_probabilities=False: str (emotion label for backward compatibility)
-        If return_probabilities=True: dict with prediction and probabilities
-    """
-    result = predict_emotion_wave2vec(audio_file_path)
-    
-    if return_probabilities:
-        return result
-    else:
-        # Backward compatibility - return just the emotion string
-        return result["predicted_emotion"]
-
-
-def extract_whisper_embeddings(audio_file_path: str, model_size: str = "base") -> np.ndarray:
+def extract_whisper_embeddings(audio_file_path: str, model: str = "whisper-base") -> np.ndarray:
     """
     Extract Whisper encoder embeddings from audio file.
     Returns the encoder's hidden states averaged over the clip. Whisper pads its input to 30 s;
@@ -330,16 +343,16 @@ def extract_whisper_embeddings(audio_file_path: str, model_size: str = "base") -
     
     Args:
         audio_file_path: Path to audio file
-        model_size: "base" or "large"
+        model: Model id
     
     Returns:
-        numpy array of embeddings (512-dim for base, 1280-dim for large)
+        numpy array of embeddings (512-dim for whisper-base, 1280-dim for whisper-large)
     """
     # Load audio
     audio, sample_rate = librosa.load(audio_file_path, sr=16000)
     audio = audio.astype(np.float32)
     
-    bundle = get_whisper(_whisper_id(model_size))
+    bundle = whisper_for(model)
     
     with bundle.lock, torch.no_grad():
         # Log-mel features in the model's dtype (whisper-large runs in fp16 on GPU)
@@ -357,13 +370,14 @@ def extract_whisper_embeddings(audio_file_path: str, model_size: str = "base") -
     
     return embeddings
 
-def extract_wav2vec2_embeddings(audio_file_path: str) -> np.ndarray:
+def extract_wav2vec2_embeddings(audio_file_path: str, model: str = "wav2vec2") -> np.ndarray:
     """
     Extract Wav2Vec2 embeddings from audio file.
     Returns pooled hidden states from the last layer.
     
     Args:
         audio_file_path: Path to audio file
+        model: Model id
     
     Returns:
         numpy array of embeddings
@@ -371,12 +385,12 @@ def extract_wav2vec2_embeddings(audio_file_path: str) -> np.ndarray:
     # Load audio
     audio, rate = librosa.load(audio_file_path, sr=16000)
     
-    emo = get_emotion()
+    emo = get_emotion(model)
     input_values, attention_mask = emo.inputs(audio, rate)
     
     with emo.lock, torch.no_grad():
         # Get hidden states (before classification head)
-        outputs = emo.model.wav2vec2(input_values=input_values, attention_mask=attention_mask)
+        outputs = emo.base(input_values=input_values, attention_mask=attention_mask)
         # outputs.last_hidden_state shape: [batch, time_frames, hidden_size]
         hidden_states = outputs.last_hidden_state
         

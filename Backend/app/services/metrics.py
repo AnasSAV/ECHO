@@ -3,6 +3,7 @@ import difflib
 import json
 import logging
 import re
+from collections import Counter
 from functools import lru_cache
 
 from transformers.models.whisper.english_normalizer import BasicTextNormalizer, EnglishTextNormalizer
@@ -50,6 +51,37 @@ def edit_distance(a, b) -> int:
     return previous[-1]
 
 
+def align_words(predicted: list, reference: list) -> list:
+    """
+    (kind, reference word, predicted word) along a cheapest way to turn one list into the other.
+    Kinds: equal, wrong, missing (not predicted) and extra (not in the reference).
+    """
+    n, m = len(reference), len(predicted)
+    cost = [[i + j if not i or not j else 0 for j in range(m + 1)] for i in range(n + 1)]
+    for i in range(1, n + 1):
+        for j in range(1, m + 1):
+            cost[i][j] = min(cost[i - 1][j] + 1, cost[i][j - 1] + 1,
+                             cost[i - 1][j - 1] + (reference[i - 1] != predicted[j - 1]))
+    steps, i, j = [], n, m
+    while i or j:
+        if i and j and cost[i][j] == cost[i - 1][j - 1] + (reference[i - 1] != predicted[j - 1]):
+            i, j = i - 1, j - 1
+            steps.append(("equal" if reference[i] == predicted[j] else "wrong", reference[i], predicted[j]))
+        elif i and cost[i][j] == cost[i - 1][j] + 1:
+            i -= 1
+            steps.append(("missing", reference[i], None))
+        else:
+            j -= 1
+            steps.append(("extra", None, predicted[j]))
+    return steps[::-1]
+
+
+def align_transcript(predicted: str, reference: str) -> list:
+    """Word by word comparison of two texts, in the form their error rate is measured in."""
+    return [{"kind": kind, "reference": r, "predicted": p}
+            for kind, r, p in align_words(normalise(predicted).split(), normalise(reference).split())]
+
+
 def transcript_metrics(predicted: str, reference: str) -> dict:
     """
     Error rates of a transcript. WER can exceed 1 when the model adds words; accuracy is
@@ -57,11 +89,14 @@ def transcript_metrics(predicted: str, reference: str) -> dict:
     """
     p, r = normalise(predicted), normalise(reference)
     p_words, r_words = p.split(), r.split()
-    metrics = {"word_count_predicted": len(p_words), "word_count_truth": len(r_words)}
+    metrics = {"word_count_predicted": len(p_words), "word_count_truth": len(r_words),
+               "wrong_words": None, "missing_words": None, "extra_words": None}
     if not r_words:
         return {"accuracy_percentage": None, "word_error_rate": None, "character_error_rate": None,
                 "levenshtein_distance": None, "exact_match": None, "character_similarity": None, **metrics}
-    wer = edit_distance(p_words, r_words) / len(r_words)
+    errors = Counter(kind for kind, _, _ in align_words(p_words, r_words))
+    metrics.update({f"{kind}_words": errors[kind] for kind in ("wrong", "missing", "extra")})
+    wer = (errors["wrong"] + errors["missing"] + errors["extra"]) / len(r_words)
     characters = edit_distance(p, r)
     return {
         "accuracy_percentage": max(0.0, 1 - wer) * 100,

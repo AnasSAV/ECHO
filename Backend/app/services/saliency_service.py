@@ -28,7 +28,8 @@ import torch
 from captum.attr import IntegratedGradients
 
 from app.core.settings import settings
-from app.services.model_loader_service import _whisper_id, get_emotion, get_whisper
+from app.services.model_loader_service import get_emotion, whisper_for
+from app.services.model_registry import is_transcription
 from app.services.whisper_analysis import NoSpeechError, load_audio_16k, recent_analysis, word_chunks
 
 logger = logging.getLogger(__name__)
@@ -213,13 +214,13 @@ def _emotion_explained(emo, audio: np.ndarray):
         inputs=values,
         baseline=torch.zeros_like(values),
         score=score,
-        layer=emo.model.wav2vec2.encoder.layers[emo.model.config.num_hidden_layers // 2],
+        layer=emo.layers[len(emo.layers) // 2],
         fps=SAMPLE_RATE,
         layer_fps=50,
         duration=duration,
         segments=[(float(a), float(b), None) for a, b in zip(edges, edges[1:])],
         batch=4,
-    ), emo.model.config.id2label[label]
+    ), emo.labels[label]
 
 
 # --- Result ---
@@ -262,7 +263,7 @@ def _run(x: Explained, method: str) -> dict:
 
 
 def methods_for(model: str) -> tuple:
-    return EMOTION_METHODS if model == "wav2vec2" else WHISPER_METHODS
+    return WHISPER_METHODS if is_transcription(model) else EMOTION_METHODS
 
 
 def generate_saliency(audio_file_path: str, model: str, method: Optional[str] = None,
@@ -275,10 +276,9 @@ def generate_saliency(audio_file_path: str, model: str, method: Optional[str] = 
     audio = load_audio_16k(audio_file_path)
     result = {"model": model, "method": method, "total_duration": len(audio) / SAMPLE_RATE}
 
-    if model.startswith("whisper-"):
-        size = model.split("-", 1)[1]
-        bundle = get_whisper(_whisper_id(size))
-        analysis = recent_analysis(audio_file_path, size)
+    if is_transcription(model):
+        bundle = whisper_for(model)
+        analysis = recent_analysis(audio_file_path, model)
         if not analysis.words:
             raise NoSpeechError("Whisper found no speech in this clip, so there is no transcript to explain")
         # The models are shared by all requests; an explanation is many passes through one
@@ -288,9 +288,7 @@ def generate_saliency(audio_file_path: str, model: str, method: Optional[str] = 
         return {**result, "target": f'the word "{word}"' if word else "the transcript",
                 "words": word_chunks(analysis), "word_index": word_index}
 
-    if model != "wav2vec2":
-        raise ValueError(f"Unsupported model: {model}")
-    emo = get_emotion()
+    emo = get_emotion(model)
     with emo.lock:
         # Attention memory grows with the square of the length, so long clips are cut
         x, emotion = _emotion_explained(emo, audio[: settings.MAX_SALIENCY_SECONDS * SAMPLE_RATE])

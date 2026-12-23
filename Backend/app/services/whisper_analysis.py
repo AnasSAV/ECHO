@@ -10,6 +10,7 @@ from collections import OrderedDict
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
+from typing import Optional
 
 import librosa
 import numpy as np
@@ -19,7 +20,7 @@ from transformers.models.whisper.tokenization_whisper import TO_LANGUAGE_CODE, _
 
 from app.core.cache_keys import file_fingerprint
 from app.core.settings import settings
-from app.services.model_loader_service import WhisperBundle, _whisper_id, get_whisper
+from app.services.model_loader_service import WhisperBundle, whisper_for
 
 SAMPLE_RATE = 16000
 WINDOW_SECONDS = 30
@@ -68,6 +69,8 @@ def _code_to_language() -> dict:
 def _start_tokens(bundle: WhisperBundle, features: torch.Tensor) -> tuple[list[int], str]:
     """Start tokens Whisper decodes with, and the language they name."""
     tok = bundle.processor.tokenizer
+    if not bundle.multilingual:
+        return [tok.convert_tokens_to_ids("<|startoftranscript|>"), tok.convert_tokens_to_ids("<|notimestamps|>")], "en"
     language = settings.WHISPER_LANGUAGE.lower()
     language = TO_LANGUAGE_CODE.get(language, language)
     if language:
@@ -131,6 +134,22 @@ def _summarise_attention(analysis: WhisperAnalysis, self_attention: tuple, cross
     analysis.listening = listening.unflatten(-1, (-1, step)).sum(-1).cpu().numpy()
 
 
+def generate(bundle: WhisperBundle, features: torch.Tensor, language: str) -> list[int]:
+    """Token ids of the transcript of log-mel features, decoded as the ASR pipeline does."""
+    options = {"task": "transcribe", "language": language} if bundle.multilingual else {}
+    return bundle.model.generate(features, num_beams=BEAMS, max_new_tokens=256, **options)[0].tolist()
+
+
+def _alignment_heads(bundle: WhisperBundle) -> list:
+    """Heads known to follow the audio; without a list, all heads of the decoder's second half (as OpenAI does)."""
+    heads = getattr(bundle.model.generation_config, "alignment_heads", None)
+    if heads:
+        return heads
+    config = bundle.model.config
+    return [[layer, head] for layer in range(config.decoder_layers // 2, config.decoder_layers)
+            for head in range(config.decoder_attention_heads)]
+
+
 def _analyse(bundle: WhisperBundle, audio: np.ndarray, keep_attention: bool) -> WhisperAnalysis:
     tok = bundle.processor.tokenizer
     window = audio[: WINDOW_SECONDS * SAMPLE_RATE]
@@ -140,8 +159,7 @@ def _analyse(bundle: WhisperBundle, audio: np.ndarray, keep_attention: bool) -> 
     features = bundle.features(window, SAMPLE_RATE)
 
     prefix, language = _start_tokens(bundle, features)
-    generated = bundle.model.generate(features, num_beams=BEAMS, max_new_tokens=256,
-                                      task="transcribe", language=language)[0].tolist()
+    generated = generate(bundle, features, language)
     end_token = tok.convert_tokens_to_ids("<|endoftext|>")
     text_ids = [t for t in generated if t < end_token]  # special tokens come after the text ones
     decoder_ids = torch.tensor([prefix + text_ids + [end_token]], device=features.device)
@@ -157,7 +175,7 @@ def _analyse(bundle: WhisperBundle, audio: np.ndarray, keep_attention: bool) -> 
         analysis.self_attention, analysis.cross_attention = self_attention, cross_attention
 
     n_frames = max(1, min(cross_attention[0].shape[-1], int(np.ceil(analysed * ENCODER_FPS))))
-    starts = _token_starts(cross_attention, bundle.model.generation_config.alignment_heads, len(prefix) - 1, n_frames)
+    starts = _token_starts(cross_attention, _alignment_heads(bundle), len(prefix) - 1, n_frames)
     words, _, token_indices = _combine_tokens_into_words(tok, text_ids, _code_to_language().get(language, "english"))
     for word, indices in zip(words, token_indices):
         if not word.strip():
@@ -171,8 +189,8 @@ def _analyse(bundle: WhisperBundle, audio: np.ndarray, keep_attention: bool) -> 
     return analysis
 
 
-def analyse_whisper(audio_file, model_size: str = "base", keep_attention: bool = True) -> WhisperAnalysis:
-    bundle = get_whisper(_whisper_id(model_size))
+def analyse_whisper(audio_file, model: str = "whisper-base", keep_attention: bool = True) -> WhisperAnalysis:
+    bundle = whisper_for(model)
     audio = load_audio_16k(audio_file)
     with bundle.lock, torch.no_grad():
         return _analyse(bundle, audio, keep_attention)
@@ -183,17 +201,17 @@ _recent: "OrderedDict[tuple, WhisperAnalysis]" = OrderedDict()
 _recent_lock = threading.Lock()
 
 
-def recent_analysis(audio_file, model_size: str = "base") -> WhisperAnalysis:
+def recent_analysis(audio_file, model: str = "whisper-base") -> WhisperAnalysis:
     """
     Analysis of a clip, kept for the clips looked at last: another attention head, saliency
     method or word then doesn't run the transcription again. Without the raw attention.
     """
-    key = (model_size, file_fingerprint(Path(audio_file)), settings.WHISPER_LANGUAGE)
+    key = (model, file_fingerprint(Path(audio_file)), settings.WHISPER_LANGUAGE)
     with _recent_lock:
         if key in _recent:
             _recent.move_to_end(key)
             return _recent[key]
-    analysis = analyse_whisper(audio_file, model_size, keep_attention=False)
+    analysis = analyse_whisper(audio_file, model, keep_attention=False)
     with _recent_lock:
         _recent[key] = analysis
         while len(_recent) > _RECENT_CLIPS:
@@ -205,7 +223,7 @@ def word_chunks(analysis: WhisperAnalysis) -> list[dict]:
     return [{"text": w.text, "timestamp": [w.start, w.end]} for w in analysis.words]
 
 
-def attention_pairs(audio_file, model_size: str, layer: int, head: int) -> dict:
+def attention_pairs(audio_file, model: str, layer: Optional[int], head: int) -> dict:
     """
     Attention of one decoder head, per word and over time.
 
@@ -213,12 +231,14 @@ def attention_pairs(audio_file, model_size: str, layer: int, head: int) -> dict:
     target word's tokens, averaged over the attending word's own). The decoder reads left to
     right, so a word attends only to itself and earlier words; the rest goes to the start tokens.
     Timeline: where in the audio the same head listens while producing the transcript.
+    Without a layer it is the middle one, which usually shows the clearest patterns.
     """
-    config = get_whisper(_whisper_id(model_size)).model.config
+    config = whisper_for(model).model.config
+    layer = config.decoder_layers // 2 if layer is None else layer
     if not 0 <= layer < config.decoder_layers or not 0 <= head < config.decoder_attention_heads:
-        raise ValueError(f"whisper-{model_size} has layers 0-{config.decoder_layers - 1} "
+        raise ValueError(f"{model} has layers 0-{config.decoder_layers - 1} "
                          f"and heads 0-{config.decoder_attention_heads - 1}")
-    analysis = recent_analysis(audio_file, model_size)
+    analysis = recent_analysis(audio_file, model)
     if not analysis.words:
         raise NoSpeechError("Whisper found no speech in this clip")
 
@@ -232,9 +252,11 @@ def attention_pairs(audio_file, model_size: str, layer: int, head: int) -> dict:
         "from_index": i, "to_index": j,
     } for i, source in enumerate(words) for j, target in enumerate(words[: i + 1])]
     return {
-        "model": f"whisper-{model_size}",
+        "model": model,
         "layer": layer,
         "head": head,
+        "layers": config.decoder_layers,
+        "heads": config.decoder_attention_heads,
         "text": analysis.text,
         "attention_pairs": pairs,
         "start_token_attention": weights[:, 0].tolist(),
@@ -249,10 +271,10 @@ def attention_pairs(audio_file, model_size: str, layer: int, head: int) -> dict:
     }
 
 
-def transcribe_with_attention(audio_file, model_size: str = "base") -> dict:
+def transcribe_with_attention(audio_file, model: str = "whisper-base") -> dict:
     """Transcript, word times, and decoder self-attention per layer: [heads, tokens, tokens]."""
-    analysis = analyse_whisper(audio_file, model_size)
-    tokens = get_whisper(_whisper_id(model_size)).processor.tokenizer.convert_ids_to_tokens(
+    analysis = analyse_whisper(audio_file, model)
+    tokens = whisper_for(model).processor.tokenizer.convert_ids_to_tokens(
         analysis.decoder_ids[0].tolist())
     return {
         "text": analysis.text,

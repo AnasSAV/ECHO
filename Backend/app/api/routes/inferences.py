@@ -1,31 +1,61 @@
 """Run a model on one file, and check which files already have cached results."""
 import asyncio
-import inspect
 import logging
+from functools import partial
 from pathlib import Path
 from typing import Optional
 
 from fastapi import APIRouter, Body, HTTPException, Request
 
-from app.api.common import get_session_id, upload_path_or_404
+from app.api.common import get_session_id, model_or_400, upload_path_or_404
 from app.core.cache_keys import file_fingerprint
 from app.core.redis import cache_result, get_result, get_results
+from app.core.settings import settings
 from app.services.dataset_service import resolve_file
-from app.services.model_loader_service import (
-    transcribe_whisper_base,
-    transcribe_whisper_large,
-    wave2vec,
-)
+from app.services.model_loader_service import predict_emotion_wave2vec, temperature_of, transcribe_whisper
+from app.services.model_registry import TRANSCRIPTION, all_models, get_model
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
 
+PREDICTION_TTL = 6 * 60 * 60
 
+# Each takes the path of a file and returns a transcript, or the emotion with its probabilities
 MODEL_FUNCTIONS = {
-    "whisper-base": transcribe_whisper_base,
-    "whisper-large": transcribe_whisper_large,
-    "wav2vec2": wave2vec,
+    spec.id: partial(transcribe_whisper, spec.id) if spec.task == TRANSCRIPTION
+    else partial(predict_emotion_wave2vec, model=spec.id)
+    for spec in all_models().values()
 }
+
+
+@router.get("/models")
+async def list_models():
+    """The models that can be chosen, and what each of them does"""
+    return [{"id": m.id, "label": m.label, "task": m.task, "source": m.source, "built_in": m.built_in}
+            for m in all_models().values()]
+
+
+def prediction_key(model: str, path: Path) -> str:
+    """Cache key of a prediction: the audio, and the settings that the result depends on."""
+    spec = get_model(model)
+    setting = settings.WHISPER_LANGUAGE if spec.task == TRANSCRIPTION else f"t{temperature_of(model):g}"
+    return f"{model}_v5_{setting}_{file_fingerprint(path)}"
+
+
+async def cached_prediction(model: str, path: Path) -> dict:
+    """
+    What a model makes of a file, from the cache if possible: {"prediction": text or emotion},
+    and for emotion models "details" with the probabilities.
+    """
+    key = prediction_key(model, path)
+    cached = await get_result(model, key)
+    if cached is not None:
+        return cached
+    result = await asyncio.to_thread(MODEL_FUNCTIONS[model], str(path))
+    payload = {"prediction": result["predicted_emotion"], "details": result} if isinstance(result, dict) \
+        else {"prediction": result}
+    await cache_result(model, key, payload, ttl=PREDICTION_TTL)
+    return payload
 
 
 @router.post("/inferences/run")
@@ -67,6 +97,7 @@ async def check_batch_cache(
     
     if not model or not dataset:
         raise HTTPException(status_code=400, detail="Model and dataset are required")
+    model_or_400(model)
     
     session_id = get_session_id(http_request)
     
@@ -77,7 +108,7 @@ async def check_batch_cache(
     for filename in files:
         try:
             resolved_path = resolve_file(dataset, filename, session_id)
-            found.append((filename, f"{model}_{file_fingerprint(resolved_path)}"))
+            found.append((filename, prediction_key(model, resolved_path)))
         except (FileNotFoundError, ValueError):
             # File doesn't exist or invalid dataset
             missing_files.append(filename)
@@ -111,9 +142,7 @@ async def run_inference(
         dataset_file,
     )
 
-    func = MODEL_FUNCTIONS.get(model)
-    if not func:
-        raise HTTPException(status_code=400, detail=f"Invalid model: {model}")
+    model_or_400(model)
 
     resolved_path: Optional[Path] = None
 
@@ -137,24 +166,4 @@ async def run_inference(
     if not resolved_path.exists():
         raise HTTPException(status_code=404, detail="Audio file not found")
 
-    # Create cache key based on model and file path
-    file_content_hash = file_fingerprint(resolved_path)
-    cache_key = f"{model}_{file_content_hash}"
-    
-    # Check if result is cached
-    cached_result = await get_result(model, cache_key)
-    if cached_result is not None:
-        logger.info(f"Returning cached result for {resolved_path}")
-        return cached_result.get("prediction", cached_result)
-
-    # Detect if function is async or sync and call appropriately
-    if inspect.iscoroutinefunction(func):
-        prediction = await func(str(resolved_path))
-    else:
-        prediction = await asyncio.to_thread(func, str(resolved_path))
-
-    # Cache the result for future use (6 hours TTL)
-    await cache_result(model, cache_key, {"prediction": prediction}, ttl=6*60*60)
-    logger.info(f"Cached prediction for {resolved_path}")
-
-    return prediction
+    return (await cached_prediction(model, resolved_path))["prediction"]
