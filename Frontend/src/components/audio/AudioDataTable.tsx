@@ -31,7 +31,7 @@ interface AudioDataTableProps {
   onRowSelect: (id: string) => void;
   searchQuery: string;
   model: string;
-  dataset: string; // "custom" | "common-voice" | "ravdess" | "custom:<name>"
+  dataset: string; // a built-in dataset's id, or "custom:<name>"
   datasetMetadata?: DatasetRow[];
   uploadedFiles?: UploadedFile[];
   predictionMap?: Record<string, string>;
@@ -40,11 +40,13 @@ interface AudioDataTableProps {
 
 const getRowId = (row: AudioRow) => row.id;
 
+const TRANSCRIPT_COLUMNS = ["sentence", "transcript", "text", "statement"];
+const EMOTION_COLUMNS = ["emotion", "label", "category"];
+
 /** Metadata columns holding the reference the model is compared with, if the dataset has one. */
-function groundTruthColumns(model: string, dataset: string): string[] | null {
-  if (model.startsWith("whisper") && dataset === "common-voice") return ["sentence", "transcript", "text"];
-  if (model === "wav2vec2" && dataset === "ravdess") return ["emotion", "label"];
-  return null;
+function groundTruthColumns(model: string, rows: DatasetRow[] = []): string[] | null {
+  const columns = model.startsWith("whisper") ? TRANSCRIPT_COLUMNS : EMOTION_COLUMNS;
+  return rows.some(row => rowValue(row, columns)) ? columns : null;
 }
 
 export const AudioDataTable = ({ selectedRow, onRowSelect, searchQuery, model, dataset, datasetMetadata, uploadedFiles, predictionMap, inferenceStatus }: AudioDataTableProps) => {
@@ -77,7 +79,7 @@ export const AudioDataTable = ({ selectedRow, onRowSelect, searchQuery, model, d
 
   const columns = useMemo(() => {
     const isWhisper = model.startsWith("whisper");
-    const truthColumns = groundTruthColumns(model, dataset);
+    const truthColumns = groundTruthColumns(model, datasetMetadata);
 
     const result: ColumnDef<AudioRow>[] = [
       {
@@ -125,7 +127,7 @@ export const AudioDataTable = ({ selectedRow, onRowSelect, searchQuery, model, d
     });
 
     return result;
-  }, [model, dataset, predictionMap, inferenceStatus]);
+  }, [model, datasetMetadata, predictionMap, inferenceStatus]);
 
   const table = useReactTable({
     data,

@@ -16,6 +16,8 @@ interface DatapointEditorPanelProps {
   selectedFile?: UploadedFile | null;
   selectedEmbeddingFile?: string | null;
   dataset?: string;
+  /** Sample rate of the selected dataset file; uploads carry their own */
+  datasetSampleRate?: number;
   perturbationResult?: PerturbationResult | null;
   predictionMap?: Record<string, string>;
   model?: string;
@@ -31,6 +33,7 @@ export const DatapointEditorPanel = ({
   selectedFile, 
   selectedEmbeddingFile,
   dataset = "custom", 
+  datasetSampleRate,
   perturbationResult, 
   predictionMap,
   model,
@@ -68,7 +71,7 @@ export const DatapointEditorPanel = ({
       return {
         filename: selectedFile.filename,
         duration: selectedFile.duration || undefined,
-        sample_rate: selectedFile.sample_rate || undefined,
+        sample_rate: selectedFile.sample_rate || datasetSampleRate,
         size: selectedFile.size || undefined
       };
     }
@@ -79,7 +82,6 @@ export const DatapointEditorPanel = ({
   // Add a state to track audio metadata from wavesurfer
   const [audioMetadata, setAudioMetadata] = useState<{
     duration?: number;
-    sampleRate?: number;
   }>({});
 
   // Reset playback when other audio is loaded; the waveform then reports its metadata again
@@ -187,7 +189,7 @@ export const DatapointEditorPanel = ({
                   ? `${currentFileInfo.duration.toFixed(1)}s` 
                   : audioMetadata.duration 
                   ? `${audioMetadata.duration.toFixed(1)}s` 
-                  : "Loading..."}
+                  : currentFileInfo ? "Loading..." : "–"}
               </span>
             </div>
             <div className="text-xs-tight">
@@ -195,9 +197,7 @@ export const DatapointEditorPanel = ({
               <span className="ml-2 text-gray-700">
                 {currentFileInfo?.sample_rate 
                   ? `${(currentFileInfo.sample_rate / 1000).toFixed(1)}kHz` 
-                  : audioMetadata.sampleRate 
-                  ? `${(audioMetadata.sampleRate / 1000).toFixed(1)}kHz` 
-                  : "Loading..."}
+                  : "–"}
               </span>
             </div>
             {currentFileInfo?.size && (
@@ -272,8 +272,7 @@ export const DatapointEditorPanel = ({
                 
                 // Update metadata state for file info display
                 setAudioMetadata({
-                  duration: duration,
-                  sampleRate: wavesurfer.getDecodedData()?.sampleRate || undefined
+                  duration: duration
                 });
               }}
               onProgress={(time, dur) => {

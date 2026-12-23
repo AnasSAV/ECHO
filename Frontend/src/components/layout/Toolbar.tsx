@@ -12,6 +12,7 @@ import { Tooltip, TooltipContent, TooltipTrigger, TooltipProvider } from "@/comp
 import { Upload, HelpCircle } from "lucide-react";
 import { API_BASE } from '@/lib/api';
 import { CustomDatasetManager } from '@/components/dataset/CustomDatasetManager';
+import { BUILT_IN_DATASETS } from "@/lib/datasets";
 import type { UploadedFile } from "@/types/api";
 
 interface ToolbarProps {
@@ -24,7 +25,6 @@ interface ToolbarProps {
   setModel: (model: string) => void; // important for lifting state
   dataset: string;
   setDataset: (dataset: string) => void;
-  onBatchInference?: (model: string, dataset: string) => void; // New callback for batch inference
 }
 
 interface CustomDataset {
@@ -33,19 +33,7 @@ interface CustomDataset {
   total_files: number;
 }
 
-const modelDatasetMap: Record<string, string[]> = {
-  "whisper-base": ["common-voice", "ravdess", "custom"],
-  "whisper-large": ["common-voice", "ravdess", "custom"],
-  "wav2vec2": ["common-voice", "ravdess", "custom"],
-};
-
-const defaultDatasetForModel: Record<string, string> = {
-  "whisper-base": "common-voice",
-  "whisper-large": "common-voice",
-  "wav2vec2": "ravdess",
-};
-
-export const Toolbar = ({apiData, setApiData, selectedFile, uploadedFiles, onFileSelect, model, setModel, dataset, setDataset, onBatchInference}: ToolbarProps) => {
+export const Toolbar = ({apiData, setApiData, selectedFile, uploadedFiles, onFileSelect, model, setModel, dataset, setDataset}: ToolbarProps) => {
   const [customDatasets, setCustomDatasets] = useState<CustomDataset[]>([]);
 
   const fetchCustomDatasets = async () => {
@@ -76,40 +64,6 @@ export const Toolbar = ({apiData, setApiData, selectedFile, uploadedFiles, onFil
     setDataset(datasetName);
   };
 
-const onModelChange = (value: string) => {
-  setModel(value);
-  
-  // Update dataset based on model
-  const allowedDatasets = modelDatasetMap[value] || ["custom"];
-  const defaultDataset = defaultDatasetForModel[value] || "custom";
-  
-  // Check if current dataset is a custom dataset
-  const isCurrentCustomDataset = dataset.startsWith('custom:');
-
-  if (!allowedDatasets.includes(dataset) && !isCurrentCustomDataset) {
-    // Use the canonical handler so all side effects fire (metadata loading)
-    onDatasetChange(defaultDataset);
-  } else if (!isCurrentCustomDataset && dataset !== 'custom' && onBatchInference) {
-    // Dataset is already valid and not custom, fire batch inference directly
-    onBatchInference(value, dataset);
-  }
-};
-
-  const onDatasetChange = (value: string) => {
-    setDataset(value);
-    
-    // Check if this is a custom dataset (formatted as custom:dataset_name)
-    const isCustomDataset = value.startsWith('custom:');
-    
-    // Trigger batch inference when dataset changes (except for custom datasets)
-    if (!isCustomDataset && value !== 'custom' && onBatchInference) {
-      onBatchInference(model, value);
-    }
-  };
-
-  // Get datasets allowed for current model
-  const allowedDatasets = modelDatasetMap[model] || ["custom"];
-
   return (
     <TooltipProvider>
       <div className="h-12 bg-white border-b border-border px-5 flex items-center justify-between">
@@ -137,7 +91,7 @@ const onModelChange = (value: string) => {
                     </TooltipContent>
                 </Tooltip>
               </div>
-              <Select value={model} onValueChange={onModelChange}>
+              <Select value={model} onValueChange={setModel}>
                 <SelectTrigger className="w-40 h-7 border-border text-xs">
                   <SelectValue />
                 </SelectTrigger>
@@ -158,28 +112,22 @@ const onModelChange = (value: string) => {
                   </TooltipTrigger>
                   <TooltipContent className="space-y-1">
                     <p className="text-xs">Select the audio dataset to analyze:</p>
-                    <p className="text-xs">• Common Voice: Speech recognition dataset</p>
-                    <p className="text-xs">• RAVDESS: Emotion recognition dataset</p>
+                    {BUILT_IN_DATASETS.map(({ id, label, about }) => (
+                      <p key={id} className="text-xs">• {label}: {about}</p>
+                    ))}
                     <p className="text-xs">• Custom: Your uploaded datasets</p>
                   </TooltipContent>
                 </Tooltip>
               </div>
-              <Select value={dataset} onValueChange={onDatasetChange}>
+              <Select value={dataset} onValueChange={setDataset}>
               <SelectTrigger className="w-40 h-7 border-border text-xs">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
                 {/* Built-in datasets */}
-                {allowedDatasets.filter(ds => ds !== 'custom').map((ds) => {
-                  let label = ds;
-                  if (ds === "common-voice") label = "Common Voice";
-                  else if (ds === "ravdess") label = "RAVDESS";
-                  return (
-                    <SelectItem key={ds} value={ds}>
-                      {label}
-                    </SelectItem>
-                  );
-                })}
+                {BUILT_IN_DATASETS.map(({ id, label }) => (
+                  <SelectItem key={id} value={id}>{label}</SelectItem>
+                ))}
                 
                 {/* Custom datasets */}
                 {customDatasets.length > 0 && (
