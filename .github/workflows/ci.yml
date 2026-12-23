@@ -76,7 +76,8 @@ jobs:
         run: |
           curl -fsS http://localhost:8080/ | grep -q '<div id="root">'
           curl -fsS http://localhost:8080/api/health | grep -q '"redis":true'
-          ffmpeg -loglevel error -f lavfi -i sine=duration=1 tone.m4a
+          docker compose exec -T backend ffmpeg -loglevel error -f lavfi -i sine=duration=1 /tmp/tone.m4a
+          docker compose cp backend:/tmp/tone.m4a tone.m4a
           # No model name matches, so the file is stored and read without downloading weights
           curl -fsS -F 'file=@tone.m4a;type=audio/mp4' -F model=none http://localhost:8080/api/upload | tee upload.json
           grep -q '"message":"File uploaded successfully"' upload.json
