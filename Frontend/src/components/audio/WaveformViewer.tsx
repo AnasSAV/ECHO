@@ -7,9 +7,11 @@ interface WaveformViewerProps {
   isPlaying?: boolean;
   onReady?: (wavesurfer: WaveSurfer) => void;
   onProgress?: (currentTime: number, duration: number) => void;
+  /** Playback started or stopped, also by itself at the end */
+  onPlayingChange?: (isPlaying: boolean) => void;
 }
 
-export const WaveformViewer = ({ audioUrl, isPlaying, onReady, onProgress }: WaveformViewerProps) => {
+export const WaveformViewer = ({ audioUrl, isPlaying, onReady, onProgress, onPlayingChange }: WaveformViewerProps) => {
   const waveformRef = useRef<HTMLDivElement>(null);
   const wavesurferRef = useRef<WaveSurfer | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -17,10 +19,12 @@ export const WaveformViewer = ({ audioUrl, isPlaying, onReady, onProgress }: Wav
   // Latest callbacks, so the WaveSurfer listeners (registered once) never call stale ones
   const onReadyRef = useRef(onReady);
   const onProgressRef = useRef(onProgress);
+  const onPlayingChangeRef = useRef(onPlayingChange);
   useEffect(() => {
     onReadyRef.current = onReady;
     onProgressRef.current = onProgress;
-  }, [onReady, onProgress]);
+    onPlayingChangeRef.current = onPlayingChange;
+  }, [onReady, onProgress, onPlayingChange]);
 
   // Initialize WaveSurfer instance
   useEffect(() => {
@@ -56,6 +60,10 @@ export const WaveformViewer = ({ audioUrl, isPlaying, onReady, onProgress }: Wav
     wavesurfer.on('interaction', () => {
       onProgressRef.current?.(wavesurfer.getCurrentTime(), wavesurfer.getDuration() || 0);
     });
+
+    wavesurfer.on('play', () => onPlayingChangeRef.current?.(true));
+    wavesurfer.on('pause', () => onPlayingChangeRef.current?.(false));
+    wavesurfer.on('finish', () => onPlayingChangeRef.current?.(false));
 
     wavesurfer.on('error', (err) => {
       console.error('WaveSurfer error:', err);
@@ -93,12 +101,14 @@ export const WaveformViewer = ({ audioUrl, isPlaying, onReady, onProgress }: Wav
   useEffect(() => {
     if (audioUrl) {
       loadAudio(audioUrl);
+    } else if (wavesurferRef.current?.getDecodedData()) {
+      wavesurferRef.current.empty(); // Nothing selected any more
     }
   }, [audioUrl]);
 
   // Handle play/pause state
   useEffect(() => {
-    if (!wavesurferRef.current) return;
+    if (!wavesurferRef.current || wavesurferRef.current.isPlaying() === !!isPlaying) return;
     
     try {
       if (isPlaying) {
@@ -170,7 +180,7 @@ export const WaveformViewer = ({ audioUrl, isPlaying, onReady, onProgress }: Wav
         <span className="text-center flex-1 italic">
           {audioUrl ? 'Click waveform to seek' : 'Waveform will appear here'}
         </span>
-        <span>{wavesurferRef.current ? formatTime(wavesurferRef.current.getDuration() || 0) : '0:00'}</span>
+        <span>{audioUrl && wavesurferRef.current ? formatTime(wavesurferRef.current.getDuration() || 0) : '0:00'}</span>
       </div>
     
     </Card>

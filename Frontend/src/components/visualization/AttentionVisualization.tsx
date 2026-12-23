@@ -1,10 +1,11 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Fragment, useState, useEffect } from "react";
 import { postJson } from "@/lib/api";
 import { audioReference, type AudioSelection } from "@/lib/audioFiles";
+import { isTranscription, modelLabel } from "@/lib/models";
+import { LayerHeadSelect } from "./LayerHeadSelect";
 
 interface AttentionPair {
   from_word: string;
@@ -35,27 +36,27 @@ interface AttentionData {
   model?: string;
   word_chunks: { text: string; timestamp: [number, number] }[];
   sequence_length?: number;
+  layer: number;
+  /** Size of the model's decoder */
+  layers: number;
+  heads: number;
 }
 
 interface AttentionVisualizationProps {
   selectedFile?: AudioSelection;
   model?: string;
   dataset?: string;
+  /** The word being looked at elsewhere; its row is marked */
+  wordIndex?: number | null;
+  onWordChange?: (index: number) => void;
 }
 
-// Decoder size of each model (whisper-large is large-v3)
-const DECODER_SIZE: Record<string, { layers: number; heads: number }> = {
-  "whisper-base": { layers: 6, heads: 8 },
-  "whisper-large": { layers: 32, heads: 20 },
-};
-
-export const AttentionVisualization = ({ selectedFile, model, dataset }: AttentionVisualizationProps) => {
-  const { layers, heads } = DECODER_SIZE[model ?? ""] ?? DECODER_SIZE["whisper-base"];
-  const [chosenLayer, setSelectedLayer] = useState<number | null>(null);
-  const [chosenHead, setSelectedHead] = useState(0);
-  // The middle layer usually shows the clearest word-to-word patterns
-  const selectedLayer = chosenLayer !== null && chosenLayer < layers ? chosenLayer : Math.floor(layers / 2);
-  const selectedHead = chosenHead < heads ? chosenHead : 0;
+/** Attention of a transcription model. Mount it anew for another model: layers and heads differ. */
+export const AttentionVisualization = ({ selectedFile, model, dataset, wordIndex = null, onWordChange }: AttentionVisualizationProps) => {
+  // Without a choice, the backend takes the middle layer: it usually shows the clearest word-to-word patterns
+  const [chosenLayer, setChosenLayer] = useState<number | null>(null);
+  const [selectedHead, setSelectedHead] = useState(0);
+  const [size, setSize] = useState<{ layers: number; heads: number; layer: number } | null>(null);
   const [attentionData, setAttentionData] = useState<AttentionData | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -64,7 +65,7 @@ export const AttentionVisualization = ({ selectedFile, model, dataset }: Attenti
     setAttentionData(null);
     setError(null);
     const reference = audioReference(selectedFile, dataset);
-    if (!reference || !model?.includes('whisper')) {
+    if (!reference || !isTranscription(model)) {
       setIsLoading(false);
       return;
     }
@@ -72,9 +73,11 @@ export const AttentionVisualization = ({ selectedFile, model, dataset }: Attenti
     const controller = new AbortController();
     const { signal } = controller;
     setIsLoading(true);
-    postJson<AttentionData>("/inferences/attention-pairs", { model, layer: selectedLayer, head: selectedHead, ...reference }, signal)
+    postJson<AttentionData>("/inferences/attention-pairs", { model, layer: chosenLayer ?? undefined, head: selectedHead, ...reference }, signal)
       .then(data => {
-        if (!signal.aborted) setAttentionData(data);
+        if (signal.aborted) return;
+        setAttentionData(data);
+        setSize({ layers: data.layers, heads: data.heads, layer: data.layer });
       })
       .catch(err => {
         if (signal.aborted) return;
@@ -86,7 +89,7 @@ export const AttentionVisualization = ({ selectedFile, model, dataset }: Attenti
       });
 
     return () => controller.abort();
-  }, [selectedFile, model, dataset, selectedLayer, selectedHead]);
+  }, [selectedFile, model, dataset, chosenLayer, selectedHead]);
 
   const renderWordPairsMatrix = () => {
     if (!attentionData?.attention_pairs) return null;
@@ -142,9 +145,15 @@ export const AttentionVisualization = ({ selectedFile, model, dataset }: Attenti
                 
                 {words.map((fromWord, i) => (
                 <Fragment key={`row-${i}`}>
-                  <div className="text-[9px] p-1 font-medium truncate" title={fromWord}>
+                  <button
+                    type="button"
+                    aria-pressed={wordIndex === i}
+                    className={`text-[9px] p-1 font-medium truncate text-left rounded ${wordIndex === i ? "bg-primary text-primary-foreground" : "hover:bg-muted"}`}
+                    title={`${fromWord}: look at this word`}
+                    onClick={() => onWordChange?.(i)}
+                  >
                     {fromWord.length > 8 ? fromWord.substring(0, 8) + '...' : fromWord}
-                  </div>
+                  </button>
                   <div
                     className="aspect-square border border-gray-200 text-[9px] flex items-center justify-center text-muted-foreground"
                     title={`${fromWord} → start of the transcript: ${(attentionData.start_token_attention[i] * 100).toFixed(2)}%`}
@@ -371,7 +380,7 @@ export const AttentionVisualization = ({ selectedFile, model, dataset }: Attenti
     }
   };
 
-  if (isLoading) {
+  if (isLoading && !size) {
     return (
       <Card>
         <CardHeader>
@@ -389,7 +398,7 @@ export const AttentionVisualization = ({ selectedFile, model, dataset }: Attenti
     );
   }
 
-  if (error) {
+  if (error && !size) {
     return (
       <Card>
         <CardHeader>
@@ -404,7 +413,7 @@ export const AttentionVisualization = ({ selectedFile, model, dataset }: Attenti
     );
   }
 
-  if (!selectedFile || !model?.includes('whisper')) {
+  if (!selectedFile || !isTranscription(model)) {
     return (
       <Card>
         <CardHeader>
@@ -427,39 +436,15 @@ export const AttentionVisualization = ({ selectedFile, model, dataset }: Attenti
           <CardTitle className="text-xs">Attention Configuration</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label className="text-xs font-medium">Layer</label>
-              <Select value={selectedLayer.toString()} onValueChange={(v) => setSelectedLayer(parseInt(v))}>
-              <SelectTrigger className="h-8 text-xs">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {Array.from({ length: layers }, (_, i) => (
-                <SelectItem key={i} value={i.toString()}>Layer {i}</SelectItem>
-                ))}
-              </SelectContent>
-              </Select>
-            </div>
-            
-            <div>
-              <label className="text-xs font-medium">Head</label>
-              <Select value={selectedHead.toString()} onValueChange={(v) => setSelectedHead(parseInt(v))}>
-                <SelectTrigger className="h-8 text-xs">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {Array.from({ length: heads }, (_, i) => (
-                    <SelectItem key={i} value={i.toString()}>Head {i}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
+          {size && (
+            <LayerHeadSelect {...size} layer={chosenLayer ?? size.layer} head={selectedHead} onLayerChange={setChosenLayer} onHeadChange={setSelectedHead} />
+          )}
+          {isLoading && <div className="text-xs text-muted-foreground">Extracting attention patterns...</div>}
+          {error && <div className="text-xs text-red-500">{error}</div>}
 
           {attentionData && (
             <div className="text-xs text-muted-foreground">
-              Model: {attentionData.model} | Words: {attentionData.word_chunks?.length || 0} | 
+              Model: {modelLabel(attentionData.model)} | Words: {attentionData.word_chunks?.length || 0} | 
               Sequence Length: {attentionData.sequence_length}
               {attentionData.analysed_duration < attentionData.total_duration - 0.05 && (
                 <span> | Only the first {attentionData.analysed_duration.toFixed(0)} s of {attentionData.total_duration.toFixed(0)} s are analysed</span>

@@ -15,8 +15,12 @@ class Settings(BaseSettings):
 
     # Whisper decoding language (ISO code). The bundled datasets are English; empty = detect per clip.
     WHISPER_LANGUAGE: str = "en"
+    # More models from Hugging Face for the model menu, comma-separated, as task:owner/name. Tasks:
+    # transcription (any Whisper model) and emotion (a Wav2Vec2-like audio classifier). Example:
+    # transcription:openai/whisper-small,emotion:superb/wav2vec2-base-superb-er
+    EXTRA_MODELS: str = ""
     # Models to load at startup instead of on first request, comma-separated:
-    # wav2vec2, whisper-base, whisper-large. Empty = load on first use.
+    # wav2vec2, whisper-base, whisper-large, ... Empty = load on first use.
     PRELOAD_MODELS: str = ""
 
     # Longest stretch of audio the emotion model is explained on (memory grows with its square)

@@ -13,7 +13,7 @@ import soundfile as sf
 import torch
 from huggingface_hub import hf_hub_download
 
-from app.api.routes.inferences import run_inference
+from app.api.routes.inferences import prediction_key, run_inference
 from app.core import redis as redis_module
 from app.core.cache_keys import file_fingerprint
 from app.core.security import UPLOAD_DIR
@@ -136,8 +136,7 @@ def test_fingerprint_follows_content(tmp_path):
 async def test_inference_cache_is_keyed_by_content_not_path(upload_files):
     original = upload_files(_tone(0.5))
     copy = upload_files(_tone(0.5))
-    key = f"wav2vec2_{file_fingerprint(original)}"
-    await redis_module.cache_result("wav2vec2", key, {"prediction": "cached-for-this-audio"})
+    await redis_module.cache_result("wav2vec2", prediction_key("wav2vec2", original), {"prediction": "cached-for-this-audio"})
 
     # Same audio under a different name reuses the cached result
     assert await run_inference("wav2vec2", str(copy)) == "cached-for-this-audio"

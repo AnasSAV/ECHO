@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import Plot from './Plot';
+import { isEmotion, isTranscription } from "@/lib/models";
 import { useEmbedding } from '@/contexts/EmbeddingContext';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -185,7 +186,7 @@ export const ScalersVisualization = ({ model, dataset }: ScalersVisualizationPro
           </SelectTrigger>
           <SelectContent className="text-[11px]">
         <SelectItem value="default" className="text-[11px]">
-          {model === 'wav2vec2' ? 'Predictions' : 'Common Terms'}
+          {isEmotion(model) ? 'Predictions' : 'Common Terms'}
         </SelectItem>
         <SelectItem value="frequency" className="text-[11px]">Audio Features</SelectItem>
           </SelectContent>
@@ -223,7 +224,7 @@ export const ScalersVisualization = ({ model, dataset }: ScalersVisualizationPro
               <CardTitle className="text-sm">
                 {selectedPoints.length === 0 ? "Analysis Results" : (
                   analysisType === "frequency" ? "Audio Frequency Analysis" : 
-                  model === 'wav2vec2' ? "Emotion Predictions" : "Transcript Analysis"
+                  isEmotion(model) ? "Emotion Predictions" : "Transcript Analysis"
                 )} {selectedPoints.length > 0 && `(${selectedPoints.length})`}
               </CardTitle>
             </CardHeader>
@@ -235,7 +236,7 @@ export const ScalersVisualization = ({ model, dataset }: ScalersVisualizationPro
               ) : predictionLoading ? (
                 <div className="text-xs text-gray-600">
                   Loading {analysisType === "frequency" ? "audio features" : 
-                          model === 'wav2vec2' ? "predictions" : "analysis"}...
+                          isEmotion(model) ? "predictions" : "analysis"}...
                 </div>
               ) : predictionError ? (
                 <div className="text-xs text-red-600">
@@ -392,7 +393,7 @@ export const ScalersVisualization = ({ model, dataset }: ScalersVisualizationPro
                     </div>
                   </div>
                 </>
-              ) : analysisType === "default" && model === 'wav2vec2' && batchPrediction ? (
+              ) : analysisType === "default" && isEmotion(model) && batchPrediction ? (
                 <>
                   {/* Wav2Vec2 Emotion Analysis */}
                   {/* Cache Info
@@ -477,7 +478,7 @@ export const ScalersVisualization = ({ model, dataset }: ScalersVisualizationPro
                     </div>
                   </div>
                 </>
-              ) : analysisType === "default" && model?.includes('whisper') && whisperAnalysis ? (
+              ) : analysisType === "default" && isTranscription(model) && whisperAnalysis ? (
                 <>
                   {/* Whisper Transcript Analysis */}
                   {/* Summary */}
@@ -530,7 +531,7 @@ export const ScalersVisualization = ({ model, dataset }: ScalersVisualizationPro
                     </div>
                   </div>
                 </>
-              ) : selectedPoints.length > 0 && !model?.includes('whisper') && model !== 'wav2vec2' ? (
+              ) : selectedPoints.length > 0 && !isTranscription(model) && !isEmotion(model) ? (
                 <div className="text-xs text-gray-600 text-center">
                   {analysisType === "frequency" ? (
                     <div>

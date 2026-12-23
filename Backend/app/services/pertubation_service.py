@@ -5,7 +5,7 @@ import librosa
 import numpy as np
 import soundfile as sf
 from pathlib import Path
-from typing import List, Dict, Any, Tuple
+from typing import List, Dict, Any, Optional, Tuple
 from .dataset_service import resolve_file
 from app.core.security import resolve_upload_path
 
@@ -35,7 +35,7 @@ def save_wav(path, waveform: torch.Tensor, sample_rate: int) -> None:
 DEFAULT_SNR_DB = 20
 
 
-def add_noise_at_snr(waveform, snr_db: float):
+def add_noise_at_snr(waveform, snr_db: float, generator: Optional[torch.Generator] = None):
     """
     Add white noise `snr_db` decibels quieter than the clip (0 = equally loud), so the same
     setting is equally hard on quiet and loud recordings.
@@ -44,7 +44,7 @@ def add_noise_at_snr(waveform, snr_db: float):
     power = waveform.pow(2).mean()
     if power <= 1e-10:
         raise ValueError("The clip is silent, so noise can't be set relative to it")
-    noise = torch.randn_like(waveform)
+    noise = torch.randn(waveform.shape, generator=generator, dtype=waveform.dtype)
     noisy = waveform + noise * torch.sqrt(power / 10 ** (float(snr_db) / 10) / noise.pow(2).mean())
     # Turn the result down instead of clipping it, which would change the noise level
     peak = noisy.abs().max()

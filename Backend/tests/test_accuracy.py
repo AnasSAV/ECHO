@@ -11,7 +11,8 @@ import pytest
 import soundfile as sf
 import torch
 
-from app.api.routes import attention, emotions, saliency
+from app.api import common
+from app.api.routes import attention, inferences, saliency
 from app.core.settings import settings
 from app.services import dataset_service, metrics, saliency_service as sal, whisper_analysis as wa
 from app.services import model_loader_service as mls
@@ -110,7 +111,7 @@ async def test_ravdess_labels_are_compared_in_the_models_terms(client, tmp_path,
     (folder / "ravdess_subset_metadata.csv").write_text(f"filename,emotion\nb.wav,{label}\n")
     monkeypatch.setitem(dataset_service.DATASET_PATHS, "ravdess", folder / "ravdess_subset_metadata.csv")
     monkeypatch.setitem(dataset_service.DATASET_BASE_DIRS, "ravdess", folder)
-    monkeypatch.setattr(emotions, "predict_emotion_wave2vec", lambda path: {
+    monkeypatch.setitem(inferences.MODEL_FUNCTIONS, "wav2vec2", lambda path: {
         "predicted_emotion": "fear", "probabilities": {"fear": 0.6, "happy": 0.4}, "confidence": 0.6})
     for _ in range(2):  # computed, then cached
         body = (await client.post("/inferences/wav2vec2-detailed", json={
@@ -122,12 +123,12 @@ async def test_ravdess_labels_are_compared_in_the_models_terms(client, tmp_path,
 
 async def test_failed_emotion_prediction_is_an_error(client, tmp_path, monkeypatch):
     (tmp_path / "x.wav").write_bytes(b"failing clip")
-    monkeypatch.setattr(emotions, "resolve_file", lambda dataset, name, sid=None: tmp_path / name)
+    monkeypatch.setattr(common, "resolve_file", lambda dataset, name, sid=None: tmp_path / name)
 
     def fail(path):
         raise RuntimeError("model broke")
 
-    monkeypatch.setattr(emotions, "predict_emotion_wave2vec", fail)
+    monkeypatch.setitem(inferences.MODEL_FUNCTIONS, "wav2vec2", fail)
     r = await client.post("/inferences/wav2vec2-detailed", json={
         "dataset": "common-voice", "dataset_file": "x.wav", "include_attention": False})
     assert r.status_code == 500 and "model broke" in r.json()["detail"]
@@ -163,13 +164,13 @@ def test_length_is_kept_when_there_are_too_few_clips():
 
 @pytest.mark.models
 def test_whisper_embedding_ignores_padding(speechlike_wav):
-    bundle = mls.get_whisper(mls._whisper_id("base"))
+    bundle = mls.whisper_for("whisper-base")
     audio = wa.load_audio_16k(speechlike_wav)
     with torch.no_grad():
         hidden = bundle.model.model.encoder(bundle.features(audio)).last_hidden_state[0]
     n = int(np.ceil(len(audio) / SR * 50))
     expected = hidden[:n].mean(dim=0).cpu().numpy()
-    np.testing.assert_allclose(mls.extract_whisper_embeddings(str(speechlike_wav), "base"), expected, atol=1e-4)
+    np.testing.assert_allclose(mls.extract_whisper_embeddings(str(speechlike_wav), "whisper-base"), expected, atol=1e-4)
 
 
 # --- Word times and attention ---------------------------------------------------------
@@ -178,7 +179,7 @@ def test_whisper_embedding_ignores_padding(speechlike_wav):
 def test_analysis_matches_the_transcript_and_covers_it_in_order():
     for clip in cv_clips(6):
         a = wa.analyse_whisper(clip)
-        assert a.text == mls.transcribe_whisper_base(str(clip)).strip()
+        assert a.text == mls.transcribe_whisper("whisper-base", str(clip)).strip()
         assert " ".join(w.text for w in a.words).split() == a.text.split()
         assert all(0 <= w.start <= w.end <= a.duration + 1e-6 for w in a.words)
         assert all(w.end <= nxt.start + 1e-6 for w, nxt in zip(a.words, a.words[1:]))
@@ -189,10 +190,10 @@ def test_analysis_detects_the_language_when_none_is_set(monkeypatch):
     monkeypatch.setattr(settings, "WHISPER_LANGUAGE", "")
     clip = cv_clips(3)[2]
     a = wa.analyse_whisper(clip)
-    tok = mls.get_whisper(mls._whisper_id("base")).processor.tokenizer
+    tok = mls.whisper_for("whisper-base").processor.tokenizer
     assert tok.convert_ids_to_tokens(a.decoder_ids[0, :4].tolist()) == [
         "<|startoftranscript|>", "<|en|>", "<|transcribe|>", "<|notimestamps|>"]
-    assert a.text == mls.transcribe_whisper_base(str(clip)).strip()
+    assert a.text == mls.transcribe_whisper("whisper-base", str(clip)).strip()
 
 
 @pytest.mark.models
@@ -210,7 +211,7 @@ def test_word_times_follow_the_audio(tmp_path):
 @pytest.mark.models
 def test_each_word_has_all_of_its_own_attention():
     clip = cv_clips(3)[2]
-    result = wa.attention_pairs(clip, "base", 2, 1)
+    result = wa.attention_pairs(clip, "whisper-base", 2, 1)
     n = len(result["word_chunks"])
     assert len(result["attention_pairs"]) == n * (n + 1) // 2  # itself and earlier words only
     totals = np.array(result["start_token_attention"])
@@ -229,9 +230,9 @@ def test_words_of_several_tokens_use_their_own_rows():
         if i is None:
             continue
         w = a.words[i]
-        tok = mls.get_whisper(mls._whisper_id("base")).processor.tokenizer
+        tok = mls.whisper_for("whisper-base").processor.tokenizer
         assert tok.decode(a.decoder_ids[0, w.first:w.last].tolist()).strip() == w.text
-        pair = next(p for p in wa.attention_pairs(clip, "base", 1, 0)["attention_pairs"]
+        pair = next(p for p in wa.attention_pairs(clip, "whisper-base", 1, 0)["attention_pairs"]
                     if p["from_index"] == p["to_index"] == i)
         block = a.self_attention[1][0][w.first:w.last, w.first:w.last].sum(dim=1).mean()
         assert pair["attention_weight"] == pytest.approx(float(block), abs=1e-4)
@@ -242,19 +243,19 @@ def test_words_of_several_tokens_use_their_own_rows():
 @pytest.mark.models
 def test_other_heads_methods_and_words_do_not_transcribe_again(monkeypatch):
     clip = str(cv_clips(3)[2])
-    first = wa.attention_pairs(clip, "base", 0, 0)
+    first = wa.attention_pairs(clip, "whisper-base", 0, 0)
 
     def fail(*args, **kwargs):
         raise AssertionError("the clip was transcribed again")
 
     monkeypatch.setattr(wa, "_analyse", fail)
-    assert wa.attention_pairs(clip, "base", 5, 7)["attention_pairs"] != first["attention_pairs"]
+    assert wa.attention_pairs(clip, "whisper-base", 5, 7)["attention_pairs"] != first["attention_pairs"]
     assert sal.generate_saliency(clip, "whisper-base", "gradient", 1)["words"] == first["word_chunks"]
 
 
 async def test_attention_errors_are_errors(client, tmp_path, monkeypatch):
     (tmp_path / "a.wav").write_bytes(b"attention clip")
-    monkeypatch.setattr(attention, "resolve_file", lambda dataset, name, sid=None: tmp_path / name)
+    monkeypatch.setattr(common, "resolve_file", lambda dataset, name, sid=None: tmp_path / name)
     body = {"model": "whisper-base", "dataset": "common-voice", "dataset_file": "a.wav"}
 
     def fail_with(error):
@@ -316,7 +317,7 @@ async def test_saliency_rejects_methods_that_do_not_suit_the_model(client):
 
 async def test_saliency_failures_are_errors(client, tmp_path, monkeypatch):
     (tmp_path / "a.wav").write_bytes(b"saliency clip")
-    monkeypatch.setattr(saliency, "resolve_file", lambda dataset, name, sid=None: tmp_path / name)
+    monkeypatch.setattr(common, "resolve_file", lambda dataset, name, sid=None: tmp_path / name)
 
     def fail(*args):
         raise wa.NoSpeechError("no speech")
@@ -359,7 +360,7 @@ def _random_drop(explained, segments, k, tries=8):
 @pytest.mark.models
 @pytest.mark.parametrize("method", sal.WHISPER_METHODS)
 def test_whisper_saliency_passes_a_deletion_test(method):
-    bundle = mls.get_whisper(mls._whisper_id("base"))
+    bundle = mls.whisper_for("whisper-base")
     top, random = [], []
     for clip in cv_clips(24)[::3]:
         with torch.no_grad():

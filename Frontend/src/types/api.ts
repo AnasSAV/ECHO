@@ -29,6 +29,12 @@ export interface Wav2Vec2Prediction {
   calibrated?: boolean;
 }
 
+export interface DiffStep {
+  kind: "equal" | "wrong" | "missing" | "extra";
+  reference: string | null;
+  predicted: string | null;
+}
+
 /** Metrics are null when there is no reference transcript to compare with. */
 export interface WhisperPrediction {
   predicted_transcript: string;
@@ -39,6 +45,11 @@ export interface WhisperPrediction {
   levenshtein_distance: number | null;
   exact_match: number | null;
   character_similarity: number | null;
+  wrong_words?: number | null;
+  missing_words?: number | null;
+  extra_words?: number | null;
+  /** Word by word comparison with the reference */
+  diff?: DiffStep[] | null;
   word_count_predicted: number;
   word_count_truth: number;
 }
@@ -56,12 +67,6 @@ export interface PerturbationResult {
   }>;
   success: boolean;
   error?: string;
-}
-
-interface CacheInfo {
-  cached_count: number;
-  missing_count: number;
-  cache_hit_rate: number;
 }
 
 /** POST /inferences/audio-frequency-batch */
@@ -91,7 +96,11 @@ export interface AudioFrequencyAnalysis {
     avg_duration: number;
     avg_tempo: number;
   };
-  cache_info: CacheInfo;
+  cache_info: {
+    cached_count: number;
+    missing_count: number;
+    cache_hit_rate: number;
+  };
 }
 
 /** POST /inferences/wav2vec2-batch */
@@ -111,7 +120,6 @@ export interface EmotionBatchAnalysis {
     dominant_count: number;
     dominant_percentage: number;
   };
-  cache_info: CacheInfo;
 }
 
 /** POST /inferences/whisper-batch */
@@ -124,5 +132,4 @@ export interface WhisperBatchAnalysis {
     unique_words: number;
     avg_words_per_file: number;
   };
-  cache_info: CacheInfo;
 }

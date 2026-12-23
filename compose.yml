@@ -24,6 +24,7 @@ services:
       REDIS_URL: redis://redis:6379/0
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
       PRELOAD_MODELS: ${PRELOAD_MODELS:-}
+      EXTRA_MODELS: ${EXTRA_MODELS:-}
       WHISPER_LANGUAGE: ${WHISPER_LANGUAGE-en}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
     volumes:

@@ -12,7 +12,7 @@ from .core.logging_config import configure_logging
 configure_logging()
 
 from .api.routes import session as session_routes, results as results_routes, inferences as inferences_routes, transcripts as transcripts_routes, emotions as emotions_routes, upload as upload_routes, health as health_routes
-from .api.routes import embeddings as embeddings_routes, audio_features as audio_features_routes, attention as attention_routes
+from .api.routes import embeddings as embeddings_routes, audio_features as audio_features_routes, attention as attention_routes, evaluation as evaluation_routes
 from .api.routes import datasets as datasets_routes, saliency as saliency_routes, perturbations as perturbations_routes, dataset_management as dataset_management_routes, debug as debug_routes
 
 
@@ -69,6 +69,7 @@ app.include_router(emotions_routes.router, tags=["Inferences"])
 app.include_router(embeddings_routes.router, tags=["Inferences"])
 app.include_router(audio_features_routes.router, tags=["Inferences"])
 app.include_router(attention_routes.router, tags=["Inferences"])
+app.include_router(evaluation_routes.router, tags=["Evaluation"])
 app.include_router(upload_routes.router, tags=["Upload"])
 app.include_router(dataset_management_routes.router, prefix="/upload", tags=["Dataset Management"])
 app.include_router(datasets_routes.router, tags=["Datasets"])

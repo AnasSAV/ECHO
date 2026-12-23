@@ -7,11 +7,18 @@ import { Slider } from "@/components/ui/slider"
 import { Badge } from "@/components/ui/badge"
 import { Checkbox } from "@/components/ui/checkbox"
 import { RangeSlider } from "@/components/ui/range-slider"
-import { Volume2, Scissors, Plus, Play, Zap, Loader2, CheckCircle, XCircle } from "lucide-react"
+import { AudioLines, Volume2, Scissors, Plus, Play, Zap, Loader2, CheckCircle, XCircle } from "lucide-react"
 import { WaveformViewer } from "../audio/WaveformViewer"
 import { postJson } from "@/lib/api"
+import { isTranscription } from "@/lib/models"
 import { audioReference, audioUrl, predictionToText, uploadUrl } from "@/lib/audioFiles"
 import type { PerturbationResult, UploadedFile } from "@/types/api"
+
+const FREQUENCY_PRESETS: { label: string; range: [number, number] }[] = [
+  { label: "Pitch of the voice", range: [0, 300] },
+  { label: "Vowels", range: [300, 3000] },
+  { label: "Consonants such as s and f", range: [3000, 8000] },
+]
 
 interface PerturbationToolsProps {
   selectedFile: UploadedFile | null;
@@ -31,6 +38,7 @@ export const PerturbationTools: React.FC<PerturbationToolsProps> = ({
   // Perturbation parameters
   const [noiseSnr, setNoiseSnr] = useState([20]) // dB between the clip and the noise
   const [maskRange, setMaskRange] = useState<[number, number]>([20, 40])
+  const [frequencyRange, setFrequencyRange] = useState<[number, number]>([1000, 2000]) // Hz
   const [pitchShift, setPitchShift] = useState([2])
   const [timeStretch, setTimeStretch] = useState([110]) // 110% = 1.1x
   
@@ -38,6 +46,7 @@ export const PerturbationTools: React.FC<PerturbationToolsProps> = ({
   const [selectedPerturbations, setSelectedPerturbations] = useState({
     noise: false,
     timeMasking: false,
+    frequencyMasking: false,
     pitchShift: false,
     timeStretch: false,
   })
@@ -99,6 +108,16 @@ export const PerturbationTools: React.FC<PerturbationToolsProps> = ({
         });
       }
       
+      if (selectedPerturbations.frequencyMasking) {
+        perturbations.push({
+          type: "frequency_masking",
+          params: {
+            mask_freq_start: frequencyRange[0],
+            mask_freq_end: frequencyRange[1]
+          }
+        });
+      }
+
       if (selectedPerturbations.pitchShift) {
         perturbations.push({
           type: "pitch_shift",
@@ -278,6 +297,51 @@ export const PerturbationTools: React.FC<PerturbationToolsProps> = ({
             )}
           </div>
 
+          {/* Frequency Masking Perturbation */}
+          <div className="space-y-3 p-3 border rounded-lg">
+            <div className="flex items-center space-x-2">
+              <Checkbox
+                id="frequency-checkbox"
+                checked={selectedPerturbations.frequencyMasking}
+                onCheckedChange={() => handlePerturbationToggle('frequencyMasking')}
+                className="border-blue-400 data-[state=checked]:bg-blue-600 data-[state=checked]:border-blue-600"
+              />
+              <AudioLines className="h-4 w-4 text-blue-600" />
+              <label htmlFor="frequency-checkbox" className="text-sm font-medium">
+                Apply Frequency Masking
+              </label>
+            </div>
+
+            {selectedPerturbations.frequencyMasking && (
+              <div className="space-y-3 pl-6">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs">Frequencies to remove</span>
+                  <Badge variant="outline" className="text-xs border-blue-300 text-blue-700">
+                    {frequencyRange[0]} - {frequencyRange[1]} Hz
+                  </Badge>
+                </div>
+                <RangeSlider
+                  value={frequencyRange}
+                  onValueChange={setFrequencyRange}
+                  min={0}
+                  max={8000}
+                  step={100}
+                  minStepsBetweenThumbs={1}
+                  className="w-full"
+                  formatLabel={(value) => `${value} Hz`}
+                />
+                <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                  <span>For example</span>
+                  {FREQUENCY_PRESETS.map(({ label, range }) => (
+                    <Button key={label} type="button" size="sm" variant="outline" className="h-6 px-2 text-[11px]" onClick={() => setFrequencyRange(range)}>
+                      {label}
+                    </Button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+
           {/* Pitch Shift Perturbation */}
           <div className="space-y-3 p-3 border rounded-lg">
             <div className="flex items-center space-x-2">
@@ -319,7 +383,7 @@ export const PerturbationTools: React.FC<PerturbationToolsProps> = ({
           </div>
 
           {/* Time Stretch Perturbation - Hidden for Whisper models */}
-          {!model?.includes('whisper') && (
+          {!isTranscription(model) && (
             <div className="space-y-3 p-3 border rounded-lg">
               <div className="flex items-center space-x-2">
                 <Checkbox

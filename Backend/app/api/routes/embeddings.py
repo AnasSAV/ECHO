@@ -7,7 +7,7 @@ import librosa
 import numpy as np
 from fastapi import APIRouter, Body, HTTPException, Request
 
-from app.api.common import get_session_id, upload_path_or_404
+from app.api.common import audio_path_or_404, get_session_id, model_or_400
 from app.core.cache_keys import file_fingerprint
 from app.core.redis import cache_result, get_result
 from app.services.dataset_service import resolve_file
@@ -17,6 +17,7 @@ from app.services.model_loader_service import (
     reduce_dimensions,
     remove_length,
 )
+from app.services.model_registry import is_transcription
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -43,6 +44,7 @@ async def extract_embeddings_endpoint(
     
     if not model or not dataset or not files:
         raise HTTPException(status_code=400, detail="Model, dataset, and files are required")
+    model_or_400(model)
     
     session_id = get_session_id(http_request)
     logger.info(f"Extracting embeddings for {len(files)} files with model {model}")
@@ -84,7 +86,7 @@ async def extract_embeddings_endpoint(
     length_removed = False
     if reduction_method and len(embeddings_list) > 1:
         try:
-            if model.startswith("whisper"):
+            if is_transcription(model):
                 durations = await asyncio.to_thread(lambda: [librosa.get_duration(path=p) for p in paths])
                 embeddings_list, length_removed = remove_length(embeddings_list, durations)
             reduced_embeddings = await asyncio.to_thread(
@@ -137,13 +139,8 @@ async def get_or_compute_embedding(model: str, resolved_path: Path) -> np.ndarra
         logger.info(f"Using cached embeddings for {resolved_path}")
         return np.array(cached_embeddings.get("embedding"))
     
-    if model.startswith("whisper"):
-        model_size = "base" if "base" in model else "large"
-        embedding = await asyncio.to_thread(extract_whisper_embeddings, str(resolved_path), model_size)
-    elif model == "wav2vec2":
-        embedding = await asyncio.to_thread(extract_wav2vec2_embeddings, str(resolved_path))
-    else:
-        raise ValueError(f"Embedding extraction not supported for model: {model}")
+    extract = extract_whisper_embeddings if is_transcription(model) else extract_wav2vec2_embeddings
+    embedding = await asyncio.to_thread(extract, str(resolved_path), model)
     
     await cache_result(model, cache_key, {"embedding": embedding.tolist()}, ttl=24*60*60)
     logger.info(f"Cached embeddings for {resolved_path}")
@@ -169,28 +166,8 @@ async def extract_single_embedding_endpoint(
     if not model:
         raise HTTPException(status_code=400, detail="Model is required")
     
-    session_id = get_session_id(http_request)
-    
-    # Resolve file path
-    resolved_path = None
-    if file_path:
-        resolved_path = upload_path_or_404(file_path)
-    elif dataset and dataset_file:
-        try:
-            resolved_path = resolve_file(dataset, dataset_file, session_id)
-        except (FileNotFoundError, ValueError) as e:
-            raise HTTPException(status_code=404, detail=str(e))
-    else:
-        raise HTTPException(
-            status_code=400,
-            detail="Missing audio reference. Provide either 'file_path' or 'dataset' + 'dataset_file'."
-        )
-    
-    if not resolved_path.exists():
-        raise HTTPException(status_code=404, detail="Audio file not found")
-    
-    if not (model.startswith("whisper") or model == "wav2vec2"):
-        raise HTTPException(status_code=400, detail=f"Embedding extraction not supported for model: {model}")
+    model_or_400(model)
+    resolved_path = audio_path_or_404(http_request, file_path, dataset, dataset_file)
     embedding = await get_or_compute_embedding(model, resolved_path)
     
     return {

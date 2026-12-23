@@ -1,4 +1,5 @@
 """Health check wiring and logging hygiene."""
+from types import SimpleNamespace
 import logging
 
 from redis.exceptions import ConnectionError as RedisConnectionError
@@ -65,7 +66,7 @@ def test_models_are_not_loaded_at_import():
     import sys
     code = (
         "import app.main, app.services.model_loader_service as m;"
-        "assert m._emotion_bundle is None and not m._whisper_bundles;"
+        "assert not m._emotion_bundles and not m._whisper_bundles;"
         "print('lazy')"
     )
     out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120,
@@ -99,10 +100,13 @@ def test_whisper_decodes_in_configured_language(monkeypatch):
     from app.services import model_loader_service as mls
 
     bundle = mls.WhisperBundle.__new__(mls.WhisperBundle)  # no weights needed
+    bundle.model = SimpleNamespace(generation_config=SimpleNamespace(is_multilingual=True))
     monkeypatch.setattr(mls.settings, "WHISPER_LANGUAGE", "en")
     assert bundle.generate_kwargs == {"task": "transcribe", "language": "en"}
     monkeypatch.setattr(mls.settings, "WHISPER_LANGUAGE", "")
     assert bundle.generate_kwargs == {"task": "transcribe"}
+    bundle.model.generation_config.is_multilingual = False  # these refuse both options
+    assert bundle.generate_kwargs == {}
 
 
 def test_sweeper_starts_and_stops_with_the_app(monkeypatch):

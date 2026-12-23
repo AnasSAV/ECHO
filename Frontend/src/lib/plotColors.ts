@@ -1,3 +1,4 @@
+import { isEmotion, isTranscription } from "./models";
 import { rowFilename, rowId, rowValue, type DatasetRow } from "./datasetRows";
 
 /** What the points of the embedding plot can be coloured by. */
@@ -42,6 +43,8 @@ const NOT_FOR_COLOR = new Set(["id", "path", "file", "filepath", "filename", "te
 const MAX_GROUPS = 24;
 
 export const PREDICTION = "prediction";
+export const CORRECTNESS = "correctness";
+export const WORD_ERRORS = "word_errors";
 export const NO_COLOR = "none";
 
 const capitalised = (text: string) => text.charAt(0).toUpperCase() + text.slice(1).replace(/_/g, " ");
@@ -52,8 +55,8 @@ function distinctValues(rows: DatasetRow[], column: string): Set<string> {
 
 const isNumeric = (values: Set<string>) => [...values].every(value => Number.isFinite(Number(value)));
 
-/** Metadata columns worth colouring by: they differ between files, without being unique to each. */
-export function colorOptions(rows: DatasetRow[], model: string): ColorOption[] {
+/** What the points can be coloured by. Of the metadata, columns that differ between files without being unique to each. */
+export function colorOptions(rows: DatasetRow[], model: string, hasResults = false): ColorOption[] {
   const columns = [...new Set(rows.flatMap(row => Object.keys(row)))].filter(column => {
     if (NOT_FOR_COLOR.has(column)) return false;
     const values = distinctValues(rows, column);
@@ -61,7 +64,9 @@ export function colorOptions(rows: DatasetRow[], model: string): ColorOption[] {
   });
   return [
     { id: NO_COLOR, label: "One colour" },
-    ...(model === "wav2vec2" ? [{ id: PREDICTION, label: "Predicted emotion" }] : []),
+    ...(isEmotion(model) ? [{ id: PREDICTION, label: "Predicted emotion" }] : []),
+    ...(hasResults ? [{ id: CORRECTNESS, label: "Correct or wrong" }] : []),
+    ...(hasResults && isTranscription(model) ? [{ id: WORD_ERRORS, label: "Word error rate" }] : []),
     ...columns.map(column => ({ id: column, label: capitalised(column) })),
   ];
 }
@@ -104,9 +109,34 @@ function groupsOf(label: string, valueOf: Record<string, string>): Coloring {
   return { kind: "groups", label, groups, groupOf };
 }
 
+// Colours that mean right and wrong here, with shapes that tell them apart without colour
+const RESULT_STYLES: Record<string, Pick<ColorGroup, "color" | "symbol">> = {
+  right: { color: "#0aac23", symbol: "circle" },
+  wrong: { color: "#dc3c3d", symbol: "x" },
+};
+
+/** `errors` says per file name how wrong the prediction is: 0 is right. Files not scored yet stay grey. */
+function correctness(label: string, rows: DatasetRow[], errors: Record<string, number>, transcripts: boolean): Coloring {
+  const names = transcripts ? ["No errors", "With errors"] : ["Correct", "Wrong"];
+  const groupOf: Record<string, number> = {};
+  rows.map(rowFilename).forEach(file => {
+    if (file in errors) groupOf[file] = errors[file] === 0 ? 0 : 1;
+  });
+  const count = (group: number) => Object.values(groupOf).filter(g => g === group).length;
+  return {
+    kind: "groups", label, groupOf,
+    groups: [{ name: names[0], ...RESULT_STYLES.right, count: count(0) }, { name: names[1], ...RESULT_STYLES.wrong, count: count(1) }],
+  };
+}
+
 /** Colours for the files of a dataset, or null for a single colour. */
-export function coloringFor(option: ColorOption | undefined, rows: DatasetRow[], predictions: Record<string, string>): Coloring | null {
+export function coloringFor(
+  option: ColorOption | undefined, rows: DatasetRow[], predictions: Record<string, string>,
+  errors: Record<string, number> = {}, transcripts = false,
+): Coloring | null {
   if (!option || option.id === NO_COLOR) return null;
+  if (option.id === CORRECTNESS) return correctness(option.label, rows, errors, transcripts);
+  if (option.id === WORD_ERRORS) return { kind: "scale", label: option.label, valueOf: errors };
   const text: Record<string, string> = {};
   rows.forEach(row => {
     const value = option.id === PREDICTION ? predictions[rowId(row)] : rowValue(row, [option.id]);

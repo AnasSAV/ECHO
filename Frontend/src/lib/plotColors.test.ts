@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { coloringFor, colorOptions, defaultColor, PREDICTION } from "./plotColors";
+import { coloringFor, colorOptions, CORRECTNESS, defaultColor, PREDICTION, WORD_ERRORS } from "./plotColors";
 
 const rows = Array.from({ length: 30 }, (_, i) => ({
   filename: `dir/${i}.wav`,
@@ -40,5 +40,17 @@ describe("plot colours", () => {
   it("uses a scale for measurements", () => {
     const coloring = coloringFor(option("duration"), rows, {});
     expect(coloring).toMatchObject({ kind: "scale", valueOf: { "7.wav": 1 } });
+  });
+
+  it("colours by result once there are results", () => {
+    const ids = (model: string, hasResults: boolean) => colorOptions(rows, model, hasResults).map(o => o.id);
+    expect(ids("whisper-base", false)).not.toContain(CORRECTNESS);
+    expect(ids("whisper-base", true)).toEqual(expect.arrayContaining([CORRECTNESS, WORD_ERRORS]));
+    expect(ids("wav2vec2", true)).not.toContain(WORD_ERRORS);
+    const coloring = coloringFor(option(CORRECTNESS), rows, {}, { "0.wav": 0, "1.wav": 0.5 }, true);
+    if (coloring?.kind !== "groups") throw new Error("expected groups");
+    expect(coloring.groups.map(g => [g.name, g.count])).toEqual([["No errors", 1], ["With errors", 1]]);
+    expect(coloring.groupOf["1.wav"]).toBe(1);
+    expect(coloring.groupOf["2.wav"]).toBeUndefined();
   });
 });
