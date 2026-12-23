@@ -4,7 +4,8 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Eye, Download, Loader2 } from "lucide-react";
 import { useState, useEffect, useRef, useMemo } from "react";
-import { API_BASE } from '@/lib/api';
+import { postJson } from "@/lib/api";
+import { audioReference, audioUrl as audioUrlFor, type AudioSelection } from "@/lib/audioFiles";
 
 interface SaliencySegment {
   start_time: number;
@@ -24,10 +25,9 @@ interface SaliencyData {
 }
 
 interface SaliencyVisualizationProps {
-  selectedFile?: any;
+  selectedFile?: AudioSelection;
   model?: string;
   dataset?: string;
-  originalDataset?: string;
 }
 
 interface StaticWaveformProps {
@@ -47,7 +47,7 @@ const StaticWaveform = ({ audioUrl, duration }: StaticWaveformProps) => {
       setLoading(true);
       try {
         // Create audio context for waveform analysis
-        const audioContext = new (window.AudioContext || (window as any).webkitAudioContext)();
+        const audioContext = new AudioContext();
         
         // Fetch audio data
         const response = await fetch(audioUrl, {
@@ -158,7 +158,7 @@ const StaticWaveform = ({ audioUrl, duration }: StaticWaveformProps) => {
   );
 };
 
-export const SaliencyVisualization = ({ selectedFile, model, dataset, originalDataset }: SaliencyVisualizationProps) => {
+export const SaliencyVisualization = ({ selectedFile, model, dataset }: SaliencyVisualizationProps) => {
   const [saliencyData, setSaliencyData] = useState<SaliencyData | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -170,133 +170,37 @@ export const SaliencyVisualization = ({ selectedFile, model, dataset, originalDa
   const [clipPercent, setClipPercent] = useState(95); // 80..99
   const [hover, setHover] = useState<{ x: number; t: number; v: number } | null>(null);
   
-  // Generate audio URL for waveform display
-  const audioUrl = useMemo(() => {
-    if (!selectedFile) return '';
-    
-    // Check if this is an uploaded file
-    const isUploadedFile = typeof selectedFile === 'object' && selectedFile.file_path && (
-      selectedFile.file_path.includes('uploads/') || 
-      selectedFile.file_path.startsWith('uploads/') ||
-      selectedFile.message === "Perturbed file" ||
-      selectedFile.message === "File uploaded successfully" ||
-      selectedFile.message === "File uploaded and processed successfully"
-    ) && selectedFile.message !== "Selected from embeddings" && selectedFile.message !== "Selected from dataset";
-    
-    if (isUploadedFile) {
-      // This is an uploaded file, use the upload endpoint
-      return `${API_BASE}/upload/file/${selectedFile.file_id}`;
-    }
-    
-    // Use original dataset if available and it's a real dataset
-    const datasetToUse = originalDataset && originalDataset !== "custom" ? originalDataset : dataset;
-    
-    if (datasetToUse && datasetToUse !== 'custom') {
-      const filename = typeof selectedFile === 'string' 
-        ? selectedFile 
-        : selectedFile?.filename;
-      if (filename) {
-        // Both built-in and custom datasets use the same route pattern
-        return `${API_BASE}/${encodeURIComponent(datasetToUse)}/file/${encodeURIComponent(filename)}`;
-      }
-    } else if (typeof selectedFile === 'object' && selectedFile.file_path) {
-      // Fallback for uploaded files
-      return `${API_BASE}/upload/file/${selectedFile.file_path.split('/').pop()}`;
-    }
-    
-    return '';
-  }, [selectedFile, dataset, originalDataset]);
-
-  const fetchSaliencyData = async () => {
-    if (!selectedFile || !model) return;
-    
-    setLoading(true);
-    setError(null);
-    
-    try {
-      // Send through the selected model so backend can infer base vs large
-      const backendModel = model;
-
-      // Determine which dataset to use for request
-      // Use original dataset if available and it's a real dataset
-      const datasetToUse = originalDataset && originalDataset !== "custom" ? originalDataset : dataset;
-
-      // Generate unique request identifier to prevent stale results
-      const fileIdentifier = datasetToUse && datasetToUse !== 'custom' 
-        ? `${datasetToUse}_${selectedFile?.filename || selectedFile}` 
-        : `custom_${selectedFile?.file_path || selectedFile?.file_id}`;
-      
-      const requestBody: any = {
-        model: backendModel,
-        method: selectedMethod,
-        no_cache: true, // Always regenerate to ensure fresh results per file
-        _file_id: fileIdentifier, // Add for debugging
-      };
-
-      // Check if this is an uploaded file
-      const isUploadedFile = typeof selectedFile === 'object' && selectedFile.file_path && (
-        selectedFile.file_path.includes('uploads/') || 
-        selectedFile.file_path.startsWith('uploads/') ||
-        selectedFile.message === "Perturbed file" ||
-        selectedFile.message === "File uploaded successfully" ||
-        selectedFile.message === "File uploaded and processed successfully"
-      ) && selectedFile.message !== "Selected from embeddings" && selectedFile.message !== "Selected from dataset";
-
-      if (isUploadedFile) {
-        // This is an uploaded file, use file_path
-        requestBody.file_path = selectedFile.file_path;
-      } else if (datasetToUse && datasetToUse !== 'custom') {
-        // This is a dataset file (built-in or custom dataset)
-        const dsFilename = typeof selectedFile === 'string' 
-          ? selectedFile 
-          : (selectedFile?.filename as string | undefined);
-        if (!dsFilename) {
-          throw new Error('No dataset file selected.');
-        }
-        requestBody.dataset = datasetToUse;
-        requestBody.dataset_file = dsFilename;
-      } else {
-        // Fallback for generic "custom" case (uploaded files)
-        if (typeof selectedFile === 'object' && (selectedFile.file_path || selectedFile.file_id)) {
-          if (!selectedFile.file_path) {
-            throw new Error('Selected upload has no file_path.');
-          }
-          requestBody.file_path = selectedFile.file_path;
-        } else {
-          throw new Error('Invalid file selection or missing file information.');
-        }
-      }
-
-      const response = await fetch(`${API_BASE}/saliency/generate`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify(requestBody),
-      });
-
-      if (!response.ok) {
-        let detail = '';
-        try {
-          const err = await response.json();
-          detail = err?.detail || '';
-        } catch {
-          // Body wasn't JSON: fall back to the status code
-        }
-        throw new Error(detail || `HTTP error! status: ${response.status}`);
-      }
-
-      const data = await response.json();
-      setSaliencyData(data);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to fetch saliency data');
-    } finally {
-      setLoading(false);
-    }
-  };
+  const audioUrl = audioUrlFor(selectedFile, dataset);
+  // Raising this repeats the request for the same file
+  const [refreshCount, setRefreshCount] = useState(0);
 
   useEffect(() => {
-    fetchSaliencyData();
-  }, [selectedFile, model, selectedMethod]);
+    setSaliencyData(null);
+    setError(null);
+    const reference = audioReference(selectedFile, dataset);
+    if (!reference || !model) {
+      setLoading(false);
+      return;
+    }
+
+    const controller = new AbortController();
+    const { signal } = controller;
+    setLoading(true);
+    postJson<SaliencyData>("/saliency/generate", { model, method: selectedMethod, no_cache: true, ...reference }, signal)
+      .then(data => {
+        if (!signal.aborted) setSaliencyData(data);
+      })
+      .catch(err => {
+        if (signal.aborted) return;
+        console.error("Failed to load saliency:", err);
+        setError(err instanceof Error ? err.message : 'Failed to fetch saliency data');
+      })
+      .finally(() => {
+        if (!signal.aborted) setLoading(false);
+      });
+
+    return () => controller.abort();
+  }, [selectedFile, model, dataset, selectedMethod, refreshCount]);
 
   // Draw heatmap when series updates
   useEffect(() => {
@@ -453,7 +357,7 @@ export const SaliencyVisualization = ({ selectedFile, model, dataset, originalDa
                   <SelectItem value="shap">SHAP</SelectItem>
                 </SelectContent>
               </Select>
-              <Button size="sm" variant="outline" className="h-6" onClick={fetchSaliencyData} disabled={loading}>
+              <Button size="sm" variant="outline" className="h-6" onClick={() => setRefreshCount(count => count + 1)} disabled={loading}>
                 {loading ? <Loader2 className="h-3 w-3 animate-spin" /> : <Download className="h-3 w-3" />}
               </Button>
             </div>

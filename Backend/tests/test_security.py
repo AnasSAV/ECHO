@@ -15,7 +15,7 @@ This module contains comprehensive security tests covering:
 
 import pytest
 import asyncio
-from httpx import AsyncClient
+from httpx import ASGITransport, AsyncClient
 from unittest.mock import Mock, patch
 from fastapi.testclient import TestClient
 from app.main import app
@@ -33,7 +33,7 @@ class TestAuthenticationSecurity:
     @pytest.mark.asyncio
     async def test_unauthorized_access_blocked(self):
         """Test that unauthorized requests are properly blocked."""
-        async with AsyncClient(app=app, base_url="http://test") as client:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
             # Test unauthorized access to protected endpoints
             protected_endpoints = [
                 "/admin/users",
@@ -48,7 +48,7 @@ class TestAuthenticationSecurity:
     @pytest.mark.asyncio
     async def test_session_token_validation(self):
         """Test session token validation and expiration."""
-        async with AsyncClient(app=app, base_url="http://test") as client:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
             # Test with invalid session token
             invalid_tokens = [
                 "invalid_token_123",
@@ -66,7 +66,7 @@ class TestAuthenticationSecurity:
     @pytest.mark.asyncio
     async def test_brute_force_protection(self):
         """Test protection against brute force attacks."""
-        async with AsyncClient(app=app, base_url="http://test") as client:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
             # Simulate multiple failed login attempts
             for i in range(10):
                 response = await client.post("/login", json={
@@ -83,7 +83,7 @@ class TestInputValidationSecurity:
     @pytest.mark.asyncio
     async def test_malicious_input_sanitization(self):
         """Test that malicious inputs are properly sanitized."""
-        async with AsyncClient(app=app, base_url="http://test") as client:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
             malicious_inputs = [
                 "<script>alert('xss')</script>",
                 "'; DROP TABLE users; --",
@@ -113,7 +113,7 @@ class TestInputValidationSecurity:
     @pytest.mark.asyncio
     async def test_file_path_traversal_prevention(self):
         """Test prevention of directory traversal attacks."""
-        async with AsyncClient(app=app, base_url="http://test") as client:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
             path_traversal_attempts = [
                 "../../../etc/passwd",
                 "..\\..\\windows\\system32\\config\\sam",
@@ -129,7 +129,7 @@ class TestInputValidationSecurity:
     @pytest.mark.asyncio
     async def test_large_payload_handling(self):
         """Test handling of unusually large payloads."""
-        async with AsyncClient(app=app, base_url="http://test") as client:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
             # Test with large JSON payload (reasonable size for testing)
             large_data = {"user_data": "A" * 5000}  # 5KB payload
             
@@ -144,7 +144,7 @@ class TestDataProtectionSecurity:
     @pytest.mark.asyncio
     async def test_sensitive_data_not_exposed(self):
         """Test that sensitive data is not exposed in responses."""
-        async with AsyncClient(app=app, base_url="http://test") as client:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
             response = await client.get("/health")
             
             if response.status_code == 200:
@@ -161,7 +161,7 @@ class TestDataProtectionSecurity:
     @pytest.mark.asyncio
     async def test_error_message_information_disclosure(self):
         """Test that error messages don't reveal sensitive information."""
-        async with AsyncClient(app=app, base_url="http://test") as client:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
             # Trigger various error conditions
             error_endpoints = [
                 ("/nonexistent/endpoint", 404),
@@ -181,7 +181,7 @@ class TestDataProtectionSecurity:
     @pytest.mark.asyncio
     async def test_data_encryption_in_transit(self):
         """Test that sensitive data transmission is secure."""
-        async with AsyncClient(app=app, base_url="http://test") as client:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
             # Test session endpoint
             response = await client.get("/session")
             
@@ -206,7 +206,7 @@ class TestAPISecurityMeasures:
     @pytest.mark.asyncio
     async def test_rate_limiting_simulation(self):
         """Test rate limiting behavior simulation."""
-        async with AsyncClient(app=app, base_url="http://test") as client:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
             # Simulate moderate number of requests
             responses = []
             for i in range(5):  # Reduced number of requests
@@ -223,7 +223,7 @@ class TestAPISecurityMeasures:
     @pytest.mark.asyncio
     async def test_cors_headers_validation(self):
         """Test CORS headers are properly configured."""
-        async with AsyncClient(app=app, base_url="http://test") as client:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
             # Test OPTIONS request
             response = await client.options("/health")
             
@@ -238,7 +238,7 @@ class TestAPISecurityMeasures:
     @pytest.mark.asyncio
     async def test_http_methods_restriction(self):
         """Test that only allowed HTTP methods are accepted."""
-        async with AsyncClient(app=app, base_url="http://test") as client:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
             # Test various HTTP methods on health endpoint
             get_response = await client.get("/health")
             
@@ -263,7 +263,7 @@ class TestFileUploadSecurity:
     @pytest.mark.asyncio
     async def test_file_type_validation(self):
         """Test that only allowed file types are accepted."""
-        async with AsyncClient(app=app, base_url="http://test") as client:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
             # Test with various file types
             malicious_files = [
                 ("malicious.exe", b"MZ\x90\x00", "application/octet-stream"),
@@ -282,7 +282,7 @@ class TestFileUploadSecurity:
     @pytest.mark.asyncio
     async def test_file_size_limits(self):
         """Test file size limits are enforced."""
-        async with AsyncClient(app=app, base_url="http://test") as client:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
             # Create a moderately large file content for testing (1MB)
             large_content = b"A" * (1024 * 1024)  # 1MB
             
@@ -296,7 +296,7 @@ class TestFileUploadSecurity:
     @pytest.mark.asyncio
     async def test_filename_sanitization(self):
         """Test that filenames are properly sanitized."""
-        async with AsyncClient(app=app, base_url="http://test") as client:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
             dangerous_filenames = [
                 "../../../etc/passwd.wav",
                 "..\\..\\windows\\system32\\test.wav",
@@ -331,7 +331,7 @@ class TestSessionSecurity:
     @pytest.mark.asyncio
     async def test_session_fixation_prevention(self):
         """Test prevention of session fixation attacks."""
-        async with AsyncClient(app=app, base_url="http://test") as client:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
             # Get initial session
             response1 = await client.get("/session")
             initial_cookies = response1.cookies
@@ -346,7 +346,7 @@ class TestSessionSecurity:
     @pytest.mark.asyncio
     async def test_session_timeout_behavior(self):
         """Test session timeout and cleanup behavior."""
-        async with AsyncClient(app=app, base_url="http://test") as client:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
             # Create session
             response = await client.get("/session")
             
@@ -358,7 +358,7 @@ class TestSessionSecurity:
     @pytest.mark.asyncio
     async def test_concurrent_session_handling(self):
         """Test handling of concurrent sessions."""
-        async with AsyncClient(app=app, base_url="http://test") as client:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
             # Create multiple concurrent sessions
             tasks = []
             for i in range(5):
@@ -378,7 +378,7 @@ class TestXSSPrevention:
     @pytest.mark.asyncio
     async def test_reflected_xss_prevention(self):
         """Test prevention of reflected XSS attacks."""
-        async with AsyncClient(app=app, base_url="http://test") as client:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
             xss_payloads = [
                 "<script>alert('xss')</script>",
                 "<img src=x onerror=alert('xss')>",
@@ -399,7 +399,7 @@ class TestXSSPrevention:
     @pytest.mark.asyncio
     async def test_stored_xss_prevention(self):
         """Test prevention of stored XSS attacks."""
-        async with AsyncClient(app=app, base_url="http://test") as client:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
             xss_payload = "<script>alert('stored_xss')</script>"
             
             # Attempt to store XSS payload via session endpoint
@@ -422,7 +422,7 @@ class TestCSRFProtection:
     @pytest.mark.asyncio
     async def test_csrf_token_validation(self):
         """Test CSRF token validation for state-changing operations."""
-        async with AsyncClient(app=app, base_url="http://test") as client:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
             # Test POST requests to existing endpoint
             response = await client.post("/session", json={"data": "test"})
             
@@ -432,7 +432,7 @@ class TestCSRFProtection:
     @pytest.mark.asyncio
     async def test_same_origin_policy(self):
         """Test same-origin policy enforcement."""
-        async with AsyncClient(app=app, base_url="http://test") as client:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
             # Test with various Origin headers
             malicious_origins = [
                 "http://evil.com",
@@ -454,7 +454,7 @@ class TestCSRFProtection:
 @pytest.mark.asyncio
 async def test_security_headers_presence():
     """Test that important security headers are present."""
-    async with AsyncClient(app=app, base_url="http://test") as client:
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         response = await client.get("/health")
         
         if response.status_code == 200:
@@ -480,7 +480,7 @@ async def test_security_headers_presence():
 @pytest.mark.asyncio 
 async def test_information_disclosure_prevention():
     """Test prevention of information disclosure through various vectors."""
-    async with AsyncClient(app=app, base_url="http://test") as client:
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         # Test server header disclosure
         response = await client.get("/health")
         

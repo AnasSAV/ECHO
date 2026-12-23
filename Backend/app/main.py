@@ -1,4 +1,7 @@
+import asyncio
 import os
+import threading
+from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from .core.session import SessionMiddleware
@@ -8,10 +11,29 @@ from .core.logging_config import configure_logging
 
 configure_logging()
 
-from .api.routes import session as session_routes, results as results_routes, inferences as inferences_routes, upload as upload_routes, health as health_routes
+from .api.routes import session as session_routes, results as results_routes, inferences as inferences_routes, transcripts as transcripts_routes, emotions as emotions_routes, upload as upload_routes, health as health_routes
+from .api.routes import embeddings as embeddings_routes, audio_features as audio_features_routes, attention as attention_routes
 from .api.routes import datasets as datasets_routes, saliency as saliency_routes, perturbations as perturbations_routes, dataset_management as dataset_management_routes, debug as debug_routes
 
-app = FastAPI(title="ECHO API")
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    names = [n.strip() for n in settings.PRELOAD_MODELS.split(",") if n.strip()]
+    if names:
+        # In the background: the server answers requests while the models load
+        from .services.model_loader_service import preload_models
+        threading.Thread(target=preload_models, args=(names,), name="preload-models", daemon=True).start()
+    sweeper = None
+    if settings.UPLOAD_SWEEP_INTERVAL_SECONDS > 0:
+        from .services.upload_cleanup import sweep_periodically
+        sweeper = asyncio.create_task(sweep_periodically(settings.UPLOAD_SWEEP_INTERVAL_SECONDS))
+    yield
+    if sweeper:
+        sweeper.cancel()
+
+
+app = FastAPI(title="ECHO API", lifespan=lifespan)
 
 # Configure CORS origins - default to common development origins if not set
 allowed_origins_env = os.getenv("ALLOWED_ORIGINS", "")
@@ -42,6 +64,11 @@ app.add_middleware(
 app.include_router(session_routes.router, tags=["Session"])
 app.include_router(results_routes.router, tags=["Results"])
 app.include_router(inferences_routes.router, tags=["Inferences"])
+app.include_router(transcripts_routes.router, tags=["Inferences"])
+app.include_router(emotions_routes.router, tags=["Inferences"])
+app.include_router(embeddings_routes.router, tags=["Inferences"])
+app.include_router(audio_features_routes.router, tags=["Inferences"])
+app.include_router(attention_routes.router, tags=["Inferences"])
 app.include_router(upload_routes.router, tags=["Upload"])
 app.include_router(dataset_management_routes.router, prefix="/upload", tags=["Dataset Management"])
 app.include_router(datasets_routes.router, tags=["Datasets"])

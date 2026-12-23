@@ -1,4 +1,5 @@
 import { useEffect, useState, useCallback, useMemo } from "react";
+import type { Data, Layout, PlotData, PlotMouseEvent, PlotSelectionEvent } from "plotly.js";
 import Plot from "./Plot";
 import { useEmbedding } from "../../contexts/EmbeddingContext";
 import { Button } from "@/components/ui/button";
@@ -10,7 +11,7 @@ import { ZoomIn, ZoomOut, RotateCcw, Layers3, Target } from "lucide-react";
 interface EmbeddingPlotProps {
   selectedMethod?: string;
   is3D?: boolean;
-  onPointSelect?: (filename: string, coordinates: number[]) => void;
+  onPointSelect?: (filename: string) => void;
   onAngleRangeSelect?: (selectedFiles: string[]) => void;
   selectedFile?: string | null;
   selectionMode?: 'box' | 'lasso';
@@ -19,11 +20,48 @@ interface EmbeddingPlotProps {
 
 type PlaneType = 'none' | 'xy' | 'xz' | 'yz';
 
+// Calculate angle between point and selected plane relative to origin (0,0,0)
+const calculateAngleToPlane = (x: number, y: number, z: number, plane: PlaneType): number => {
+  if (plane === 'none') return 0;
+  
+  const point = [x, y, z];
+  const origin = [0, 0, 0];
+  
+  // Calculate vector from origin to point
+  const vector = [x - origin[0], y - origin[1], z - origin[2]];
+  const vectorMagnitude = Math.sqrt(vector[0]**2 + vector[1]**2 + vector[2]**2);
+  
+  if (vectorMagnitude === 0) return 0; // Point at origin
+  
+  // Define plane normal vectors
+  let planeNormal: number[];
+  switch (plane) {
+    case 'xy': planeNormal = [0, 0, 1]; break; // Z axis (normal to XY plane)
+    case 'xz': planeNormal = [0, 1, 0]; break; // Y axis (normal to XZ plane)  
+    case 'yz': planeNormal = [1, 0, 0]; break; // X axis (normal to YZ plane)
+    default: planeNormal = [0, 0, 1]; break;
+  }
+  
+  // Calculate dot product
+  const dotProduct = vector[0] * planeNormal[0] + vector[1] * planeNormal[1] + vector[2] * planeNormal[2];
+  
+  // Calculate angle between vector and plane normal (0° = perpendicular to plane, 90° = in plane)
+  const angleToNormal = Math.acos(Math.abs(dotProduct) / vectorMagnitude) * (180 / Math.PI);
+  
+  // Convert to angle from plane (90° - angle to normal)
+  return 90 - angleToNormal;
+};
+
+// Raw file names of the clicked or selected points (their text is HTML-formatted).
+// The origin marker is a point too, but has no file.
+const pointFilenames = (points: Array<{ customdata?: unknown }>) =>
+  points.flatMap(point => Array.isArray(point.customdata) ? [String(point.customdata[0])] : []);
+
 // Separate component for the actual plot content
 interface EmbeddingPlotContentProps {
   selectedMethod: string;
   is3D: boolean;
-  onPointSelect?: (filename: string, coordinates: number[]) => void;
+  onPointSelect?: (filename: string) => void;
   onAngleRangeSelect?: (selectedFiles: string[]) => void;
   selectedFile?: string | null;
   selectionMode?: 'box' | 'lasso';
@@ -35,37 +73,26 @@ const EmbeddingPlotContent = ({ selectedMethod, is3D, onPointSelect, onAngleRang
   const [selectedPlane, setSelectedPlane] = useState<PlaneType>('none');
   const [angleMin, setAngleMin] = useState<number>(40);
   const [angleMax, setAngleMax] = useState<number>(50);
-  const [selectedByAngle, setSelectedByAngle] = useState<string[]>([]);
 
   // Reset plane selection when switching to 2D
   useEffect(() => {
     if (!is3D) {
       setSelectedPlane('none');
-      setSelectedByAngle([]);
     }
   }, [is3D]);
 
   // Handle point selection
-  const handlePointClick = useCallback((event: any) => {
-    if (event.points && event.points.length > 0) {
-      const point = event.points[0];
-      // Use customdata[0] which contains the raw filename (not the HTML-formatted text)
-      const filename = point.customdata[0];
-      const coordinates = is3D ? [point.x, point.y, point.z] : [point.x, point.y];
-      
-      if (onPointSelect) {
-        onPointSelect(filename, coordinates);
-      }
-    }
-  }, [onPointSelect, is3D]);
+  const handlePointClick = useCallback((event: Readonly<PlotMouseEvent>) => {
+    const [filename] = pointFilenames(event.points ?? []);
+    if (filename) onPointSelect?.(filename);
+  }, [onPointSelect]);
 
   // Handle 2D box/lasso selection
-  const handleSelection = useCallback((event: any) => {
-    if (!is3D && onSelectionChange && event?.points) {
-      // Use customdata[0] which contains the raw filename (not the HTML-formatted text)
-      const selected = event.points.map((p: any) => p.customdata[0]);
-      onSelectionChange(selected);
-    }
+  const handleSelection = useCallback((event: Readonly<PlotSelectionEvent>) => {
+    // Redrawing the plot also sends this event, with no points and no selected area:
+    // only the user's own box or lasso may change the selection
+    if (is3D || !(event?.range || event?.lassoPoints)) return;
+    onSelectionChange?.(pointFilenames(event.points ?? []));
   }, [is3D, onSelectionChange]);
 
   // Handle deselection
@@ -134,7 +161,7 @@ const EmbeddingPlotContent = ({ selectedMethod, is3D, onPointSelect, onAngleRang
   };
 
   // Create transparent plane surfaces for 3D visualization
-  const createPlane = (planeType: PlaneType, bounds: { x: [number, number], y: [number, number], z: [number, number] }) => {
+  const createPlane = (planeType: PlaneType, bounds: { x: [number, number], y: [number, number], z: [number, number] }): Data | null => {
     if (!is3D || planeType === 'none') return null;
 
     // Make bounds bigger for more visible plane
@@ -186,40 +213,8 @@ const EmbeddingPlotContent = ({ selectedMethod, is3D, onPointSelect, onAngleRang
     }
   };
 
-  // Calculate angle between point and selected plane relative to origin (0,0,0)
-  const calculateAngleToPlane = (x: number, y: number, z: number, plane: PlaneType): number => {
-    if (plane === 'none') return 0;
-    
-    const point = [x, y, z];
-    const origin = [0, 0, 0];
-    
-    // Calculate vector from origin to point
-    const vector = [x - origin[0], y - origin[1], z - origin[2]];
-    const vectorMagnitude = Math.sqrt(vector[0]**2 + vector[1]**2 + vector[2]**2);
-    
-    if (vectorMagnitude === 0) return 0; // Point at origin
-    
-    // Define plane normal vectors
-    let planeNormal: number[];
-    switch (plane) {
-      case 'xy': planeNormal = [0, 0, 1]; break; // Z axis (normal to XY plane)
-      case 'xz': planeNormal = [0, 1, 0]; break; // Y axis (normal to XZ plane)  
-      case 'yz': planeNormal = [1, 0, 0]; break; // X axis (normal to YZ plane)
-      default: planeNormal = [0, 0, 1]; break;
-    }
-    
-    // Calculate dot product
-    const dotProduct = vector[0] * planeNormal[0] + vector[1] * planeNormal[1] + vector[2] * planeNormal[2];
-    
-    // Calculate angle between vector and plane normal (0° = perpendicular to plane, 90° = in plane)
-    const angleToNormal = Math.acos(Math.abs(dotProduct) / vectorMagnitude) * (180 / Math.PI);
-    
-    // Convert to angle from plane (90° - angle to normal)
-    return 90 - angleToNormal;
-  };
-
   // Select points based on angle range - memoized to prevent unnecessary recalculations
-  const selectedFiles = useMemo(() => {
+  const selectedByAngle = useMemo(() => {
     if (!is3D || selectedPlane === 'none' || !embeddingData?.reduced_embeddings) {
       return [];
     }
@@ -236,15 +231,9 @@ const EmbeddingPlotContent = ({ selectedMethod, is3D, onPointSelect, onAngleRang
       .map(point => point.filename);
   }, [is3D, selectedPlane, embeddingData, angleMin, angleMax]);
 
-  // Update selected points when calculated files change
   useEffect(() => {
-    setSelectedByAngle(selectedFiles);
-    
-    // Notify parent component only if selection actually changed
-    if (onAngleRangeSelect && selectedFiles.join(',') !== selectedByAngle.join(',')) {
-      onAngleRangeSelect(selectedFiles);
-    }
-  }, [selectedFiles, onAngleRangeSelect]); // Remove selectedByAngle from dependencies to prevent loops
+    onAngleRangeSelect?.(selectedByAngle);
+  }, [selectedByAngle, onAngleRangeSelect]);
 
   const plotData = getPlotData();
   const { x, y, colors, text } = plotData;
@@ -314,7 +303,7 @@ const EmbeddingPlotContent = ({ selectedMethod, is3D, onPointSelect, onAngleRang
   });
 
   // Create traces array - start with main scatter plot
-  const traces: any[] = [];
+  const traces: Data[] = [];
 
   // Create hover text with angle information
   const hoverText = text.map((filename, index) => {
@@ -332,7 +321,7 @@ const EmbeddingPlotContent = ({ selectedMethod, is3D, onPointSelect, onAngleRang
   });
 
   // Create main trace data
-  const traceData: any = {
+  const traceData: Partial<PlotData> = {
     x: x,
     y: y,
     mode: 'markers',
@@ -362,7 +351,7 @@ const EmbeddingPlotContent = ({ selectedMethod, is3D, onPointSelect, onAngleRang
   traces.push(traceData);
 
   // Add origin point (0,0,0) highlight for 3D plots or (0,0) for 2D plots
-  const originTrace: any = {
+  const originTrace: Partial<PlotData> = {
     x: [0],
     y: [0],
     mode: 'markers',
@@ -398,7 +387,7 @@ const EmbeddingPlotContent = ({ selectedMethod, is3D, onPointSelect, onAngleRang
   }
 
   // Layout configuration
-  const layout: any = {
+  const layout: Partial<Layout> = {
     autosize: true,
     margin: { l: 35, r: 35, t: 35, b: 35 },
     plot_bgcolor: 'white',
@@ -410,7 +399,7 @@ const EmbeddingPlotContent = ({ selectedMethod, is3D, onPointSelect, onAngleRang
     },
     dragmode: is3D ? 'orbit' : (selectionMode === 'box' ? 'select' : 'lasso'),
     hovermode: 'closest',
-    uirevision: true // Maintains UI state on data updates
+    uirevision: "keep" // Constant value maintains UI state on data updates
   };
 
   if (is3D) {

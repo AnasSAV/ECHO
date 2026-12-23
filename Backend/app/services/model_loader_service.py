@@ -16,6 +16,7 @@ import numpy as np
 from torch import nn
 from transformers.modeling_outputs import SequenceClassifierOutput
 from sklearn.decomposition import PCA
+from app.core.settings import settings
 from sklearn.manifold import TSNE
 import umap
 
@@ -61,6 +62,14 @@ class WhisperBundle:
         finally:
             self.model.set_attn_implementation("sdpa")
 
+    @property
+    def generate_kwargs(self) -> dict:
+        """Language and task for decoding; with no language set, Whisper detects it per clip."""
+        kwargs = {"task": "transcribe"}
+        if settings.WHISPER_LANGUAGE:
+            kwargs["language"] = settings.WHISPER_LANGUAGE
+        return kwargs
+
     def features(self, audio: np.ndarray, sample_rate: int = 16000) -> torch.Tensor:
         """Log-mel input features on the model's device and dtype."""
         feats = self.processor(audio, sampling_rate=sample_rate, return_tensors="pt").input_features
@@ -103,7 +112,9 @@ def transcribe_whisper(model_id, audio_file, chunk_length_s=30, batch_size=8, re
         # Decoder self-attention of the model while it reads back its own transcript
         with bundle.lock, torch.no_grad():
             input_features = bundle.features(audio, sample_rate)
-            generated_ids = bundle.model.generate(input_features, max_length=448, num_beams=1, do_sample=False)
+            generated_ids = bundle.model.generate(
+                input_features, max_length=448, num_beams=1, do_sample=False, **bundle.generate_kwargs
+            )
             transcript = bundle.processor.batch_decode(generated_ids, skip_special_tokens=True)[0]
             decoder_input_ids = generated_ids[:, :-1] if generated_ids.shape[1] > 1 else generated_ids
             with bundle.eager_attention():
@@ -126,9 +137,11 @@ def transcribe_whisper(model_id, audio_file, chunk_length_s=30, batch_size=8, re
         if return_timestamps:
             # Word-level timestamps over small chunks (aligned from cross-attention weights)
             with bundle.eager_attention():
-                result = bundle.pipe(audio, return_timestamps="word", chunk_length_s=5, batch_size=batch_size)
+                result = bundle.pipe(audio, return_timestamps="word", chunk_length_s=5, batch_size=batch_size,
+                                     generate_kwargs=bundle.generate_kwargs)
         else:
-            result = bundle.pipe(audio, return_timestamps=False, chunk_length_s=chunk_length_s, batch_size=batch_size)
+            result = bundle.pipe(audio, return_timestamps=False, chunk_length_s=chunk_length_s, batch_size=batch_size,
+                                 generate_kwargs=bundle.generate_kwargs)
 
     if return_timestamps:
         return {
@@ -243,13 +256,56 @@ def _load_emotion_model(model_id: str) -> "Wav2Vec2ForSpeechClassification":
     return model
 
 
-_EMO_MODEL_ID = "r-f/wav2vec-english-speech-emotion-recognition"
-feature_extractor = Wav2Vec2FeatureExtractor.from_pretrained(_EMO_MODEL_ID)
-emo_model = _load_emotion_model(_EMO_MODEL_ID)
-emo_device = "cuda:0" if torch.cuda.is_available() else "cpu"
-emo_model = emo_model.to(emo_device)
-# Serialises use of the shared emotion model across request threads
-emo_lock = threading.RLock()
+EMOTION_MODEL_ID = "r-f/wav2vec-english-speech-emotion-recognition"
+
+
+class EmotionBundle:
+    """The Wav2Vec2 emotion model, its feature extractor, device, and a lock for request threads."""
+
+    def __init__(self, model_id: str = EMOTION_MODEL_ID):
+        self.feature_extractor = Wav2Vec2FeatureExtractor.from_pretrained(model_id)
+        self.device = _DEVICE
+        self.model = _load_emotion_model(model_id).to(self.device)
+        self.lock = threading.RLock()
+
+    def inputs(self, audio: np.ndarray, sample_rate: int = 16000):
+        """(input_values, attention_mask) on the model's device."""
+        inputs = self.feature_extractor(audio, sampling_rate=sample_rate, return_tensors="pt", padding=True)
+        input_values = inputs.input_values.to(self.device)
+        attention_mask = inputs.attention_mask.to(self.device) if "attention_mask" in inputs else None
+        return input_values, attention_mask
+
+
+_emotion_bundle = None
+_emotion_lock = threading.Lock()
+
+
+def get_emotion() -> EmotionBundle:
+    """Load the emotion model on first use (not at import) and reuse it."""
+    global _emotion_bundle
+    if _emotion_bundle is None:
+        with _emotion_lock:
+            if _emotion_bundle is None:
+                logger.info("Loading %s", EMOTION_MODEL_ID)
+                _emotion_bundle = EmotionBundle()
+    return _emotion_bundle
+
+
+def preload_models(names) -> None:
+    """Load models ahead of the first request. Names: wav2vec2, whisper-base, whisper-large."""
+    for name in names:
+        if name == "wav2vec2":
+            get_emotion()
+        elif name.startswith("whisper-"):
+            size = name.split("-", 1)[1]
+            bundle = get_whisper(_whisper_id(size))
+            # Run word timestamps once: their first call is much slower than later ones
+            silence = np.zeros(16000, dtype=np.float32)
+            with bundle.lock, bundle.eager_attention():
+                bundle.pipe(silence, return_timestamps="word", chunk_length_s=5,
+                            generate_kwargs=bundle.generate_kwargs)
+        else:
+            logger.warning("Unknown model in PRELOAD_MODELS: %s", name)
 
 _MAX_ATTENTION_HEADS = 16   # heads returned per layer
 _MAX_ATTENTION_FRAMES = 100  # frames kept per axis, to bound response size
@@ -264,12 +320,11 @@ def predict_emotion_wave2vec(audio_path, return_attention=False):
     It is None only if the model returns no attentions; nothing is ever substituted.
     """
     audio, rate = librosa.load(audio_path, sr=16000)
-    inputs = feature_extractor(audio, sampling_rate=rate, return_tensors="pt", padding=True)
-    input_values = inputs.input_values.to(emo_device)
-    attention_mask = inputs.attention_mask.to(emo_device) if "attention_mask" in inputs else None
+    emo = get_emotion()
+    input_values, attention_mask = emo.inputs(audio, rate)
 
-    with emo_lock, torch.no_grad():
-        outputs = emo_model(
+    with emo.lock, torch.no_grad():
+        outputs = emo.model(
             input_values=input_values,
             attention_mask=attention_mask,
             output_attentions=return_attention,
@@ -277,7 +332,7 @@ def predict_emotion_wave2vec(audio_path, return_attention=False):
 
     probs = torch.nn.functional.softmax(outputs.logits, dim=-1)[0]
     label_idx = int(torch.argmax(probs).item())
-    id2label = emo_model.config.id2label if isinstance(emo_model.config.id2label, dict) else {}
+    id2label = emo.model.config.id2label if isinstance(emo.model.config.id2label, dict) else {}
     result = {
         "predicted_emotion": id2label.get(label_idx, str(label_idx)),
         "probabilities": {id2label.get(i, f"emotion_{i}"): float(p) for i, p in enumerate(probs.tolist())},
@@ -368,16 +423,12 @@ def extract_wav2vec2_embeddings(audio_file_path: str) -> np.ndarray:
     # Load audio
     audio, rate = librosa.load(audio_file_path, sr=16000)
     
-    # Use the same feature extractor as emotion model
-    inputs = feature_extractor(audio, sampling_rate=rate, return_tensors="pt", padding=True)
+    emo = get_emotion()
+    input_values, attention_mask = emo.inputs(audio, rate)
     
-    # Move tensors to model device
-    input_values = inputs.input_values.to(emo_device)
-    attention_mask = inputs.attention_mask.to(emo_device) if "attention_mask" in inputs else None
-    
-    with emo_lock, torch.no_grad():
+    with emo.lock, torch.no_grad():
         # Get hidden states (before classification head)
-        outputs = emo_model.wav2vec2(input_values=input_values, attention_mask=attention_mask)
+        outputs = emo.model.wav2vec2(input_values=input_values, attention_mask=attention_mask)
         # outputs.last_hidden_state shape: [batch, time_frames, hidden_size]
         hidden_states = outputs.last_hidden_state
         
@@ -498,7 +549,7 @@ def extract_audio_frequency_features(audio_file_path: str) -> dict:
         "tonnetz": {
             f"tonnetz_{i+1}_mean": float(np.mean(tonnetz[i])) for i in range(6)
         },
-        "tempo": float(tempo),
+        "tempo": float(np.ravel(tempo)[0]),  # librosa returns a one-element array
         "duration": float(len(audio) / sr),
         "sample_rate": int(sr)
     }

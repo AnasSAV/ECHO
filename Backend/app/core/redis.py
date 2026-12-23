@@ -1,7 +1,6 @@
 import json, uuid
 from typing import Any
 from redis.asyncio import from_url
-from redis.exceptions import RedisError
 from .settings import settings
 from .security import is_valid_sid
 
@@ -28,6 +27,8 @@ async def ensure_session(sid: str | None) -> str:
     p.hsetnx(k_meta(sid), "created", "1")
     p.expire(k_queue(sid), settings.SESSION_TTL_SECONDS)
     p.expire(k_meta(sid), settings.SESSION_TTL_SECONDS)
+    # Uploads stay owned for as long as the session is in use
+    p.expire(k_uploads(sid), settings.SESSION_TTL_SECONDS)
     await p.execute()
     return sid
 

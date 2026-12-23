@@ -9,32 +9,9 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { RangeSlider } from "@/components/ui/range-slider"
 import { Volume2, Scissors, Plus, Play, Zap, Loader2, CheckCircle, XCircle } from "lucide-react"
 import { WaveformViewer } from "../audio/WaveformViewer"
-import { API_BASE } from '@/lib/api'
-
-interface UploadedFile {
-  file_id: string;
-  filename: string;
-  file_path: string;
-  message: string;
-  size?: number;
-  duration?: number;
-  sample_rate?: number;
-}
-
-interface PerturbationResult {
-  perturbed_file: string;
-  filename: string;
-  duration_ms: number;
-  sample_rate: number;
-  applied_perturbations: Array<{
-    type: string;
-    params: Record<string, any>;
-    status: string;
-    error?: string;
-  }>;
-  success: boolean;
-  error?: string;
-}
+import { postJson } from "@/lib/api"
+import { audioReference, audioUrl, predictionToText, uploadUrl } from "@/lib/audioFiles"
+import type { PerturbationResult, UploadedFile } from "@/types/api"
 
 interface PerturbationToolsProps {
   selectedFile: UploadedFile | null;
@@ -42,58 +19,7 @@ interface PerturbationToolsProps {
   onPredictionRefresh?: (file: UploadedFile, prediction: string) => void;
   model?: string;
   dataset?: string;
-  originalDataset?: string;
 }
-
-// Helper function to generate correct audio URL for original files
-const getAudioUrl = (selectedFile: UploadedFile, dataset?: string, originalDataset?: string): string => {
-  
-  // Check if this is an uploaded file
-  const isUploadedFile = selectedFile.file_path && (
-    selectedFile.file_path.includes('uploads/') || 
-    selectedFile.file_path.includes('uploads\\') ||
-    selectedFile.message === "Perturbed file" ||
-    selectedFile.message === "File uploaded successfully" ||
-    selectedFile.message === "File uploaded and processed successfully"
-  ) && selectedFile.message !== "Selected from dataset";
-  
-  if (isUploadedFile) {
-    // For uploaded files, use the file_id (unique filename) with upload endpoint
-    const url = `${API_BASE}/upload/file/${selectedFile.file_id}`;
-    return url;
-  } else {
-    // For dataset files, use the filename with dataset endpoint
-    // Use original dataset if available and it's a real dataset
-    const datasetToUse = originalDataset && originalDataset !== "custom" ? originalDataset : dataset;
-    
-    if (datasetToUse && datasetToUse !== "custom") {
-      // This is a dataset file from built-in or custom datasets
-      const filename = encodeURIComponent(selectedFile.filename);
-      
-      // Handle custom datasets vs built-in datasets
-      if (datasetToUse.startsWith('custom:')) {
-        // Custom dataset: use the original route /{dataset}/file/{filename}
-        const url = `${API_BASE}/${encodeURIComponent(datasetToUse)}/file/${filename}`;
-        return url;
-      } else {
-        // Built-in dataset: use /{dataset}/file/{filename}
-        const url = `${API_BASE}/${encodeURIComponent(datasetToUse)}/file/${filename}`;
-        return url;
-      }
-    } else {
-      // Fallback to upload endpoint when dataset is "custom" (generic case)
-      const url = `${API_BASE}/upload/file/${selectedFile.file_id}`;
-      return url;
-    }
-  }
-};
-
-// Helper function to generate correct audio URL for perturbed files
-const getPerturbedAudioUrl = (perturbedFilePath: string): string => {
-  // Extract filename from path (handle both forward and backward slashes)
-  const filename = perturbedFilePath.split('/').pop() || perturbedFilePath.split('\\').pop();
-  return `${API_BASE}/upload/file/${filename}`;
-};
 
 export const PerturbationTools: React.FC<PerturbationToolsProps> = ({
   selectedFile,
@@ -101,7 +27,6 @@ export const PerturbationTools: React.FC<PerturbationToolsProps> = ({
   onPredictionRefresh,
   model,
   dataset,
-  originalDataset,
 }) => {
   // Perturbation parameters
   const [noiseLevel, setNoiseLevel] = useState([10])
@@ -192,90 +117,35 @@ export const PerturbationTools: React.FC<PerturbationToolsProps> = ({
         });
       }
 
-      // Determine if this is an uploaded file or dataset file
-      const isUploadedFile = selectedFile.file_path && (
-        selectedFile.file_path.includes('uploads/') || 
-        selectedFile.file_path.startsWith('uploads/') ||
-        selectedFile.message === "Perturbed file" ||
-        selectedFile.message === "File uploaded successfully" ||
-        selectedFile.message === "File uploaded and processed successfully"
-      ) && selectedFile.message !== "Selected from dataset";
+      const reference = audioReference(selectedFile, dataset);
+      if (!reference) throw new Error("Select a file from a dataset or upload one");
 
-      const reqBody = {
-        perturbations: perturbations,
-        file_path: isUploadedFile ? selectedFile.file_path : selectedFile.filename,
-        ...(isUploadedFile ? {} : {
-          dataset: originalDataset || dataset
-        })
-      };
-
-      const response = await fetch(`${API_BASE}/perturb`, {
-        method: "POST",
-        credentials: 'include',
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(reqBody),
+      const result = await postJson<PerturbationResult>("/perturb", {
+        perturbations,
+        ...("file_path" in reference
+          ? reference
+          : { file_path: reference.dataset_file, dataset: reference.dataset }),
       });
-
-      if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.detail || `Server error: ${response.status}`);
-      }
-
-      const result = await response.json();
       setPerturbationResult(result);
-      
-      // Notify parent component
-      if (onPerturbationComplete) {
-        onPerturbationComplete(result);
-      }
-      
-      // Auto-refresh prediction for the perturbed file
-      if (result.success && model && onPredictionRefresh) {
-        try {
-          
-          // Create a file object for the perturbed file
-          const perturbedFile: UploadedFile = {
-            file_id: result.filename,
-            filename: result.filename,
-            file_path: result.perturbed_file,
-            message: "Perturbed file",
-            duration: result.duration_ms / 1000,
-            sample_rate: result.sample_rate
-          };
-          
-          
-          // Run inference on the perturbed file
+      onPerturbationComplete?.(result);
 
-          const inferenceResponse = await fetch(`${API_BASE}/inferences/run`, {
-            method: 'POST',
-            credentials: 'include',
-            headers: {
-              'Content-Type': 'application/json',
-            },
-            body: JSON.stringify({
-              model: model,
-              file_path: result.perturbed_file
-            }),
-          });
-          
-          if (inferenceResponse.ok) {
-            const prediction = await inferenceResponse.json();
-            const predictionText = typeof prediction === 'string' ? prediction : prediction?.text || JSON.stringify(prediction);
-            onPredictionRefresh(perturbedFile, predictionText);
-          } else {
-            const errorText = await inferenceResponse.text();
-            console.error("Error during auto-prediction:", errorText);
-          }
-        } catch (error) {
-          console.error("DEBUG: Error running auto-prediction:", error);
+      // Show the model's prediction for the perturbed copy as well
+      if (result.success && model && onPredictionRefresh) {
+        const perturbedFile: UploadedFile = {
+          file_id: result.filename,
+          filename: result.filename,
+          file_path: result.perturbed_file,
+          message: "Perturbed file",
+          duration: result.duration_ms / 1000,
+          sample_rate: result.sample_rate,
+        };
+        try {
+          const prediction = await postJson("/inferences/run", { model, file_path: result.perturbed_file });
+          onPredictionRefresh(perturbedFile, predictionToText(prediction));
+        } catch (err) {
+          console.error("Prediction for the perturbed file failed:", err);
         }
-      } else {
-        console.log("DEBUG: Skipping auto-prediction - success:", result.success, "model:", model, "callback:", !!onPredictionRefresh);
       }
-      
-      console.log("Perturbation response:", result);
     } catch (err) {
       const errorMessage = err instanceof Error ? err.message : "Unknown error occurred";
       setError(errorMessage);
@@ -535,7 +405,7 @@ export const PerturbationTools: React.FC<PerturbationToolsProps> = ({
                   <Badge variant="outline" className="text-[10px]">O</Badge>
                 </div>
                 <WaveformViewer 
-                  audioUrl={getAudioUrl(selectedFile, dataset, originalDataset)}
+                  audioUrl={audioUrl(selectedFile, dataset)}
                 />
               </div>
             )}
@@ -548,7 +418,7 @@ export const PerturbationTools: React.FC<PerturbationToolsProps> = ({
                   <Badge variant="secondary" className="text-[10px]">P</Badge>
                 </div>
                 <WaveformViewer 
-                  audioUrl={getPerturbedAudioUrl(perturbationResult.perturbed_file)}
+                  audioUrl={uploadUrl(perturbationResult.filename)}
                 />
               </div>
             )}

@@ -171,7 +171,7 @@ export const CustomDatasetManager: React.FC<CustomDatasetManagerProps> = ({
       
       // Update upload status based on response
       const updatedStatus = initialStatus.map(item => {
-        const uploadedFile = data.uploaded_files?.find((f: any) => f.original_filename === item.file);
+        const uploadedFile = data.uploaded_files?.find((f: { original_filename: string }) => f.original_filename === item.file);
         const hasError = data.errors?.some((error: string) => error.includes(item.file));
         
         return {

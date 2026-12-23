@@ -3,7 +3,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useState, useEffect } from "react";
-import { API_BASE } from "@/lib/api";
+import { postJson } from "@/lib/api";
+import { audioReference, type AudioSelection } from "@/lib/audioFiles";
 
 interface AttentionPair {
   from_word: string;
@@ -25,98 +26,72 @@ interface TimestampAttention {
   frame_index?: number;
 }
 
+/** POST /inferences/attention-pairs */
+interface AttentionData {
+  attention_pairs: AttentionPair[];
+  timestamp_attention: TimestampAttention[];
+  total_duration: number;
+  model?: string;
+  word_chunks?: unknown[];
+  sequence_length?: number;
+  error?: string;
+}
+
 interface AttentionVisualizationProps {
-  selectedFile?: any;
+  selectedFile?: AudioSelection;
   model?: string;
   dataset?: string;
 }
 
+// Decoder size of each model (whisper-large is large-v3)
+const DECODER_SIZE: Record<string, { layers: number; heads: number }> = {
+  "whisper-base": { layers: 6, heads: 8 },
+  "whisper-large": { layers: 32, heads: 20 },
+};
+
 export const AttentionVisualization = ({ selectedFile, model, dataset }: AttentionVisualizationProps) => {
-  const [selectedLayer, setSelectedLayer] = useState(6);  // Middle layer for better semantic attention patterns
-  const [selectedHead, setSelectedHead] = useState(0);
-  const [attentionData, setAttentionData] = useState<any>(null);
+  const { layers, heads } = DECODER_SIZE[model ?? ""] ?? DECODER_SIZE["whisper-base"];
+  const [chosenLayer, setSelectedLayer] = useState<number | null>(null);
+  const [chosenHead, setSelectedHead] = useState(0);
+  // The middle layer usually shows the clearest word-to-word patterns
+  const selectedLayer = chosenLayer !== null && chosenLayer < layers ? chosenLayer : Math.floor(layers / 2);
+  const selectedHead = chosenHead < heads ? chosenHead : 0;
+  const [attentionData, setAttentionData] = useState<AttentionData | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchAttentionData = async () => {
-    console.log("AttentionVisualization - fetchAttentionData called:", {
-      selectedFile,
-      model,
-      dataset,
-      hasWhisper: model?.includes('whisper')
-    });
-
-    if (!selectedFile || !model || !model.includes('whisper')) {
-      console.log("AttentionVisualization - Skipping fetch due to conditions");
+  useEffect(() => {
+    setAttentionData(null);
+    setError(null);
+    const reference = audioReference(selectedFile, dataset);
+    if (!reference || !model?.includes('whisper')) {
+      setIsLoading(false);
       return;
     }
 
+    const controller = new AbortController();
+    const { signal } = controller;
     setIsLoading(true);
-    setError(null);
-
-    try {
-      const requestBody: any = {
-        model: model,
-        layer: selectedLayer,
-        head: selectedHead
-      };
-
-      // Handle file path resolution following your patterns
-      if (typeof selectedFile === 'string') {
-        // Dataset file
-        if (dataset) {
-          requestBody.dataset = dataset;
-          requestBody.dataset_file = selectedFile;
-        } else {
-          throw new Error("Dataset required for dataset file selection");
-        }
-      } else if (selectedFile?.file_path) {
-        // Check if we have a dataset - if so, this is a dataset file
-        if (dataset) {
-          // This is a dataset file (either custom or standard dataset)
-          requestBody.dataset = dataset;
-          requestBody.dataset_file = selectedFile.file_path;
-        } else {
-          // Regular uploaded file
-          requestBody.file_path = selectedFile.file_path;
-        }
-      } else {
-        throw new Error("No valid file selected");
-      }
-
-      const response = await fetch(`${API_BASE}/inferences/attention-pairs`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        credentials: 'include',
-        body: JSON.stringify(requestBody),
+    postJson<AttentionData>("/inferences/attention-pairs", { model, layer: selectedLayer, head: selectedHead, ...reference }, signal)
+      .then(data => {
+        if (!signal.aborted) setAttentionData(data);
+      })
+      .catch(err => {
+        if (signal.aborted) return;
+        console.error("Failed to load attention:", err);
+        setError(err instanceof Error ? err.message : "Unknown error");
+      })
+      .finally(() => {
+        if (!signal.aborted) setIsLoading(false);
       });
 
-      if (!response.ok) {
-        const errorText = await response.text();
-        throw new Error(`${response.status} - ${errorText}`);
-      }
-
-      const data = await response.json();
-      setAttentionData(data);
-
-    } catch (err: any) {
-      console.error("AttentionVisualization - Error:", err);
-      setError(err.message);
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchAttentionData();
+    return () => controller.abort();
   }, [selectedFile, model, dataset, selectedLayer, selectedHead]);
 
   const renderWordPairsMatrix = () => {
     if (!attentionData?.attention_pairs) return null;
 
-    const pairs = attentionData.attention_pairs as AttentionPair[];
+    const pairs = attentionData.attention_pairs;
     const words = [...new Set(pairs.map(p => p.from_word))];
     
     // Create attention matrix based on actual sequence length, not just unique words
@@ -275,7 +250,7 @@ export const AttentionVisualization = ({ selectedFile, model, dataset }: Attenti
   const renderTimelineView = () => {
     if (!attentionData?.timestamp_attention) return null;
 
-    const timestamps = attentionData.timestamp_attention as TimestampAttention[];
+    const timestamps = attentionData.timestamp_attention;
     if (timestamps.length === 0) return null;
 
     try {
@@ -506,7 +481,7 @@ export const AttentionVisualization = ({ selectedFile, model, dataset }: Attenti
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {Array.from({ length: 12 }, (_, i) => (
+                {Array.from({ length: layers }, (_, i) => (
                 <SelectItem key={i} value={i.toString()}>Layer {i}</SelectItem>
                 ))}
               </SelectContent>
@@ -520,7 +495,7 @@ export const AttentionVisualization = ({ selectedFile, model, dataset }: Attenti
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {Array.from({ length: 12 }, (_, i) => (
+                  {Array.from({ length: heads }, (_, i) => (
                     <SelectItem key={i} value={i.toString()}>Head {i}</SelectItem>
                   ))}
                 </SelectContent>

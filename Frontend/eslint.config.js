@@ -24,8 +24,12 @@ export default tseslint.config(
         { allowConstantExport: true },
       ],
       "@typescript-eslint/no-unused-vars": "off",
-      // Many API responses are still untyped; flag new `any`s without failing the lint
-      "@typescript-eslint/no-explicit-any": "warn",
+      "react-hooks/exhaustive-deps": "error",
     },
+  },
+  {
+    // shadcn/ui components export their variants, and the context its hook, next to the component
+    files: ["src/components/ui/**", "src/contexts/**"],
+    rules: { "react-refresh/only-export-components": "off" },
   }
 );

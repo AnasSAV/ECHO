@@ -1,0 +1,45 @@
+# The whole application: docker compose up --build, then open http://localhost:8080
+# With an NVIDIA GPU: docker compose -f compose.yml -f compose.gpu.yml up --build
+# Settings are read from the environment or a .env file next to this one; see README.md.
+name: echo
+
+services:
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  backend:
+    build: ./Backend
+    restart: unless-stopped
+    depends_on:
+      redis:
+        condition: service_healthy
+    environment:
+      REDIS_URL: redis://redis:6379/0
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      PRELOAD_MODELS: ${PRELOAD_MODELS:-}
+      WHISPER_LANGUAGE: ${WHISPER_LANGUAGE-en}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    volumes:
+      - ./Backend/data:/app/data:ro
+      - uploads:/app/uploads
+      - models:/cache/huggingface
+
+  frontend:
+    build: ./Frontend
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "${ECHO_PORT:-8080}:8080"
+
+volumes:
+  uploads:
+  models:

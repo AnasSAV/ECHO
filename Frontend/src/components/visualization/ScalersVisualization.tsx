@@ -8,7 +8,8 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tooltip, TooltipContent, TooltipTrigger, TooltipProvider } from "@/components/ui/tooltip";
 import { HelpCircle } from "lucide-react";
-import { API_BASE } from '@/lib/api';
+import type { PlotSelectionEvent } from 'plotly.js';
+import { fetchAnalysis, modelAnalysisType, type Analysis } from "@/lib/analysis";
 import { getFeatureExplanation } from "@/lib/audioFeatures";
 
 interface ScalersVisualizationProps {
@@ -16,97 +17,13 @@ interface ScalersVisualizationProps {
   dataset?: string;
 }
 
-interface Wav2Vec2BatchPrediction {
-  emotion_distribution: Record<string, number>;  // Percentage of files predicted as each emotion
-  emotion_counts: Record<string, number>;        // Raw counts for each emotion
-  individual_predictions: Array<{
-    filename: string;
-    predicted_emotion: string;
-    probabilities: Record<string, number>;
-    confidence: number;
-  }>;
-  summary: {
-    total_files: number;
-    dominant_emotion: string;
-    dominant_count: number;
-    dominant_percentage: number;
-  };
-  cache_info: {
-    cached_count: number;
-    missing_count: number;
-    cache_hit_rate: number;
-  };
-}
-
-interface WhisperBatchAnalysis {
-  common_terms: Array<{
-    term: string;
-    count: number;
-    percentage: number;
-  }>;
-  individual_transcripts: Array<{
-    filename: string;
-    transcript: string;
-    word_count: number;
-  }>;
-  summary: {
-    total_files: number;
-    total_words: number;
-    unique_words: number;
-    avg_words_per_file: number;
-  };
-  cache_info: {
-    cached_count: number;
-    missing_count: number;
-    cache_hit_rate: number;
-  };
-}
-
-interface AudioFrequencyAnalysis {
-  model_context: string;
-  individual_analyses: Array<{
-    filename: string;
-    features: Record<string, number>;
-  }>;
-  aggregate_statistics: Record<string, {
-    mean: number;
-    std: number;
-    min: number;
-    max: number;
-    median: number;
-  }>;
-  feature_distributions: Record<string, {
-    histogram: number[];
-    bins: number[];
-  }>;
-  most_common_features: Array<{
-    feature: string;
-    normalized_mean: number;
-    stability_score: number;
-    prevalence_score: number;
-    mean: number;
-    std: number;
-  }>;
-  feature_categories: Record<string, string[]>;
-  summary: {
-    total_files: number;
-    total_features_extracted: number;
-    avg_duration: number;
-    avg_tempo: number;
-  };
-  cache_info: {
-    cached_count: number;
-    missing_count: number;
-    cache_hit_rate: number;
-  };
-}
-
 export const ScalersVisualization = ({ model, dataset }: ScalersVisualizationProps) => {
   const { embeddingData, isLoading, error } = useEmbedding();
   const [selectedPoints, setSelectedPoints] = useState<string[]>([]);
-  const [batchPrediction, setBatchPrediction] = useState<Wav2Vec2BatchPrediction | null>(null);
-  const [whisperAnalysis, setWhisperAnalysis] = useState<WhisperBatchAnalysis | null>(null);
-  const [audioFrequencyAnalysis, setAudioFrequencyAnalysis] = useState<AudioFrequencyAnalysis | null>(null);
+  const [analysis, setAnalysis] = useState<Analysis | null>(null);
+  const batchPrediction = analysis?.type === 'predictions' ? analysis.data : null;
+  const whisperAnalysis = analysis?.type === 'common-terms' ? analysis.data : null;
+  const audioFrequencyAnalysis = analysis?.type === 'audio-features' ? analysis.data : null;
   const [predictionLoading, setPredictionLoading] = useState(false);
   const [predictionError, setPredictionError] = useState<string | null>(null);
   const [reductionMethod, setReductionMethod] = useState("pca");
@@ -128,157 +45,40 @@ export const ScalersVisualization = ({ model, dataset }: ScalersVisualizationPro
   };
 
   // Handle point selection (box select or lasso)
-  const handleSelection = useCallback((event: any) => {
-    if (event.points && event.points.length > 0) {
-      const selectedFiles = event.points.map((point: any) => point.text);
-      setSelectedPoints(selectedFiles);
+  const handleSelection = useCallback((event: Readonly<PlotSelectionEvent>) => {
+    if (event?.points?.length > 0) {
+      setSelectedPoints(event.points.map(point => String((point as { text?: unknown }).text)));
     }
   }, []);
 
-  // Clear selection
-  const clearSelection = () => {
-    setSelectedPoints([]);
-    setBatchPrediction(null);
-    setWhisperAnalysis(null);
-    setAudioFrequencyAnalysis(null);
-  };
+  const clearSelection = () => setSelectedPoints([]);
 
-  // Fetch audio frequency analysis for selected points
-  const fetchAudioFrequencyAnalysis = async () => {
-    if (selectedPoints.length === 0) return;
-
-    setPredictionLoading(true);
-    setPredictionError(null);
-    try {
-      const requestBody: any = {
-        filenames: selectedPoints,
-        model: model,
-      };
-
-      if (dataset) {
-        requestBody.dataset = dataset;
-      }
-
-      const response = await fetch(`${API_BASE}/inferences/audio-frequency-batch`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        credentials: 'include', // Include session cookies
-        body: JSON.stringify(requestBody),
-      });
-
-      if (!response.ok) {
-        const errorText = await response.text();
-        console.error('Audio frequency analysis error:', response.status, errorText);
-        throw new Error(`Failed to fetch audio frequency analysis: ${response.status} - ${errorText}`);
-      }
-
-      const analysis = await response.json();
-      setAudioFrequencyAnalysis(analysis);
-    } catch (error) {
-      console.error("Error fetching audio frequency analysis:", error);
-      setPredictionError(error instanceof Error ? error.message : 'Unknown error occurred');
-      setAudioFrequencyAnalysis(null);
-    } finally {
-      setPredictionLoading(false);
-    }
-  };
-
-  // Fetch whisper batch analysis for selected points
-  const fetchWhisperAnalysis = async () => {
-    if (selectedPoints.length === 0 || !model?.includes('whisper')) return;
-
-    setPredictionLoading(true);
-    setPredictionError(null);
-    try {
-      const requestBody: any = {
-        filenames: selectedPoints,
-        model: model,
-      };
-
-      if (dataset) {
-        requestBody.dataset = dataset;
-      }
-
-      const response = await fetch(`${API_BASE}/inferences/whisper-batch`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        credentials: 'include',
-        body: JSON.stringify(requestBody),
-      });
-
-      if (!response.ok) {
-        const errorText = await response.text();
-        console.error('Whisper analysis error:', response.status, errorText);
-        throw new Error(`Failed to fetch whisper analysis: ${response.status} - ${errorText}`);
-      }
-
-      const analysis = await response.json();
-      setWhisperAnalysis(analysis);
-    } catch (error) {
-      console.error("Error fetching whisper analysis:", error);
-      setPredictionError(error instanceof Error ? error.message : 'Unknown error occurred');
-      setWhisperAnalysis(null);
-    } finally {
-      setPredictionLoading(false);
-    }
-  };
-
-  // Fetch batch predictions for selected points
-  const fetchBatchPredictions = async () => {
-    if (selectedPoints.length === 0 || model !== 'wav2vec2') return;
-
-    setPredictionLoading(true);
-    setPredictionError(null);
-    try {
-      const requestBody: any = {
-        filenames: selectedPoints,
-      };
-
-      if (dataset) {
-        requestBody.dataset = dataset;
-      }
-
-      const response = await fetch(`${API_BASE}/inferences/wav2vec2-batch`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        credentials: 'include',
-        body: JSON.stringify(requestBody),
-      });
-
-      if (!response.ok) {
-        const errorText = await response.text();
-        console.error('Batch prediction error:', response.status, errorText);
-        throw new Error(`Failed to fetch batch predictions: ${response.status} - ${errorText}`);
-      }
-
-      const prediction = await response.json();
-      setBatchPrediction(prediction);
-    } catch (error) {
-      console.error("Error fetching batch predictions:", error);
-      setPredictionError(error instanceof Error ? error.message : 'Unknown error occurred');
-      setBatchPrediction(null);
-    } finally {
-      setPredictionLoading(false);
-    }
-  };
-
-  // Auto-fetch predictions when selection changes
+  // Analyse the selected files
   useEffect(() => {
-    if (selectedPoints.length > 0) {
-      if (analysisType === "frequency") {
-        fetchAudioFrequencyAnalysis();
-      } else if (model === 'wav2vec2') {
-        fetchBatchPredictions();
-      } else if (model?.includes('whisper')) {
-        fetchWhisperAnalysis();
-      }
+    setAnalysis(null);
+    setPredictionError(null);
+    if (selectedPoints.length === 0 || !model || !dataset) {
+      setPredictionLoading(false);
+      return;
     }
+
+    const controller = new AbortController();
+    const { signal } = controller;
+    setPredictionLoading(true);
+    fetchAnalysis(analysisType === "frequency" ? 'audio-features' : modelAnalysisType(model), selectedPoints, model, dataset, signal)
+      .then(result => {
+        if (!signal.aborted) setAnalysis(result);
+      })
+      .catch(err => {
+        if (signal.aborted) return;
+        console.error("Analysis of the selection failed:", err);
+        setPredictionError(err instanceof Error ? err.message : 'Unknown error occurred');
+      })
+      .finally(() => {
+        if (!signal.aborted) setPredictionLoading(false);
+      });
+
+    return () => controller.abort();
   }, [selectedPoints, model, dataset, analysisType]);
 
   const { x, y, text } = get2DCoordinates();

@@ -1,5 +1,5 @@
-import React, { createContext, useContext, useState, useCallback, useEffect } from 'react';
-import { API_BASE } from '@/lib/api';
+import React, { createContext, useContext, useState, useCallback, useRef } from 'react';
+import { postJson } from '@/lib/api';
 
 export interface EmbeddingPoint {
   filename: string;
@@ -51,6 +51,8 @@ export const EmbeddingProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const [embeddingData, setEmbeddingData] = useState<EmbeddingData | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Only the latest request may update the plot
+  const requestRef = useRef<AbortController | null>(null);
 
   const fetchEmbeddings = useCallback(async (
     model: string,
@@ -64,41 +66,35 @@ export const EmbeddingProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       return;
     }
 
+    requestRef.current?.abort();
+    const controller = new AbortController();
+    requestRef.current = controller;
+    const { signal } = controller;
+
     setIsLoading(true);
     setError(null);
 
     try {
-      const response = await fetch(`${API_BASE}/inferences/embeddings`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        credentials: 'include',
-        body: JSON.stringify({
-          model,
-          dataset,
-          files,
-          reduction_method: reductionMethod,
-          n_components: nComponents,
-        }),
-      });
-
-      if (!response.ok) {
-        throw new Error(`Failed to fetch embeddings: ${response.status}`);
-      }
-
-      const data = await response.json();
-      setEmbeddingData(data);
+      const data = await postJson<EmbeddingData>('/inferences/embeddings', {
+        model,
+        dataset,
+        files,
+        reduction_method: reductionMethod,
+        n_components: nComponents,
+      }, signal);
+      if (!signal.aborted) setEmbeddingData(data);
     } catch (err) {
-      const errorMessage = err instanceof Error ? err.message : 'Failed to fetch embeddings';
-      setError(errorMessage);
+      if (signal.aborted) return;
+      setError(err instanceof Error ? err.message : 'Failed to fetch embeddings');
       console.error('Error fetching embeddings:', err);
     } finally {
-      setIsLoading(false);
+      if (!signal.aborted) setIsLoading(false);
     }
   }, []);
 
   const clearEmbeddings = useCallback(() => {
+    requestRef.current?.abort();
+    setIsLoading(false);
     setEmbeddingData(null);
     setError(null);
   }, []);

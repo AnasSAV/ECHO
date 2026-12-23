@@ -1,10 +1,9 @@
-from fastapi import APIRouter, HTTPException, UploadFile, File, Form, Request, Depends
+from fastapi import APIRouter, HTTPException, UploadFile, File, Form, Request
 from fastapi.responses import JSONResponse
 from app.core.file_responses import ranged_file_response
-from typing import List, Optional
+from typing import List
 import logging
 from pathlib import Path
-import json
 
 from app.services.custom_dataset_service import (
     get_custom_dataset_manager, 

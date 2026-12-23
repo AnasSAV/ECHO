@@ -8,7 +8,7 @@ import torch
 from pathlib import Path
 from typing import Generator, Dict, Any
 from unittest.mock import Mock, patch
-from httpx import AsyncClient
+from httpx import ASGITransport, AsyncClient
 from fakeredis.aioredis import FakeRedis
 
 # Make app importable
@@ -26,9 +26,15 @@ async def fake_redis(monkeypatch):
     await client.flushall()
     await client.aclose()
 
+@pytest.fixture(autouse=True)
+def temp_sessions_dir(tmp_path, monkeypatch):
+    """Keep custom datasets created by tests out of the real uploads/sessions."""
+    from app.services import custom_dataset_service
+    monkeypatch.setattr(custom_dataset_service, "SESSIONS_BASE_DIR", tmp_path / "sessions")
+
 @pytest.fixture
 async def client():
-    async with AsyncClient(app=app, base_url="http://test", follow_redirects=True) as ac:
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test", follow_redirects=True) as ac:
         yield ac
 
 # Additional fixtures for comprehensive testing based on Master Test Plan

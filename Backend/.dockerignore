@@ -1,0 +1,5 @@
+# Only what the image needs; datasets are mounted, uploads live in a volume
+*
+!app
+!requirements.txt
+**/__pycache__

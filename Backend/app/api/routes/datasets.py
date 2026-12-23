@@ -6,7 +6,6 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse
 from app.core.file_responses import ranged_file_response
 from typing import List
-import os
 from app.services.dataset_service import (
     load_metadata,
     resolve_file,
