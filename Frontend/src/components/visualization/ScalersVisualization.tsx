@@ -66,7 +66,7 @@ export const ScalersVisualization = ({ model, dataset }: ScalersVisualizationPro
     const controller = new AbortController();
     const { signal } = controller;
     setPredictionLoading(true);
-    fetchAnalysis(analysisType === "frequency" ? 'audio-features' : modelAnalysisType(model), selectedPoints, model, dataset, signal)
+    fetchAnalysis(analysisType === "frequency" ? 'audio-features' : modelAnalysisType(model), selectedPoints, model, dataset, signal, () => {})
       .then(result => {
         if (!signal.aborted) setAnalysis(result);
       })
@@ -171,24 +171,24 @@ export const ScalersVisualization = ({ model, dataset }: ScalersVisualizationPro
       <div className="flex flex-wrap gap-2 items-center text-xs">
         
         <Select value={selectionMode} onValueChange={(value: "box" | "lasso") => setSelectionMode(value)}>
-          <SelectTrigger className="w-24 h-7 text-[11px] rounded-md border border-gray-200">
+          <SelectTrigger className="w-24 h-7 text-xs rounded-md border border-gray-200">
         <SelectValue />
           </SelectTrigger>
-          <SelectContent className="text-[11px]">
-        <SelectItem value="box" className="text-[11px]">Box</SelectItem>
-        <SelectItem value="lasso" className="text-[11px]">Lasso</SelectItem>
+          <SelectContent className="text-xs">
+        <SelectItem value="box" className="text-xs">Box</SelectItem>
+        <SelectItem value="lasso" className="text-xs">Lasso</SelectItem>
           </SelectContent>
         </Select>
 
         <Select value={analysisType} onValueChange={(value: "default" | "frequency") => setAnalysisType(value)}>
-          <SelectTrigger className="w-36 h-7 text-[11px] rounded-md border border-gray-200">
+          <SelectTrigger className="w-36 h-7 text-xs rounded-md border border-gray-200">
         <SelectValue />
           </SelectTrigger>
-          <SelectContent className="text-[11px]">
-        <SelectItem value="default" className="text-[11px]">
+          <SelectContent className="text-xs">
+        <SelectItem value="default" className="text-xs">
           {isEmotion(model) ? 'Predictions' : 'Common Terms'}
         </SelectItem>
-        <SelectItem value="frequency" className="text-[11px]">Audio Features</SelectItem>
+        <SelectItem value="frequency" className="text-xs">Audio Features</SelectItem>
           </SelectContent>
         </Select>
         <div className="ml-auto">
@@ -197,7 +197,7 @@ export const ScalersVisualization = ({ model, dataset }: ScalersVisualizationPro
             size="sm"
             onClick={clearSelection}
             disabled={selectedPoints.length === 0}
-            className="h-6 text-[10px] shadow-none border border-gray-200"
+            className="h-6 text-xs shadow-none border border-gray-200"
           >
             Clear ({selectedPoints.length})
           </Button>
@@ -206,7 +206,7 @@ export const ScalersVisualization = ({ model, dataset }: ScalersVisualizationPro
 
       <div className="flex-1 flex gap-3">
         {/* 2D Plot - Fixed Height */}
-        <div className="flex-1 border border-gray-200 rounded-lg bg-white" style={{ height: '400px' }}>
+        <div className="flex-1 border border-gray-200 rounded-lg bg-card" style={{ height: '400px' }}>
           <Plot
             data={[trace]}
             layout={layout}
@@ -272,18 +272,18 @@ export const ScalersVisualization = ({ model, dataset }: ScalersVisualizationPro
 
                   {/* Summary */}
                   <div className="space-y-2">
-                    <div className="text-sm-tight font-medium">Summary Statistics</div>
+                    <div className="text-xs font-medium">Summary Statistics</div>
                     <div className="grid grid-cols-2 gap-2">
-                      <div className="text-xs-tight text-gray-500">
+                      <div className="text-xs text-gray-500">
                         <span className="text-gray-700 font-medium">Files:</span> {audioFrequencyAnalysis.summary.total_files}
                       </div>
-                      <div className="text-xs-tight text-gray-500">
+                      <div className="text-xs text-gray-500">
                         <span className="text-gray-700 font-medium">Features:</span> {audioFrequencyAnalysis.summary.total_features_extracted}
                       </div>
-                      <div className="text-xs-tight text-gray-500">
+                      <div className="text-xs text-gray-500">
                         <span className="text-gray-700 font-medium">Avg Duration:</span> {audioFrequencyAnalysis.summary.avg_duration.toFixed(1)}s
                       </div>
-                      <div className="text-xs-tight text-gray-500">
+                      <div className="text-xs text-gray-500">
                         <span className="text-gray-700 font-medium">Avg Tempo:</span> {audioFrequencyAnalysis.summary.avg_tempo.toFixed(0)} BPM
                       </div>
                     </div>
@@ -291,7 +291,7 @@ export const ScalersVisualization = ({ model, dataset }: ScalersVisualizationPro
 
                   {/* Most Common Features */}
                   <div className="space-y-2">
-                    <div className="text-sm-tight font-medium flex items-center gap-2">
+                    <div className="text-xs font-medium flex items-center gap-2">
                       Top 5 Most Common Features
                       <Tooltip>
                         <TooltipTrigger>
@@ -305,14 +305,14 @@ export const ScalersVisualization = ({ model, dataset }: ScalersVisualizationPro
                     <div className="space-y-2">
                       {audioFrequencyAnalysis.most_common_features.slice(0, 5).map((feature, index) => (
                         <div key={index} className="p-2 bg-gray-50 rounded border">
-                          <div className="flex justify-between items-start text-xs-tight">
+                          <div className="flex justify-between items-start text-xs">
                             <div className="flex items-center gap-2 flex-1">
                               <span className="font-mono text-blue-700 font-medium">
                                 {feature.feature.replace(/_/g, ' ').toUpperCase()}
                               </span>
                               <Tooltip>
                                 <TooltipTrigger>
-                                  <HelpCircle className="h-3 w-3 text-gray-400 hover:text-gray-600" />
+                                  <HelpCircle className="h-3 w-3 text-gray-500 hover:text-gray-600" />
                                 </TooltipTrigger>
                                 <TooltipContent className="max-w-sm">
                                   <div className="space-y-1">
@@ -324,7 +324,7 @@ export const ScalersVisualization = ({ model, dataset }: ScalersVisualizationPro
                             </div>
                             <span className="text-gray-600">Score: {feature.prevalence_score.toFixed(2)}</span>
                           </div>
-                          <div className="text-xs-tight text-gray-500 mt-1">
+                          <div className="text-xs text-gray-500 mt-1">
                             Mean: {feature.mean.toFixed(3)} • Std: {feature.std.toFixed(3)} • Stability: {feature.stability_score.toFixed(2)}
                           </div>
                         </div>
@@ -334,7 +334,7 @@ export const ScalersVisualization = ({ model, dataset }: ScalersVisualizationPro
 
                   {/* Feature Categories */}
                   <div className="space-y-2">
-                    <div className="text-sm-tight font-medium flex items-center gap-2">
+                    <div className="text-xs font-medium flex items-center gap-2">
                       Feature Categories
                       <Tooltip>
                         <TooltipTrigger>
@@ -351,15 +351,15 @@ export const ScalersVisualization = ({ model, dataset }: ScalersVisualizationPro
                         .map(([category, features]) => (
                           <div key={category} className="p-2 bg-gray-50 rounded border">
                             <div className="flex items-center justify-between">
-                              <Badge variant="outline" className="text-xs-tight capitalize">
+                              <Badge variant="outline" className="text-xs capitalize">
                                 {category}
                               </Badge>
-                              <span className="text-xs-tight text-gray-600">{features.length}</span>
+                              <span className="text-xs text-gray-600">{features.length}</span>
                             </div>
                             {features.length <= 3 && (
                               <div className="mt-1 space-y-1">
                                 {features.map((feature, idx) => (
-                                  <div key={idx} className="text-xs-tight text-gray-500 truncate">
+                                  <div key={idx} className="text-xs text-gray-500 truncate">
                                     {feature.replace(/_/g, ' ')}
                                   </div>
                                 ))}
@@ -372,11 +372,11 @@ export const ScalersVisualization = ({ model, dataset }: ScalersVisualizationPro
 
                   {/* Individual Files */}
                   <div className="space-y-2">
-                    <div className="text-sm-tight font-medium">Individual Files ({audioFrequencyAnalysis.individual_analyses.length} total)</div>
+                    <div className="text-xs font-medium">Individual Files ({audioFrequencyAnalysis.individual_analyses.length} total)</div>
                     <div className="max-h-32 overflow-y-auto space-y-1">
                       {audioFrequencyAnalysis.individual_analyses.slice(0, 8).map((analysis, index) => (
-                        <div key={index} className="text-xs-tight p-2 bg-gray-50 rounded border">
-                          <div className="font-mono text-blue-700 truncate text-xs-tight">
+                        <div key={index} className="text-xs p-2 bg-gray-50 rounded border">
+                          <div className="font-mono text-blue-700 truncate text-xs">
                             {analysis.filename}
                           </div>
                           <div className="text-gray-500 mt-1 flex justify-between">
@@ -386,7 +386,7 @@ export const ScalersVisualization = ({ model, dataset }: ScalersVisualizationPro
                         </div>
                       ))}
                       {audioFrequencyAnalysis.individual_analyses.length > 8 && (
-                        <div className="text-xs-tight text-gray-500 text-center pt-1">
+                        <div className="text-xs text-gray-500 text-center pt-1">
                           ... and {audioFrequencyAnalysis.individual_analyses.length - 8} more files
                         </div>
                       )}

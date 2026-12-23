@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Play, Square } from "lucide-react";
+import { Play } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Progress } from "@/components/ui/progress";
+import { JobStatus } from "@/components/common/JobStatus";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { TranscriptDiff } from "@/components/predictions/TranscriptDiff";
 import { StatTile } from "@/components/evaluation/StatTile";
@@ -184,17 +184,17 @@ const Comparison = ({ selection, model, second, dataset, rows, prediction, evalu
           <CardHeader className="pb-2">
             <div className="flex items-center justify-between gap-2">
               <CardTitle className="text-sm">On {datasetLabel(dataset)}</CardTitle>
-              {progress
-                ? <Button size="sm" variant="outline" className="h-7 text-xs" onClick={stop}><Square className="h-3 w-3 mr-1" />Stop</Button>
-                : missing > 0 && <Button size="sm" variant="outline" className="h-7 text-xs" onClick={runDataset}><Play className="h-3 w-3 mr-1" />Run {modelLabel(second)} on {missing} files</Button>}
+              {!progress && missing > 0 && (
+                <Button size="sm" variant="outline" onClick={runDataset}><Play className="h-3 w-3" />Run {modelLabel(second)} on {missing} files</Button>
+              )}
             </div>
           </CardHeader>
           <CardContent className="space-y-3 text-xs">
             {progress && (
-              <div className="space-y-1">
-                <Progress className="h-1.5" value={(progress.done / progress.total) * 100} />
-                <p className="text-xs text-muted-foreground">{progress.done} of {progress.total} files. This stops when you leave the tab; what is done is kept.</p>
-              </div>
+              <>
+                <JobStatus label={`Predicting with ${modelLabel(second)}`} done={progress.done} total={progress.total} onCancel={stop} />
+                <p className="text-xs text-muted-foreground mb-0">This stops when you leave the tab; what is done is kept.</p>
+              </>
             )}
             {message && <p className="text-xs text-destructive">{message}</p>}
             {comparison ? (

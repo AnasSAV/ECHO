@@ -354,6 +354,8 @@ export const CustomDatasetManager: React.FC<CustomDatasetManagerProps> = ({
                           variant="outline"
                           size="sm"
                           onClick={() => deleteDataset(dataset.dataset_name)}
+                          aria-label={`Delete ${dataset.dataset_name}`}
+                          title="Delete this dataset"
                           className="text-red-600 hover:text-red-700"
                         >
                           <Trash2 className="h-4 w-4" />
@@ -446,7 +448,7 @@ export const CustomDatasetManager: React.FC<CustomDatasetManagerProps> = ({
                 >
                   {createLoading ? (
                     <>
-                      <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin mr-2"></div>
+                      <div className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin mr-2"></div>
                       Creating...
                     </>
                   ) : (
@@ -497,21 +499,21 @@ export const CustomDatasetManager: React.FC<CustomDatasetManagerProps> = ({
                 
                 {uploadLoading && (
                   <div className="space-y-2">
-                    <Progress value={uploadProgress} className="w-full" />
+                    <Progress value={uploadProgress} className="w-full" aria-label="Upload" />
                     <p className="text-sm text-center">Uploading files...</p>
                   </div>
                 )}
                 
                 {uploadStatus.length > 0 && (
-                  <div className="space-y-2 max-h-32 overflow-y-auto">
+                  <div className="space-y-2 max-h-32 overflow-y-auto" tabIndex={0} role="group" aria-label="Upload status">
                     <p className="text-sm font-medium">Upload Status:</p>
                     {uploadStatus.map((item, index) => (
                       <div key={index} className="flex items-center gap-2 text-xs">
-                        {item.status === 'success' && <CheckCircle className="h-4 w-4 text-green-500" />}
-                        {item.status === 'error' && <AlertCircle className="h-4 w-4 text-red-500" />}
+                        {item.status === 'success' && <CheckCircle className="h-4 w-4 text-green-700" />}
+                        {item.status === 'error' && <AlertCircle className="h-4 w-4 text-red-600" />}
                         {item.status === 'pending' && <div className="w-4 h-4 border border-gray-300 rounded-full" />}
                         <span className="truncate">{item.file}</span>
-                        {item.error && <span className="text-red-500">- {item.error}</span>}
+                        {item.error && <span className="text-red-600">- {item.error}</span>}
                       </div>
                     ))}
                   </div>
@@ -524,7 +526,7 @@ export const CustomDatasetManager: React.FC<CustomDatasetManagerProps> = ({
                 >
                   {uploadLoading ? (
                     <>
-                      <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin mr-2"></div>
+                      <div className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin mr-2"></div>
                       Uploading...
                     </>
                   ) : (
@@ -541,12 +543,13 @@ export const CustomDatasetManager: React.FC<CustomDatasetManagerProps> = ({
         
         {error && (
           <div className="mt-4 p-3 bg-red-50 border border-red-200 rounded-md flex items-center gap-2">
-            <AlertCircle className="h-4 w-4 text-red-500" />
+            <AlertCircle className="h-4 w-4 text-red-600" />
             <span className="text-sm text-red-700">{error}</span>
             <Button
               variant="ghost"
               size="sm"
               onClick={() => setError(null)}
+              aria-label="Close this message"
               className="ml-auto"
             >
               <X className="h-4 w-4" />

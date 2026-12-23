@@ -54,7 +54,7 @@ describe("EmbeddingPlot", () => {
   it("shows the loading and error states", () => {
     embeddingState.current.isLoading = true;
     const { rerender } = render(<EmbeddingPlot />);
-    expect(screen.getByText("Loading embeddings...")).toBeInTheDocument();
+    expect(screen.getByText("Computing embeddings")).toBeInTheDocument();
 
     embeddingState.current = { embeddingData: null, isLoading: false, error: "boom" };
     rerender(<EmbeddingPlot />);

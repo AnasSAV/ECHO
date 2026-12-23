@@ -1,3 +1,4 @@
+import { LIGHT_CHART, type ChartColors } from "./chartColors";
 import { isEmotion, isTranscription } from "./models";
 import { rowFilename, rowId, rowValue, type DatasetRow } from "./datasetRows";
 
@@ -22,18 +23,8 @@ export type Coloring =
   | { kind: "scale"; label: string; valueOf: Record<string, number> };
 
 // Validated order: neighbours stay apart for colour-blind readers. Shapes are the ones 3D plots have too.
-const STYLES: Pick<ColorGroup, "color" | "symbol">[] = [
-  { color: "#257de0", symbol: "circle" },
-  { color: "#f47230", symbol: "square" },
-  { color: "#00b894", symbol: "diamond" },
-  { color: "#f2a600", symbol: "cross" },
-  { color: "#ee7fac", symbol: "circle-open" },
-  { color: "#008a17", symbol: "square-open" },
-  { color: "#6a4ce2", symbol: "diamond-open" },
-  { color: "#ec4647", symbol: "x" },
-];
-const OTHER: Pick<ColorGroup, "color" | "symbol"> = { color: "#8a8a8a", symbol: "circle" };
-export const SEQUENTIAL: [number, string][] = [[0, "#b6d5f8"], [0.5, "#257de0"], [1, "#0e3d7e"]];
+const SYMBOLS: MarkerSymbol[] = ["circle", "square", "diamond", "cross", "circle-open", "square-open", "diamond-open", "x"];
+const styleOf = (colors: ChartColors, i: number) => ({ color: colors.series[i], symbol: SYMBOLS[i] });
 
 // Fixed places, so an emotion has the same colour whether it is a label or a prediction
 const EMOTIONS = ["neutral", "happy", "sad", "angry", "fear", "disgust", "surprise", "calm"];
@@ -76,7 +67,7 @@ export function defaultColor(options: ColorOption[]): string {
   return options.some(option => option.id === "emotion") ? "emotion" : NO_COLOR;
 }
 
-function groupsOf(label: string, valueOf: Record<string, string>): Coloring {
+function groupsOf(label: string, valueOf: Record<string, string>, colors: ChartColors): Coloring {
   const counts = new Map<string, number>();
   Object.values(valueOf).forEach(value => counts.set(value, (counts.get(value) ?? 0) + 1));
   const isEmotion = [...counts.keys()].every(value => EMOTIONS.includes(value));
@@ -87,20 +78,20 @@ function groupsOf(label: string, valueOf: Record<string, string>): Coloring {
   } else {
     const byNumberOrName = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true });
     named = [...counts.keys()].sort(byNumberOrName);
-    if (named.length > STYLES.length) {
+    if (named.length > SYMBOLS.length) {
       // The largest groups keep a colour of their own; the rest share one
-      const largest = [...named].sort((a, b) => counts.get(b)! - counts.get(a)!).slice(0, STYLES.length - 1);
+      const largest = [...named].sort((a, b) => counts.get(b)! - counts.get(a)!).slice(0, SYMBOLS.length - 1);
       named = largest.sort(byNumberOrName);
     }
   }
 
   const groups: ColorGroup[] = named.map((name, i) => ({
     name,
-    ...STYLES[isEmotion ? EMOTIONS.indexOf(name) : i],
+    ...styleOf(colors, isEmotion ? EMOTIONS.indexOf(name) : i),
     count: counts.get(name)!,
   }));
   const rest = [...counts].filter(([name]) => !named.includes(name)).reduce((sum, [, count]) => sum + count, 0);
-  if (rest > 0) groups.push({ name: "Other", ...OTHER, count: rest });
+  if (rest > 0) groups.push({ name: "Other", color: colors.other, symbol: "circle", count: rest });
 
   const groupOf = Object.fromEntries(Object.entries(valueOf).map(([file, value]) => {
     const index = named.indexOf(value);
@@ -132,7 +123,7 @@ function correctness(label: string, rows: DatasetRow[], errors: Record<string, n
 /** Colours for the files of a dataset, or null for a single colour. */
 export function coloringFor(
   option: ColorOption | undefined, rows: DatasetRow[], predictions: Record<string, string>,
-  errors: Record<string, number> = {}, transcripts = false,
+  errors: Record<string, number> = {}, transcripts = false, colors = LIGHT_CHART,
 ): Coloring | null {
   if (!option || option.id === NO_COLOR) return null;
   if (option.id === CORRECTNESS) return correctness(option.label, rows, errors, transcripts);
@@ -144,12 +135,12 @@ export function coloringFor(
   });
   const values = new Set(Object.values(text));
   if (values.size === 0) return null;
-  if (option.id !== PREDICTION && values.size > STYLES.length && isNumeric(values) && ![...values].every(v => /^\d{1,2}$/.test(v))) {
+  if (option.id !== PREDICTION && values.size > SYMBOLS.length && isNumeric(values) && ![...values].every(v => /^\d{1,2}$/.test(v))) {
     return {
       kind: "scale",
       label: option.label,
       valueOf: Object.fromEntries(Object.entries(text).map(([file, value]) => [file, Number(value)])),
     };
   }
-  return groupsOf(option.label, text);
+  return groupsOf(option.label, text, colors);
 }

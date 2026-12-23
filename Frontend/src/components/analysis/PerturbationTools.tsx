@@ -1,13 +1,15 @@
 "use client"
 
-import React, { useState, useEffect } from "react"
+import React, { useState, useEffect, useRef } from "react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Slider } from "@/components/ui/slider"
 import { Badge } from "@/components/ui/badge"
 import { Checkbox } from "@/components/ui/checkbox"
 import { RangeSlider } from "@/components/ui/range-slider"
-import { AudioLines, Volume2, Scissors, Plus, Play, Zap, Loader2, CheckCircle, XCircle } from "lucide-react"
+import { AudioLines, Volume2, Scissors, Plus, Play, Zap, CheckCircle, XCircle } from "lucide-react"
+import { JobStatus } from "@/components/common/JobStatus"
+import { HelpTip } from "@/components/common/HelpTip"
 import { WaveformViewer } from "../audio/WaveformViewer"
 import { postJson } from "@/lib/api"
 import { isTranscription } from "@/lib/models"
@@ -41,7 +43,7 @@ export const PerturbationTools: React.FC<PerturbationToolsProps> = ({
   const [frequencyRange, setFrequencyRange] = useState<[number, number]>([1000, 2000]) // Hz
   const [pitchShift, setPitchShift] = useState([2])
   const [timeStretch, setTimeStretch] = useState([110]) // 110% = 1.1x
-  
+
   // Perturbation selection
   const [selectedPerturbations, setSelectedPerturbations] = useState({
     noise: false,
@@ -50,17 +52,28 @@ export const PerturbationTools: React.FC<PerturbationToolsProps> = ({
     pitchShift: false,
     timeStretch: false,
   })
-  
+
   // State management
   const [isLoading, setIsLoading] = useState(false)
   const [perturbationResult, setPerturbationResult] = useState<PerturbationResult | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const request = useRef<AbortController | null>(null)
 
   // Clear perturbation results when selected file changes
   useEffect(() => {
     setPerturbationResult(null);
     setError(null);
+    // A copy that is still being made belongs to the file before
+    return () => {
+      request.current?.abort();
+      setIsLoading(false);
+    };
   }, [selectedFile]);
+
+  const cancel = () => {
+    request.current?.abort();
+    setIsLoading(false);
+  };
 
   const handlePerturbationToggle = (perturbationType: keyof typeof selectedPerturbations) => {
     setSelectedPerturbations(prev => {
@@ -83,12 +96,13 @@ export const PerturbationTools: React.FC<PerturbationToolsProps> = ({
       return;
     }
 
+    const { signal } = (request.current = new AbortController());
     setIsLoading(true);
     setError(null);
 
     try {
       const perturbations: { type: string; params: Record<string, number> }[] = [];
-      
+
       if (selectedPerturbations.noise) {
         perturbations.push({
           type: "noise",
@@ -97,7 +111,7 @@ export const PerturbationTools: React.FC<PerturbationToolsProps> = ({
           }
         });
       }
-      
+
       if (selectedPerturbations.timeMasking) {
         perturbations.push({
           type: "time_masking",
@@ -107,7 +121,7 @@ export const PerturbationTools: React.FC<PerturbationToolsProps> = ({
           }
         });
       }
-      
+
       if (selectedPerturbations.frequencyMasking) {
         perturbations.push({
           type: "frequency_masking",
@@ -126,7 +140,7 @@ export const PerturbationTools: React.FC<PerturbationToolsProps> = ({
           }
         });
       }
-      
+
       if (selectedPerturbations.timeStretch) {
         perturbations.push({
           type: "time_stretch",
@@ -144,7 +158,8 @@ export const PerturbationTools: React.FC<PerturbationToolsProps> = ({
         ...("file_path" in reference
           ? reference
           : { file_path: reference.dataset_file, dataset: reference.dataset }),
-      });
+      }, signal);
+      if (signal.aborted) return;
       setPerturbationResult(result);
       onPerturbationComplete?.(result);
 
@@ -159,18 +174,20 @@ export const PerturbationTools: React.FC<PerturbationToolsProps> = ({
           sample_rate: result.sample_rate,
         };
         try {
-          const prediction = await postJson("/inferences/run", { model, file_path: result.perturbed_file });
+          const prediction = await postJson("/inferences/run", { model, file_path: result.perturbed_file }, signal);
           onPredictionRefresh(perturbedFile, predictionToText(prediction));
         } catch (err) {
+          if (signal.aborted) return;
           console.error("Prediction for the perturbed file failed:", err);
         }
       }
     } catch (err) {
+      if (signal.aborted) return;
       const errorMessage = err instanceof Error ? err.message : "Unknown error occurred";
       setError(errorMessage);
       console.error("Error adding perturbations:", err);
     } finally {
-      setIsLoading(false);
+      if (!signal.aborted) setIsLoading(false);
     }
   };
 
@@ -181,7 +198,7 @@ export const PerturbationTools: React.FC<PerturbationToolsProps> = ({
       {error && (
         <Card className="border-destructive/20 bg-destructive/5">
           <CardContent className="pt-4">
-            <div className="flex items-center gap-2 text-destructive text-xs">
+            <div role="alert" className="flex items-center gap-2 text-destructive text-xs">
               <XCircle className="h-4 w-4" />
               {error}
             </div>
@@ -192,7 +209,13 @@ export const PerturbationTools: React.FC<PerturbationToolsProps> = ({
       {/* Perturbation Configuration */}
       <Card>
         <CardHeader className="pb-2">
-          <CardTitle className="text-sm">Perturbation Configuration</CardTitle>
+          <div className="flex items-center gap-1.5">
+            <CardTitle className="text-sm">Perturbation Configuration</CardTitle>
+            <HelpTip about="perturbations">
+              <p>Changes the clip on purpose to see whether the prediction survives. The original stays as it is.</p>
+              <p>If a small change flips the prediction, the model was not sure of it, or relied on something fragile. The result appears under Selected Clip, next to the original.</p>
+            </HelpTip>
+          </div>
         </CardHeader>
         <CardContent className="space-y-4">
           {/* Noise Perturbation */}
@@ -202,26 +225,28 @@ export const PerturbationTools: React.FC<PerturbationToolsProps> = ({
                 id="noise-checkbox"
                 checked={selectedPerturbations.noise}
                 onCheckedChange={() => handlePerturbationToggle('noise')}
-                className="border-blue-400 data-[state=checked]:bg-blue-600 data-[state=checked]:border-blue-600"
+
               />
               <Volume2 className="h-4 w-4 text-blue-600" />
               <label htmlFor="noise-checkbox" className="text-sm font-medium">
                 Add Gaussian Noise
               </label>
             </div>
-            
+
             {selectedPerturbations.noise && (
               <div className="space-y-2 pl-6">
                 <div className="flex items-center justify-between">
                   <span className="text-xs">Signal-to-noise ratio</span>
                   <Badge variant="outline" className="text-xs border-blue-300 text-blue-700">{noiseSnr[0]} dB</Badge>
                 </div>
-                <Slider 
-                  value={noiseSnr} 
-                  onValueChange={setNoiseSnr} 
-                  max={40} 
-                  step={1} 
-                  className="w-full [&_[role=slider]]:border-blue-500 [&_[role=slider]]:bg-blue-600" 
+                <Slider
+                  aria-label="Signal-to-noise ratio"
+                  aria-valuetext={`${noiseSnr[0]} dB`}
+                  value={noiseSnr}
+                  onValueChange={setNoiseSnr}
+                  max={40}
+                  step={1}
+                  className="w-full"
                 />
                 <div className="flex justify-between text-xs text-muted-foreground">
                   <span>0 dB (as loud as the clip)</span>
@@ -238,14 +263,14 @@ export const PerturbationTools: React.FC<PerturbationToolsProps> = ({
                 id="masking-checkbox"
                 checked={selectedPerturbations.timeMasking}
                 onCheckedChange={() => handlePerturbationToggle('timeMasking')}
-                className="border-blue-400 data-[state=checked]:bg-blue-600 data-[state=checked]:border-blue-600"
+
               />
               <Scissors className="h-4 w-4 text-blue-600" />
               <label htmlFor="masking-checkbox" className="text-sm font-medium">
                 Apply Time Masking
               </label>
             </div>
-            
+
             {selectedPerturbations.timeMasking && (
               <div className="space-y-3 pl-6">
                 <div className="flex items-center justify-between">
@@ -254,10 +279,10 @@ export const PerturbationTools: React.FC<PerturbationToolsProps> = ({
                     {maskRange[0]}% - {maskRange[1]}%
                   </Badge>
                 </div>
-                
+
                 {/* Visual representation of time mask */}
                 <div className="relative h-8 bg-gray-100 rounded border">
-                  <div 
+                  <div
                     className="absolute top-0 h-full bg-blue-200 rounded transition-all duration-300 border border-blue-400"
                     style={{
                       left: `${maskRange[0]}%`,
@@ -274,10 +299,11 @@ export const PerturbationTools: React.FC<PerturbationToolsProps> = ({
                     Audio Timeline
                   </div>
                 </div>
-                
+
                 {/* Dual-pointer range slider */}
                 <div className="space-y-2">
                   <RangeSlider
+                    aria-label="Masked part of the clip"
                     value={maskRange}
                     onValueChange={setMaskRange}
                     min={0}
@@ -287,7 +313,7 @@ export const PerturbationTools: React.FC<PerturbationToolsProps> = ({
                     formatLabel={(value) => `${value}%`}
                   />
                 </div>
-                
+
                 <div className="flex justify-between text-xs text-muted-foreground">
                   <span>0% (Start)</span>
                   <span>50% (Middle)</span>
@@ -304,7 +330,7 @@ export const PerturbationTools: React.FC<PerturbationToolsProps> = ({
                 id="frequency-checkbox"
                 checked={selectedPerturbations.frequencyMasking}
                 onCheckedChange={() => handlePerturbationToggle('frequencyMasking')}
-                className="border-blue-400 data-[state=checked]:bg-blue-600 data-[state=checked]:border-blue-600"
+
               />
               <AudioLines className="h-4 w-4 text-blue-600" />
               <label htmlFor="frequency-checkbox" className="text-sm font-medium">
@@ -321,6 +347,7 @@ export const PerturbationTools: React.FC<PerturbationToolsProps> = ({
                   </Badge>
                 </div>
                 <RangeSlider
+                  aria-label="Frequencies to remove"
                   value={frequencyRange}
                   onValueChange={setFrequencyRange}
                   min={0}
@@ -333,7 +360,7 @@ export const PerturbationTools: React.FC<PerturbationToolsProps> = ({
                 <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
                   <span>For example</span>
                   {FREQUENCY_PRESETS.map(({ label, range }) => (
-                    <Button key={label} type="button" size="sm" variant="outline" className="h-6 px-2 text-[11px]" onClick={() => setFrequencyRange(range)}>
+                    <Button key={label} type="button" size="sm" variant="outline" className="h-6 px-2 text-xs" onClick={() => setFrequencyRange(range)}>
                       {label}
                     </Button>
                   ))}
@@ -349,14 +376,14 @@ export const PerturbationTools: React.FC<PerturbationToolsProps> = ({
                 id="pitch-checkbox"
                 checked={selectedPerturbations.pitchShift}
                 onCheckedChange={() => handlePerturbationToggle('pitchShift')}
-                className="border-blue-400 data-[state=checked]:bg-blue-600 data-[state=checked]:border-blue-600"
+
               />
               <Plus className="h-4 w-4 text-blue-600" />
               <label htmlFor="pitch-checkbox" className="text-sm font-medium">
                 Apply Pitch Shift
               </label>
             </div>
-            
+
             {selectedPerturbations.pitchShift && (
               <div className="space-y-2 pl-6">
                 <div className="flex items-center justify-between">
@@ -365,13 +392,15 @@ export const PerturbationTools: React.FC<PerturbationToolsProps> = ({
                     {pitchShift[0] > 0 ? "+" : ""}{pitchShift[0]} semitones
                   </Badge>
                 </div>
-                <Slider 
-                  value={pitchShift} 
-                  onValueChange={setPitchShift} 
-                  min={-6} 
-                  max={6} 
-                  step={1} 
-                  className="w-full [&_[role=slider]]:border-blue-500 [&_[role=slider]]:bg-blue-600"
+                <Slider
+                  aria-label="Pitch shift"
+                  aria-valuetext={`${pitchShift[0]} semitones`}
+                  value={pitchShift}
+                  onValueChange={setPitchShift}
+                  min={-6}
+                  max={6}
+                  step={1}
+                  className="w-full"
                 />
                 <div className="flex justify-between text-xs text-muted-foreground">
                   <span>-6</span>
@@ -390,14 +419,14 @@ export const PerturbationTools: React.FC<PerturbationToolsProps> = ({
                   id="time-checkbox"
                   checked={selectedPerturbations.timeStretch}
                   onCheckedChange={() => handlePerturbationToggle('timeStretch')}
-                  className="border-blue-400 data-[state=checked]:bg-blue-600 data-[state=checked]:border-blue-600"
+
                 />
                 <Play className="h-4 w-4 text-blue-600" />
                 <label htmlFor="time-checkbox" className="text-sm font-medium">
                   Apply Time Stretch
                 </label>
               </div>
-              
+
               {selectedPerturbations.timeStretch && (
                 <div className="space-y-2 pl-6">
                   <div className="flex items-center justify-between">
@@ -406,13 +435,15 @@ export const PerturbationTools: React.FC<PerturbationToolsProps> = ({
                       {timeStretch[0]}% {timeStretch[0] < 100 ? "(Faster)" : timeStretch[0] > 100 ? "(Slower)" : "(Normal)"}
                     </Badge>
                   </div>
-                  <Slider 
-                    value={timeStretch} 
-                    onValueChange={setTimeStretch} 
-                    min={50} 
-                    max={200} 
-                    step={5} 
-                    className="w-full [&_[role=slider]]:border-blue-500 [&_[role=slider]]:bg-blue-600" 
+                  <Slider
+                    aria-label="Time stretch"
+                    aria-valuetext={`${timeStretch[0]}%`}
+                    value={timeStretch}
+                    onValueChange={setTimeStretch}
+                    min={50}
+                    max={200}
+                    step={5}
+                    className="w-full"
                   />
                   <div className="flex justify-between text-xs text-muted-foreground">
                     <span>50% (2x faster)</span>
@@ -432,18 +463,15 @@ export const PerturbationTools: React.FC<PerturbationToolsProps> = ({
           <Button
             onClick={handleAddPerturbations}
             disabled={isLoading || !selectedFile || !Object.values(selectedPerturbations).some(Boolean)}
-            className="w-full h-10 bg-blue-600 hover:bg-blue-700 text-white font-medium shadow-md"
+            className="w-full"
             size="lg"
           >
-            {isLoading ? (
-              <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-            ) : (
-              <Zap className="h-4 w-4 mr-2" />
-            )}
-            {isLoading ? "Applying Perturbations..." : "Apply Perturbations"}
+            <Zap className="h-4 w-4 mr-2" />
+            Apply Perturbations
           </Button>
+          {isLoading && <JobStatus className="mt-2" label="Changing the clip and predicting it again" onCancel={cancel} />}
           <p className="text-xs text-muted-foreground mt-2 text-center">
-            {!selectedFile 
+            {!selectedFile
               ? "Select a file to apply perturbations"
               : !Object.values(selectedPerturbations).some(Boolean)
               ? "Select at least one perturbation type"
@@ -465,9 +493,9 @@ export const PerturbationTools: React.FC<PerturbationToolsProps> = ({
               <div className="space-y-2">
                 <div className="text-xs font-medium flex items-center gap-2">
                   Original Audio
-                  <Badge variant="outline" className="text-[10px]">O</Badge>
+                  <Badge variant="outline" className="text-xs">unchanged</Badge>
                 </div>
-                <WaveformViewer 
+                <WaveformViewer
                   audioUrl={audioUrl(selectedFile, dataset)}
                 />
               </div>
@@ -478,9 +506,9 @@ export const PerturbationTools: React.FC<PerturbationToolsProps> = ({
               <div className="space-y-2">
                 <div className="text-xs font-medium flex items-center gap-2">
                   Perturbed Audio
-                  <Badge variant="secondary" className="text-[10px]">P</Badge>
+                  <Badge variant="secondary" className="text-xs">changed</Badge>
                 </div>
-                <WaveformViewer 
+                <WaveformViewer
                   audioUrl={uploadUrl(perturbationResult.filename)}
                 />
               </div>
@@ -496,9 +524,9 @@ export const PerturbationTools: React.FC<PerturbationToolsProps> = ({
             <CardTitle className="text-sm flex items-center gap-2">
               Perturbation Results
               {perturbationResult.success ? (
-                <CheckCircle className="h-4 w-4 text-green-500" />
+                <CheckCircle className="h-4 w-4 text-green-700" />
               ) : (
-                <XCircle className="h-4 w-4 text-red-500" />
+                <XCircle className="h-4 w-4 text-red-600" />
               )}
             </CardTitle>
           </CardHeader>
@@ -508,26 +536,26 @@ export const PerturbationTools: React.FC<PerturbationToolsProps> = ({
               {perturbationResult.applied_perturbations.map((perturbation, idx) => (
                 <div key={idx} className="p-2 bg-muted/50 rounded space-y-1">
                   <div className="flex items-center justify-between">
-                    <Badge 
-                      variant={perturbation.status === "applied" ? "default" : "destructive"} 
-                      className="text-[10px]"
+                    <Badge
+                      variant={perturbation.status === "applied" ? "default" : "destructive"}
+                      className="text-xs"
                     >
-                      {perturbation.type.replace("_", " ")}
+                      {perturbation.type.replace(/_/g, " ")}
                     </Badge>
-                    <span className={`text-[10px] ${
-                      perturbation.status === "applied" ? "text-green-600" : "text-red-600"
+                    <span className={`text-xs ${
+                      perturbation.status === "applied" ? "text-green-700" : "text-red-600"
                     }`}>
                       {perturbation.status}
                     </span>
                   </div>
                   {perturbation.status === "failed" && perturbation.error && (
-                    <div className="text-[10px] text-red-500">
+                    <div className="text-xs text-red-600">
                       Error: {perturbation.error}
                     </div>
                   )}
                 </div>
               ))}
-              
+
               <div className="mt-3 p-2 bg-blue-50 rounded border border-blue-200">
                 <div className="text-xs font-medium text-blue-800 mb-1">Generated File</div>
                 <div className="text-xs text-blue-700">

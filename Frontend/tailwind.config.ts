@@ -1,6 +1,11 @@
 import type { Config } from "tailwindcss";
 import tailwindcssAnimate from "tailwindcss-animate";
 
+const STEPS = [50, 100, 200, 300, 400, 500, 600, 700, 800, 900];
+/** A colour scale whose steps come from index.css, where each theme has its own. */
+const scale = (name: string) =>
+	Object.fromEntries(STEPS.map(step => [step, `rgb(var(--${name}-${step}) / <alpha-value>)`]));
+
 export default {
 	darkMode: ["class"],
 	content: [
@@ -31,7 +36,7 @@ export default {
 				'aws-xl': '0 16px 64px 0 rgba(0, 28, 36, 0.24)',
 			},
 			fontSize: {
-				'xs': ['0.6875rem', { lineHeight: '1.45' }],
+				'xs': ['0.75rem', { lineHeight: '1.45' }],
 				'sm': ['0.8125rem', { lineHeight: '1.45' }],
 				'base': ['0.875rem', { lineHeight: '1.5' }],
 				'lg': ['1rem', { lineHeight: '1.5' }],
@@ -42,6 +47,11 @@ export default {
 				'5xl': ['2.7rem', { lineHeight: '1.15' }],
 			},
 			colors: {
+				gray: scale('gray'),
+				blue: scale('blue'),
+				red: scale('red'),
+				green: scale('green'),
+				amber: scale('amber'),
 				border: 'hsl(var(--border))',
 				input: 'hsl(var(--input))',
 				ring: 'hsl(var(--ring))',

@@ -62,7 +62,7 @@ export const ResultsPanel = ({ model, dataset, evaluation, error, onFileSelect, 
         <CardContent className="space-y-3">
           {!isComplete && (
             <div className="space-y-1">
-              <Progress value={(evaluation.predicted_files / evaluation.labelled_files) * 100} className="h-1.5" />
+              <Progress value={(evaluation.predicted_files / evaluation.labelled_files) * 100} className="h-1.5" aria-label="Files scored" />
               <p className="text-xs text-muted-foreground">
                 Based on {evaluation.predicted_files} of {evaluation.labelled_files} files so far.
               </p>

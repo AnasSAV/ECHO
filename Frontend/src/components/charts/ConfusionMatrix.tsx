@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { inkOnShade, shade, useChartColors } from "@/lib/chartColors";
 import { ChartFrame } from "./ChartFrame";
 
 interface ConfusionMatrixProps {
@@ -15,12 +16,8 @@ const CELL_HEIGHT = 34;
 const LEFT = 108;
 const TOP = 44;
 
-// One hue from light to dark: the share of the row's files
-const LIGHT = [234, 242, 254];
-const DARK = [14, 61, 126];
-const shade = (share: number) => `rgb(${LIGHT.map((c, i) => Math.round(c + (DARK[i] - c) * share)).join(",")})`;
-
 export const ConfusionMatrix = ({ labels, counts, onSelect, selected, filename }: ConfusionMatrixProps) => {
+  const colors = useChartColors();
   const svgRef = useRef<SVGSVGElement>(null);
   const [hovered, setHovered] = useState<[number, number] | null>(null);
   const width = LEFT + labels.length * CELL_WIDTH + 4;
@@ -32,12 +29,20 @@ export const ConfusionMatrix = ({ labels, counts, onSelect, selected, filename }
     (totals[r] ? ` (${Math.round((counts[r][c] / totals[r]) * 100)}%)` : "");
 
   return (
-    <ChartFrame title="Confusion matrix" svgRef={svgRef} filename={filename}>
-      <svg ref={svgRef} viewBox={`0 0 ${width} ${height}`} style={{ maxWidth: width }} className="w-full h-auto" role="group" aria-label="Confusion matrix">
-        <text x={LEFT + (labels.length * CELL_WIDTH) / 2} y={12} textAnchor="middle" fontSize="11" fill="#374151">Predicted emotion</text>
-        <text x={11} y={TOP + (labels.length * CELL_HEIGHT) / 2} textAnchor="middle" fontSize="11" fill="#374151" transform={`rotate(-90 11 ${TOP + (labels.length * CELL_HEIGHT) / 2})`}>Dataset's label</text>
+    <ChartFrame title="Confusion matrix" svgRef={svgRef} filename={filename} help={
+      <>
+        <p>Each row holds the files with one label; the columns are what the model answered. The outlined diagonal is right, everything else is a mix-up.</p>
+        <p>A stronger colour means a larger share of the row. A column that is coloured from top to bottom is an answer the model gives too often.</p>
+        {onSelect && <p>Click a cell to list its files.</p>}
+      </>
+    }>
+      {/* Keeps its text readable on a narrow screen by scrolling */}
+      <div className="overflow-x-auto">
+      <svg ref={svgRef} viewBox={`0 0 ${width} ${height}`} style={{ maxWidth: width, minWidth: Math.min(width, 440) }} className="w-full h-auto" role="group" aria-label="Confusion matrix">
+        <text x={LEFT + (labels.length * CELL_WIDTH) / 2} y={12} textAnchor="middle" fontSize="12" fill={colors.ink}>Predicted emotion</text>
+        <text x={11} y={TOP + (labels.length * CELL_HEIGHT) / 2} textAnchor="middle" fontSize="12" fill={colors.ink} transform={`rotate(-90 11 ${TOP + (labels.length * CELL_HEIGHT) / 2})`}>Dataset's label</text>
         {labels.map((label, i) => (
-          <g key={label} fontSize="11" fill="#374151">
+          <g key={label} fontSize="12" fill={colors.ink}>
             <text x={LEFT + (i + 0.5) * CELL_WIDTH} y={TOP - 10} textAnchor="middle">{label}</text>
             <text x={LEFT - 8} y={TOP + (i + 0.5) * CELL_HEIGHT + 4} textAnchor="end">{label}</text>
           </g>
@@ -53,7 +58,7 @@ export const ConfusionMatrix = ({ labels, counts, onSelect, selected, filename }
               tabIndex={onSelect ? 0 : undefined}
               aria-label={describe(r, c)}
               aria-pressed={onSelect ? isSelected : undefined}
-              className={onSelect ? "cursor-pointer outline-none focus-visible:[&>rect]:stroke-[#111827]" : undefined}
+              className={onSelect ? "cursor-pointer outline-none focus-visible:[&>rect]:stroke-foreground" : undefined}
               onClick={() => onSelect?.(labels[r], labels[c])}
               onKeyDown={event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onSelect?.(labels[r], labels[c]); } }}
               onPointerEnter={() => setHovered([r, c])}
@@ -61,20 +66,21 @@ export const ConfusionMatrix = ({ labels, counts, onSelect, selected, filename }
             >
               <rect
                 x={LEFT + c * CELL_WIDTH + 1} y={TOP + r * CELL_HEIGHT + 1} width={CELL_WIDTH - 2} height={CELL_HEIGHT - 2} rx="3"
-                fill={count === 0 ? "#f9fafb" : shade(share)}
+                fill={count === 0 ? colors.surface : shade(colors, share)}
                 // The diagonal holds the correct predictions
-                stroke={isSelected || isHovered ? "#111827" : r === c ? "#6b7280" : "#e5e7eb"} strokeWidth={isSelected ? 2 : 1}
+                stroke={isSelected || isHovered ? colors.emphasis : r === c ? colors.muted : colors.grid} strokeWidth={isSelected ? 2 : 1}
               />
               <text x={LEFT + (c + 0.5) * CELL_WIDTH} y={TOP + (r + 0.5) * CELL_HEIGHT + 4} textAnchor="middle" fontSize="12"
-                fill={share > 0.45 ? "#ffffff" : count === 0 ? "#9ca3af" : "#111827"}>
+                fill={count === 0 ? colors.muted : inkOnShade(colors, share)}>
                 {count}
               </text>
             </g>
           );
         }))}
       </svg>
-      <p className="text-[11px] text-muted-foreground min-h-4">
-        {hovered ? describe(...hovered) : `Outlined diagonal: correct. Darker: a larger share of the row.${onSelect ? " Click a cell to list its files." : ""}`}
+      </div>
+      <p className="text-xs text-muted-foreground min-h-4">
+        {hovered ? describe(...hovered) : `Outlined diagonal: correct. Stronger colour: a larger share of the row.${onSelect ? " Click a cell to list its files." : ""}`}
       </p>
     </ChartFrame>
   );

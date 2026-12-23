@@ -19,7 +19,7 @@ class PlotErrorBoundary extends Component<{ children: ReactNode }, { error: Erro
   render() {
     if (this.state.error) {
       return (
-        <div className="h-full w-full flex items-center justify-center p-4 text-xs text-red-500 text-center">
+        <div className="h-full w-full flex items-center justify-center p-4 text-xs text-red-600 text-center">
           Chart could not be displayed: {this.state.error.message}
         </div>
       );

@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { FlaskConical, Loader2 } from "lucide-react";
+import { FlaskConical } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { JobStatus } from "@/components/common/JobStatus";
 import { LineChart } from "@/components/charts/LineChart";
 import { TranscriptDiff } from "@/components/predictions/TranscriptDiff";
 import { postJson } from "@/lib/api";
 import type { AudioReference } from "@/lib/audioFiles";
+import { useChartColors } from "@/lib/chartColors";
 import { percent } from "@/lib/evaluation";
 import { isTranscription } from "@/lib/models";
 import { diffWords } from "@/lib/wordDiff";
@@ -66,6 +68,7 @@ export const ExplanationCheck = ({ model, method, wordIndex, reference }: Explan
     }
   };
 
+  const { series } = useChartColors();
   const verdict = result && VERDICTS[result.verdict];
   return (
     <div className="border-t border-border pt-3 space-y-3">
@@ -75,10 +78,11 @@ export const ExplanationCheck = ({ model, method, wordIndex, reference }: Explan
           Silence what it calls important and see whether the prediction suffers.
         </p>
         <Button size="sm" variant="outline" className="h-7 text-xs shrink-0" disabled={isRunning} onClick={run}>
-          {isRunning ? <Loader2 className="h-3 w-3 mr-1 animate-spin" /> : <FlaskConical className="h-3 w-3 mr-1" />}
-          {isRunning ? "Checking…" : result ? "Check again" : "Check"}
+          <FlaskConical className="h-3 w-3" />
+          {result ? "Check again" : "Check"}
         </Button>
       </div>
+      {isRunning && <JobStatus label="Silencing parts of the clip and predicting each version" onCancel={() => { controller.current?.abort(); setIsRunning(false); }} />}
       {error && <p className="text-xs text-destructive">{error}</p>}
       {result && verdict && (
         <>
@@ -94,9 +98,15 @@ export const ExplanationCheck = ({ model, method, wordIndex, reference }: Explan
             yLabel="Probability"
             yMax={1}
             format={value => percent(value, 0)}
+            help={
+              <>
+                <p>From left to right, more and more of the clip is silenced. The height is how sure the model still is of its original answer.</p>
+                <p>The solid line silences what the explanation calls important first. If the explanation is right, it falls much faster than the dashed line, which silences at random.</p>
+              </>
+            }
             series={[
-              { name: "Most important first", color: "#257de0", values: result.important },
-              { name: "In random order (band: lowest to highest of 10)", color: "#f47230", values: result.random, range: [result.random_low, result.random_high], dashed: true },
+              { name: "Most important first", color: series[0], values: result.important },
+              { name: "In random order (band: lowest to highest of 10)", color: series[1], values: result.random, range: [result.random_low, result.random_high], dashed: true },
             ]}
           />
           <div className="text-xs space-y-1">

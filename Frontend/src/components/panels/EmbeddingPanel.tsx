@@ -9,9 +9,12 @@ import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
 import { Tooltip, TooltipContent, TooltipTrigger, TooltipProvider } from "@/components/ui/tooltip";
+import { HelpTip, HowToRead } from "@/components/common/HelpTip";
+import { JobStatus } from "@/components/common/JobStatus";
+import { useChartColors } from "@/lib/chartColors";
 import { EmbeddingPlot } from "../visualization/EmbeddingPlot";
 import { useEmbedding } from "../../contexts/EmbeddingContext";
-import { Image, RefreshCw, Eye, Box, Square, BarChart3, HelpCircle } from "lucide-react";
+import { Image, RefreshCw, Eye, Box, Square, BarChart3 } from "lucide-react";
 import { getFeatureExplanation } from "@/lib/audioFeatures";
 import { isEmotion, isTranscription, modelLabel } from "@/lib/models";
 import { rowFilename, type DatasetRow } from "@/lib/datasetRows";
@@ -38,6 +41,7 @@ const NO_ERRORS: Record<string, number> = {};
 
 export const EmbeddingPanel = ({ model = "whisper-base", dataset = "common-voice", rows = NO_ROWS, predictionMap = NO_PREDICTIONS, errors = NO_ERRORS, selectedFile, onFileSelect }: EmbeddingPanelProps) => {
   const availableFiles = useMemo(() => rows.map(rowFilename), [rows]);
+  const chartColors = useChartColors();
   const [reductionMethod, setReductionMethod] = useState("pca");
   const [chosenColor, setChosenColor] = useState<string | null>(null);
   const [isolatedGroup, setIsolatedGroup] = useState<string | null>(null);
@@ -46,8 +50,8 @@ export const EmbeddingPanel = ({ model = "whisper-base", dataset = "common-voice
   // A column chosen in one dataset may not exist in the next
   const colorId = colors.some(option => option.id === chosenColor) ? chosenColor! : defaultColor(colors);
   const coloring = useMemo(
-    () => coloringFor(colors.find(option => option.id === colorId), rows, predictionMap, errors, isTranscription(model)),
-    [colors, colorId, rows, predictionMap, errors, model]
+    () => coloringFor(colors.find(option => option.id === colorId), rows, predictionMap, errors, isTranscription(model), chartColors),
+    [colors, colorId, rows, predictionMap, errors, model, chartColors]
   );
   useEffect(() => setIsolatedGroup(null), [colorId, dataset]);
   const [is3D, setIs3D] = useState(false);
@@ -56,6 +60,8 @@ export const EmbeddingPanel = ({ model = "whisper-base", dataset = "common-voice
   const [selectedByAngle, setSelectedByAngle] = useState<string[]>(NO_FILES);
   const [selectedPoints2D, setSelectedPoints2D] = useState<string[]>(NO_FILES);
   const [analysis, setAnalysis] = useState<Analysis | null>(null);
+  const [analysedFiles, setAnalysedFiles] = useState(0);
+  const analysisRequest = useRef<AbortController | null>(null);
   const [isLoadingAnalysis, setIsLoadingAnalysis] = useState(false);
   const [analysisError, setAnalysisError] = useState<string | null>(null);
   const { embeddingData, isLoading, error, fetchEmbeddings, clearEmbeddings } = useEmbedding();
@@ -92,12 +98,13 @@ export const EmbeddingPanel = ({ model = "whisper-base", dataset = "common-voice
       return;
     }
 
-    const controller = new AbortController();
+    const controller = (analysisRequest.current = new AbortController());
     const { signal } = controller;
+    setAnalysedFiles(0);
     setIsLoadingAnalysis(true);
     const timeoutId = setTimeout(async () => {
       try {
-        const result = await fetchAnalysis(analysisType, selectedFiles, model, dataset, signal);
+        const result = await fetchAnalysis(analysisType, selectedFiles, model, dataset, signal, setAnalysedFiles);
         if (!signal.aborted) setAnalysis(result);
       } catch (err) {
         if (signal.aborted) return;
@@ -113,6 +120,12 @@ export const EmbeddingPanel = ({ model = "whisper-base", dataset = "common-voice
       controller.abort();
     };
   }, [selectedFiles, analysisType, model, dataset]);
+
+  const cancelAnalysis = () => {
+    analysisRequest.current?.abort();
+    setIsLoadingAnalysis(false);
+    setAnalysisError(`Cancelled after ${analysedFiles} of ${selectedFiles.length} files. Select the points again to continue; finished files are kept.`);
+  };
 
   const plotRef = useRef<HTMLDivElement>(null);
   const savePlotImage = async () => {
@@ -134,19 +147,17 @@ export const EmbeddingPanel = ({ model = "whisper-base", dataset = "common-voice
 
   return (
     <TooltipProvider>
-      <div className="h-full bg-white border-r border-gray-200 flex flex-col">
+      <div className="h-full bg-card border-r border-gray-200 flex flex-col">
         <div className="panel-header p-3 border-b border-gray-200">
-          <h3 className="font-bold text-sm text-gray-800 flex items-center gap-1.5">
-        Audio Embeddings
-        <Tooltip>
-          <TooltipTrigger>
-            <HelpCircle className="h-3.5 w-3.5 text-muted-foreground" />
-          </TooltipTrigger>
-          <TooltipContent className="font-normal">
-            Visualize high-dimensional audio features in 2D/3D space
-          </TooltipContent>
-        </Tooltip>
-          </h3>
+          <h2 className="flex flex-wrap items-center gap-x-3 text-sm font-semibold text-foreground">
+            Audio Embeddings
+            <HowToRead chart="Audio Embeddings">
+              <p>Each point is a file. The model turns a file into hundreds of numbers; this plot squeezes them into two or three. Points close together sound alike <i>to the model</i>.</p>
+              <p>Colour the points by a label: if the colours form groups, the model tells those labels apart. Mixed colours mean that it doesn't. The directions of the axes have no meaning.</p>
+              <p>PCA keeps large distances truthful. UMAP and t-SNE show groups more clearly, but the distance between groups and their size mean little.</p>
+              <p>Draw a box or lasso around points to analyse those files. Double-click to undo a zoom.</p>
+            </HowToRead>
+          </h2>
         </div>
       
       <div className="flex-1 p-3 bg-panel-background overflow-auto">
@@ -156,7 +167,7 @@ export const EmbeddingPanel = ({ model = "whisper-base", dataset = "common-voice
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-1.5">
                 {embeddingData && !isLoading && (
-                  <Badge variant="outline" className="text-[10px] bg-primary/10 text-primary border-primary/20">
+                  <Badge variant="outline" className="text-xs bg-primary/10 text-primary border-primary/20">
                     {modelLabel(embeddingData.model)}
                   </Badge>
                 )}
@@ -166,7 +177,7 @@ export const EmbeddingPanel = ({ model = "whisper-base", dataset = "common-voice
                   <TooltipTrigger asChild>
                     <div>
                       <Select value={reductionMethod} onValueChange={setReductionMethod}>
-                        <SelectTrigger className="w-20 h-7 text-xs">
+                        <SelectTrigger className="w-20 h-7 text-xs" aria-label="Way of placing the points">
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
@@ -188,6 +199,7 @@ export const EmbeddingPanel = ({ model = "whisper-base", dataset = "common-voice
                       variant="secondary"
                       onClick={handleFetchEmbeddings}
                       disabled={isLoading || availableFiles.length === 0}
+                      aria-label="Compute the embeddings again"
                       className="h-7 w-7 p-0"
                     >
                       <RefreshCw className={`h-3 w-3 ${isLoading ? 'animate-spin text-primary' : ''}`} />
@@ -201,7 +213,7 @@ export const EmbeddingPanel = ({ model = "whisper-base", dataset = "common-voice
             </div>
             
             {/* Combined Row: 3D Toggle, Selection Mode (2D only), and Analysis Type */}
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-2">
               {/* 3D Toggle */}
               <div className="flex items-center gap-1.5 h-8 px-2 bg-gray-50 rounded-md border border-border">
               <Switch
@@ -209,11 +221,8 @@ export const EmbeddingPanel = ({ model = "whisper-base", dataset = "common-voice
                 checked={is3D}
                 onCheckedChange={setIs3D}
                 disabled={isLoading}
-                className={`relative inline-flex h-6 w-10 shrink-0 cursor-pointer rounded-full transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                is3D ? 'bg-primary/90' : 'bg-muted/40'
-                } ${isLoading ? 'opacity-60 pointer-events-none' : ''}`}
               />
-              <Label htmlFor="3d-mode" className="text-[11px] flex items-center gap-1 font-medium cursor-pointer">
+              <Label htmlFor="3d-mode" className="text-xs flex items-center gap-1 font-medium cursor-pointer">
                 {is3D ? <Box className="h-3 w-3 text-primary" /> : <Square className="h-3 w-3 text-muted-foreground" />}
                 <span className={is3D ? "text-primary" : "text-muted-foreground"}>
                 {is3D ? '3D' : '2D'}
@@ -224,7 +233,7 @@ export const EmbeddingPanel = ({ model = "whisper-base", dataset = "common-voice
               {/* Selection Mode (2D only) */}
               {!is3D && (
               <Select value={selectionMode} onValueChange={(value: 'box' | 'lasso') => setSelectionMode(value)}>
-                <SelectTrigger className="w-20 h-8 text-xs border border-gray-200 rounded-md">
+                <SelectTrigger aria-label="Way of selecting points" className="w-20 h-8 text-xs border border-gray-200 rounded-md">
                 <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -239,7 +248,7 @@ export const EmbeddingPanel = ({ model = "whisper-base", dataset = "common-voice
               value={analysisType}
               onValueChange={(value: AnalysisType) => setAnalysisType(value)}
               >
-              <SelectTrigger className="flex-1 h-8 text-xs border border-gray-200 rounded-md">
+              <SelectTrigger aria-label="Analysis of the selection" className="min-w-32 flex-1 h-8 text-xs border border-gray-200 rounded-md">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -265,12 +274,6 @@ export const EmbeddingPanel = ({ model = "whisper-base", dataset = "common-voice
               <div className="text-xs flex items-center gap-2 p-3 bg-primary/5 rounded-sm border border-primary/20">
                 <div className="w-2 h-2 bg-primary rounded-full animate-pulse"></div>
                 Click <RefreshCw className="inline h-3 w-3 mx-1" /> to extract embeddings from all {availableFiles.length} files
-              </div>
-            )}
-            {isLoading && (
-              <div className="text-xs text-primary flex items-center gap-2 p-3 bg-primary/5 rounded-sm border border-primary/20">
-                <div className="w-2 h-2 bg-primary rounded-full animate-ping"></div>
-                Processing {availableFiles.length} files... This may take a few moments.
               </div>
             )}
             {error && (
@@ -324,7 +327,7 @@ export const EmbeddingPanel = ({ model = "whisper-base", dataset = "common-voice
 
           {/* Analysis Panel - Show when files are selected (2D or 3D) */}
           {selectedFiles.length > 0 && (
-            <div className="border border-gray-200 rounded-lg bg-white">
+            <div className="border border-gray-200 rounded-lg bg-card">
               <Tabs defaultValue="analysis" className="w-full">
                 <div className="border-b border-gray-200 px-4 py-2 bg-gray-50">
                   <div className="flex items-center justify-between">
@@ -345,55 +348,37 @@ export const EmbeddingPanel = ({ model = "whisper-base", dataset = "common-voice
                 <TabsContent value="analysis" className="mt-0">
                   <div className="p-4 max-h-96 overflow-y-auto">
                     {isLoadingAnalysis ? (
-                      <div className="text-xs-tight text-gray-600 flex items-center gap-2">
-                        <div className="w-4 h-4 border-2 border-blue-600 border-t-transparent rounded-full animate-spin"></div>
-                        Loading {analysisType === 'predictions' ? 'predictions' : analysisType === 'common-terms' ? 'transcripts' : 'audio features'}...
-                      </div>
+                      <JobStatus
+                        key={selectedFiles.join()}
+                        label={`Analysing ${analysisType === 'predictions' ? 'predictions' : analysisType === 'common-terms' ? 'transcripts' : 'audio features'}`}
+                        done={analysedFiles} total={selectedFiles.length} onCancel={cancelAnalysis}
+                      />
                     ) : analysisError ? (
-                      <div className="text-xs-tight text-red-600">
-                        <div className="font-medium">Error loading analysis:</div>
-                        <div className="mt-1">{analysisError}</div>
+                      <div className="text-xs text-red-600">
+                        <div role="alert">{analysisError}</div>
                       </div>
                     ) : analysisType === 'audio-features' && audioFrequencyAnalysis ? (
                       <div className="space-y-4">
-                        {/* Cache Info
-                        {audioFrequencyAnalysis.cache_info && (
-                          <div className="text-xs text-blue-600 bg-blue-50 p-2 rounded">
-                            <div className="flex justify-between">
-                              <span>Cache hits:</span>
-                              <span>{audioFrequencyAnalysis.cache_info.cached_count}</span>
-                            </div>
-                            <div className="flex justify-between">
-                              <span>New extractions:</span>
-                              <span>{audioFrequencyAnalysis.cache_info.missing_count}</span>
-                            </div>
-                            <div className="flex justify-between font-medium">
-                              <span>Hit rate:</span>
-                              <span>{(audioFrequencyAnalysis.cache_info.cache_hit_rate * 100).toFixed(1)}%</span>
-                            </div>
-                          </div>
-                        )} */}
-
                         {/* Summary */}
                         <div className="grid grid-cols-2 gap-4">
                           <div className="space-y-1">
-                            <div className="text-sm-tight font-medium">Summary</div>
+                            <div className="text-xs font-medium">Summary</div>
                             <div className="space-y-1">
-                              <div className="text-xs-tight text-gray-500">
+                              <div className="text-xs text-gray-500">
                                 <span className="text-gray-700 font-medium">Files:</span> {audioFrequencyAnalysis.summary.total_files}
                               </div>
-                              <div className="text-xs-tight text-gray-500">
+                              <div className="text-xs text-gray-500">
                                 <span className="text-gray-700 font-medium">Features:</span> {audioFrequencyAnalysis.summary.total_features_extracted}
                               </div>
                             </div>
                           </div>
                           <div className="space-y-1">
-                            <div className="text-sm-tight font-medium">Audio Metrics</div>
+                            <div className="text-xs font-medium">Audio Metrics</div>
                             <div className="space-y-1">
-                              <div className="text-xs-tight text-gray-500">
+                              <div className="text-xs text-gray-500">
                                 <span className="text-gray-700 font-medium">Avg Duration:</span> {audioFrequencyAnalysis.summary.avg_duration.toFixed(1)}s
                               </div>
-                              <div className="text-xs-tight text-gray-500">
+                              <div className="text-xs text-gray-500">
                                 <span className="text-gray-700 font-medium">Avg Tempo:</span> {audioFrequencyAnalysis.summary.avg_tempo.toFixed(0)} BPM
                               </div>
                             </div>
@@ -402,44 +387,28 @@ export const EmbeddingPanel = ({ model = "whisper-base", dataset = "common-voice
 
                         {/* Top Features */}
                         <div className="space-y-2">
-                          <div className="text-sm-tight font-medium flex items-center gap-2">
+                          <div className="text-xs font-medium flex items-center gap-2">
                             Top 5 Most Common Features
-                            <Tooltip>
-                              <TooltipTrigger>
-                                <HelpCircle className="h-3 w-3 text-muted-foreground" />
-                              </TooltipTrigger>
-                              <TooltipContent className="max-w-xs">
-                                Features ranked by prevalence and stability across selected audio files
-                              </TooltipContent>
-                            </Tooltip>
+                            <HelpTip about="this ranking"><p>Features ranked by prevalence and stability across the selected files.</p></HelpTip>
                           </div>
                           <div className="space-y-2">
                             {audioFrequencyAnalysis.most_common_features.slice(0, 5).map((feature, index) => (
                               <div key={index} className="p-2 bg-gray-50 rounded border">
                                 <div className="flex justify-between items-start">
                                   <div className="flex items-center gap-2 flex-1">
-                                    <span className="font-mono text-blue-700 text-xs-tight font-medium">
+                                    <span className="font-mono text-blue-700 text-xs font-medium">
                                       {feature.feature.replace(/_/g, ' ').toUpperCase()}
                                     </span>
-                                    <Tooltip>
-                                      <TooltipTrigger>
-                                        <HelpCircle className="h-3 w-3 text-gray-400 hover:text-gray-600" />
-                                      </TooltipTrigger>
-                                      <TooltipContent className="max-w-sm">
-                                        <div className="space-y-1">
-                                          <div className="font-medium text-xs">{feature.feature.replace(/_/g, ' ')}</div>
-                                          <div className="text-xs">{getFeatureExplanation(feature.feature)}</div>
-                                        </div>
-                                      </TooltipContent>
-                                    </Tooltip>
+                                    <HelpTip about={feature.feature.replace(/_/g, ' ')}><p>{getFeatureExplanation(feature.feature)}</p></HelpTip>
                                   </div>
-                                  <span className="text-xs-tight text-gray-600">Score: {feature.prevalence_score.toFixed(2)}</span>
+                                  <span className="text-xs text-gray-600">Score: {feature.prevalence_score.toFixed(2)}</span>
                                 </div>
                                 <Progress 
-                                  value={feature.prevalence_score * 100} 
+                                  value={feature.prevalence_score * 100}
+                                  aria-label={`Score of ${feature.feature.replace(/_/g, " ")}`}
                                   className="h-1 my-1"
                                 />
-                                <div className="text-xs-tight text-gray-500">
+                                <div className="text-xs text-gray-500">
                                   Mean: {feature.mean.toFixed(3)} • Std: {feature.std.toFixed(3)} • Stability: {feature.stability_score.toFixed(2)}
                                 </div>
                               </div>
@@ -449,16 +418,9 @@ export const EmbeddingPanel = ({ model = "whisper-base", dataset = "common-voice
 
                         {/* Feature Categories */}
                         <div className="space-y-2">
-                          <div className="text-sm-tight font-medium flex items-center gap-2">
+                          <div className="text-xs font-medium flex items-center gap-2">
                             Feature Categories
-                            <Tooltip>
-                              <TooltipTrigger>
-                                <HelpCircle className="h-3 w-3 text-muted-foreground" />
-                              </TooltipTrigger>
-                              <TooltipContent className="max-w-xs">
-                                Audio features grouped by type: spectral (frequency-based), temporal (time-based), and harmonic (pitch-based)
-                              </TooltipContent>
-                            </Tooltip>
+                            <HelpTip about="the categories"><p>Features grouped by type: spectral (frequencies), temporal (time) and harmonic (pitch).</p></HelpTip>
                           </div>
                           <div className="grid grid-cols-2 gap-2">
                             {Object.entries(audioFrequencyAnalysis.feature_categories)
@@ -466,15 +428,15 @@ export const EmbeddingPanel = ({ model = "whisper-base", dataset = "common-voice
                               .map(([category, features]) => (
                                 <div key={category} className="p-2 bg-gray-50 rounded border">
                                   <div className="flex items-center justify-between">
-                                    <Badge variant="outline" className="text-xs-tight capitalize">
+                                    <Badge variant="outline" className="text-xs capitalize">
                                       {category}
                                     </Badge>
-                                    <span className="text-xs-tight text-gray-600">{features.length}</span>
+                                    <span className="text-xs text-gray-600">{features.length}</span>
                                   </div>
                                   {features.length <= 3 && (
                                     <div className="mt-1 space-y-1">
                                       {features.map((feature, idx) => (
-                                        <div key={idx} className="text-xs-tight text-gray-500 truncate">
+                                        <div key={idx} className="text-xs text-gray-500 truncate">
                                           {feature.replace(/_/g, ' ')}
                                         </div>
                                       ))}
@@ -487,15 +449,15 @@ export const EmbeddingPanel = ({ model = "whisper-base", dataset = "common-voice
 
                         {/* Selected Files Preview */}
                         <div className="space-y-2">
-                          <div className="text-sm-tight font-medium">Selected Files ({is3D ? selectedByAngle.length : selectedPoints2D.length} total)</div>
-                          <div className="max-h-24 overflow-y-auto space-y-1">
+                          <div className="text-xs font-medium">Selected Files ({is3D ? selectedByAngle.length : selectedPoints2D.length} total)</div>
+                          <div className="space-y-1">
                             {(is3D ? selectedByAngle : selectedPoints2D).slice(0, 5).map((filename, index) => (
-                              <div key={index} className="text-xs-tight font-mono text-blue-700 truncate bg-gray-50 px-2 py-1 rounded border">
+                              <div key={index} className="text-xs font-mono text-blue-700 truncate bg-gray-50 px-2 py-1 rounded border">
                                 {filename}
                               </div>
                             ))}
                             {(is3D ? selectedByAngle.length : selectedPoints2D.length) > 5 && (
-                              <div className="text-xs-tight text-gray-500 text-center">
+                              <div className="text-xs text-gray-500 text-center">
                                 ... and {(is3D ? selectedByAngle.length : selectedPoints2D.length) - 5} more files
                               </div>
                             )}
@@ -507,12 +469,12 @@ export const EmbeddingPanel = ({ model = "whisper-base", dataset = "common-voice
                         {/* Wav2Vec2 Emotion Prediction Results */}
                         {/* Dominant Emotion */}
                         <div className="space-y-2">
-                          <div className="text-sm-tight font-medium">Dominant Emotion</div>
+                          <div className="text-xs font-medium">Dominant Emotion</div>
                           <div className="flex items-center gap-2">
-                            <Badge variant="default" className="text-xs-tight capitalize text-white font-normal">
+                            <Badge variant="default" className="text-xs capitalize text-primary-foreground font-normal">
                               {batchPrediction.summary.dominant_emotion}
                             </Badge>
-                            <span className="text-xs-tight text-gray-600">
+                            <span className="text-xs text-gray-600">
                               {(batchPrediction.summary.dominant_percentage * 100).toFixed(1)}%
                             </span>
                           </div>
@@ -520,18 +482,19 @@ export const EmbeddingPanel = ({ model = "whisper-base", dataset = "common-voice
 
                         {/* Emotion Distribution */}
                         <div className="space-y-2">
-                          <div className="text-sm-tight font-medium">Emotion Distribution</div>
+                          <div className="text-xs font-medium">Emotion Distribution</div>
                           <div className="space-y-1">
                             {Object.entries(batchPrediction.emotion_distribution)
                               .sort(([,a], [,b]) => b - a)
                               .map(([emotion, percentage]) => (
                                 <div key={emotion} className="space-y-1">
-                                  <div className="flex justify-between text-xs-tight">
+                                  <div className="flex justify-between text-xs">
                                     <span className="capitalize">{emotion}</span>
                                     <span>{(percentage * 100).toFixed(1)}% ({batchPrediction.emotion_counts[emotion]} files)</span>
                                   </div>
                                   <Progress 
-                                    value={percentage * 100} 
+                                    value={percentage * 100}
+                                    aria-label={emotion}
                                     className="h-1"
                                   />
                                 </div>
@@ -541,15 +504,15 @@ export const EmbeddingPanel = ({ model = "whisper-base", dataset = "common-voice
 
                         {/* Individual Predictions */}
                         <div className="space-y-2">
-                          <div className="text-sm-tight font-medium">Individual Predictions ({batchPrediction.individual_predictions.length} total)</div>
-                          <div className="max-h-32 overflow-y-auto space-y-1">
+                          <div className="text-xs font-medium">Individual Predictions ({batchPrediction.individual_predictions.length} total)</div>
+                          <div className="max-h-32 overflow-y-auto space-y-1" tabIndex={0} role="group" aria-label="Files and their results">
                             {batchPrediction.individual_predictions.slice(0, 8).map((pred, index) => (
-                              <div key={index} className="text-xs-tight p-2 bg-gray-50 rounded border">
+                              <div key={index} className="text-xs p-2 bg-gray-50 rounded border">
                                 <div className="font-mono text-blue-700 truncate">
                                   {pred.filename}
                                 </div>
                                 <div className="flex items-center gap-2 mt-1">
-                                  <Badge variant="outline" className="text-xs-tight capitalize">
+                                  <Badge variant="outline" className="text-xs capitalize">
                                     {pred.predicted_emotion}
                                   </Badge>
                                   <span className="text-gray-600">
@@ -559,7 +522,7 @@ export const EmbeddingPanel = ({ model = "whisper-base", dataset = "common-voice
                               </div>
                             ))}
                             {batchPrediction.individual_predictions.length > 8 && (
-                              <div className="text-xs-tight text-gray-500 text-center pt-1">
+                              <div className="text-xs text-gray-500 text-center pt-1">
                                 ... and {batchPrediction.individual_predictions.length - 8} more predictions
                               </div>
                             )}
@@ -568,15 +531,15 @@ export const EmbeddingPanel = ({ model = "whisper-base", dataset = "common-voice
 
                         {/* Selected Files */}
                         <div className="space-y-2">
-                          <div className="text-sm-tight font-medium">Selected Files ({is3D ? selectedByAngle.length : selectedPoints2D.length} total)</div>
-                          <div className="max-h-24 overflow-y-auto space-y-1">
+                          <div className="text-xs font-medium">Selected Files ({is3D ? selectedByAngle.length : selectedPoints2D.length} total)</div>
+                          <div className="space-y-1">
                             {(is3D ? selectedByAngle : selectedPoints2D).slice(0, 5).map((filename, index) => (
-                              <div key={index} className="text-xs-tight font-mono text-blue-700 truncate bg-gray-50 px-2 py-1 rounded border">
+                              <div key={index} className="text-xs font-mono text-blue-700 truncate bg-gray-50 px-2 py-1 rounded border">
                                 {filename}
                               </div>
                             ))}
                             {(is3D ? selectedByAngle.length : selectedPoints2D.length) > 5 && (
-                              <div className="text-xs-tight text-gray-500 text-center">
+                              <div className="text-xs text-gray-500 text-center">
                                 ... and {(is3D ? selectedByAngle.length : selectedPoints2D.length) - 5} more files
                               </div>
                             )}
@@ -588,18 +551,18 @@ export const EmbeddingPanel = ({ model = "whisper-base", dataset = "common-voice
                         {/* Whisper Transcript Analysis */}
                         {/* Summary */}
                         <div className="space-y-2">
-                          <div className="text-sm-tight font-medium">Summary</div>
+                          <div className="text-xs font-medium">Summary</div>
                           <div className="grid grid-cols-2 gap-2">
-                            <div className="text-xs-tight text-gray-500">
+                            <div className="text-xs text-gray-500">
                               <span className="text-gray-700 font-medium">Total Words:</span> {whisperAnalysis.summary.total_words}
                             </div>
-                            <div className="text-xs-tight text-gray-500">
+                            <div className="text-xs text-gray-500">
                               <span className="text-gray-700 font-medium">Unique Words:</span> {whisperAnalysis.summary.unique_words}
                             </div>
-                            <div className="text-xs-tight text-gray-500">
+                            <div className="text-xs text-gray-500">
                               <span className="text-gray-700 font-medium">Avg/File:</span> {whisperAnalysis.summary.avg_words_per_file.toFixed(1)}
                             </div>
-                            <div className="text-xs-tight text-gray-500">
+                            <div className="text-xs text-gray-500">
                               <span className="text-gray-700 font-medium">Files:</span> {whisperAnalysis.summary.total_files}
                             </div>
                           </div>
@@ -607,16 +570,17 @@ export const EmbeddingPanel = ({ model = "whisper-base", dataset = "common-voice
 
                         {/* Top Common Terms */}
                         <div className="space-y-2">
-                          <div className="text-sm-tight font-medium">Top 5 Common Terms</div>
+                          <div className="text-xs font-medium">Top 5 Common Terms</div>
                           <div className="space-y-2">
                             {whisperAnalysis.common_terms.slice(0, 5).map((term, index) => (
                               <div key={index} className="space-y-1">
-                                <div className="flex justify-between text-xs-tight">
+                                <div className="flex justify-between text-xs">
                                   <span className="font-mono text-blue-700">"{term.term}"</span>
                                   <span className="text-gray-600">{term.percentage.toFixed(1)}% ({term.count}x)</span>
                                 </div>
                                 <Progress 
-                                  value={term.percentage} 
+                                  value={term.percentage}
+                                  aria-label={term.term}
                                   className="h-1"
                                 />
                               </div>
@@ -626,17 +590,17 @@ export const EmbeddingPanel = ({ model = "whisper-base", dataset = "common-voice
 
                         {/* Individual Transcripts */}
                         <div className="space-y-2">
-                          <div className="text-sm-tight font-medium">Transcripts from Selected Files ({whisperAnalysis.individual_transcripts.length} total)</div>
-                          <div className="max-h-48 overflow-y-auto space-y-2">
+                          <div className="text-xs font-medium">Transcripts from Selected Files ({whisperAnalysis.individual_transcripts.length} total)</div>
+                          <div className="max-h-48 overflow-y-auto space-y-2" tabIndex={0} role="group" aria-label="Results in detail">
                             {whisperAnalysis.individual_transcripts.map((transcript, index) => (
-                              <div key={index} className="text-xs-tight p-2 bg-gray-50 rounded border">
-                                <div className="font-mono text-blue-700 truncate text-xs-tight">
+                              <div key={index} className="text-xs p-2 bg-gray-50 rounded border">
+                                <div className="font-mono text-blue-700 truncate text-xs">
                                   {transcript.filename}
                                 </div>
-                                <div className="text-gray-600 mt-1 text-xs-tight">
+                                <div className="text-gray-600 mt-1 text-xs">
                                   {transcript.word_count} words
                                 </div>
-                                <div className="text-gray-800 mt-1.5 text-xs-tight leading-relaxed">
+                                <div className="text-gray-800 mt-1.5 text-xs leading-relaxed">
                                   "{transcript.transcript}"
                                 </div>
                               </div>
@@ -646,14 +610,14 @@ export const EmbeddingPanel = ({ model = "whisper-base", dataset = "common-voice
 
                         {/* Selected Files Summary */}
                         <div className="space-y-2">
-                          <div className="text-sm-tight font-medium">Selection Summary</div>
-                          <div className="text-xs-tight text-gray-600 bg-blue-50 p-2 rounded border border-blue-200">
+                          <div className="text-xs font-medium">Selection Summary</div>
+                          <div className="text-xs text-gray-600 bg-blue-50 p-2 rounded border border-blue-200">
                             {selectedFiles.length} files selected
                           </div>
                         </div>
                       </div>
                     ) : (
-                      <div className="text-xs-tight text-gray-600 text-center">
+                      <div className="text-xs text-gray-600 text-center">
                         No analysis data available
                       </div>
                     )}

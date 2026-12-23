@@ -25,7 +25,7 @@ export const TranscriptDiff = ({ steps, referenceName = "reference", predictedNa
             {step.kind === "equal" && step.reference}
             {step.kind === "wrong" && (
               <span className={`inline-block px-1 leading-5 rounded border ${STYLE.wrong}`} title={`${referenceName}: ${step.reference}, ${predictedName}: ${step.predicted}`}>
-                <s className="opacity-70">{step.reference}</s> → {step.predicted}
+                <s>{step.reference}</s> → {step.predicted}
               </span>
             )}
             {step.kind === "missing" && (
@@ -37,7 +37,7 @@ export const TranscriptDiff = ({ steps, referenceName = "reference", predictedNa
           </span>
         ))}
       </p>
-      <p className="text-[11px] text-muted-foreground">
+      <p className="text-xs text-muted-foreground">
         {same ? "Every word matches." : (
           <>
             <span className="text-red-800">{count("wrong")} wrong (<s>{referenceName}</s> → {predictedName})</span>

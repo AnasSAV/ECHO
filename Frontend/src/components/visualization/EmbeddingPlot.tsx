@@ -1,7 +1,9 @@
 import { useEffect, useState, useCallback, useMemo } from "react";
 import type { Data, Layout, PlotMouseEvent, PlotSelectionEvent, ScatterData } from "plotly.js";
 import Plot from "./Plot";
-import { SEQUENTIAL, type Coloring } from "@/lib/plotColors";
+import { useChartColors } from "@/lib/chartColors";
+import type { Coloring } from "@/lib/plotColors";
+import { JobStatus } from "@/components/common/JobStatus";
 import { useEmbedding } from "../../contexts/EmbeddingContext";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -84,7 +86,8 @@ interface EmbeddingPlotContentProps {
 }
 
 const EmbeddingPlotContent = ({ selectedMethod, is3D, onPointSelect, onAngleRangeSelect, selectedFile, selectionMode = 'box', onSelectionChange, coloring = null, isolatedGroup = null }: EmbeddingPlotContentProps) => {
-  const { embeddingData, isLoading, error } = useEmbedding();
+  const { embeddingData, isLoading, error, progress, cancel } = useEmbedding();
+  const colors = useChartColors();
   const [selectedPlane, setSelectedPlane] = useState<PlaneType>('none');
   const [angleMin, setAngleMin] = useState<number>(40);
   const [angleMax, setAngleMax] = useState<number>(50);
@@ -224,10 +227,7 @@ const EmbeddingPlotContent = ({ selectedMethod, is3D, onPointSelect, onAngleRang
   if (isLoading) {
     return (
       <div className="h-full flex items-center justify-center">
-        <div className="text-xs text-muted-foreground flex items-center gap-2">
-          <div className="w-4 h-4 border-2 border-primary border-t-transparent rounded-full animate-spin"></div>
-          Loading embeddings...
-        </div>
+        <JobStatus className="w-full max-w-xs" label="Computing embeddings" done={progress?.done} total={progress?.total} onCancel={cancel} />
       </div>
     );
   }
@@ -235,8 +235,8 @@ const EmbeddingPlotContent = ({ selectedMethod, is3D, onPointSelect, onAngleRang
   if (error) {
     return (
       <div className="h-full flex items-center justify-center p-4">
-        <div className="text-xs text-red-500 text-center">
-          <div className="font-medium">⚠️ Error loading embeddings</div>
+        <div className="text-xs text-red-600 text-center">
+          <div className="font-medium">Error loading embeddings</div>
           <div className="mt-1">{error}</div>
         </div>
       </div>
@@ -262,12 +262,11 @@ const EmbeddingPlotContent = ({ selectedMethod, is3D, onPointSelect, onAngleRang
 
   const groupOf = (filename: string) =>
     coloring?.kind === "groups" ? coloring.groups[coloring.groupOf[filename]] : undefined;
-  const NO_VALUE = '#c4c4c4'; // Points without a value for the chosen colour
 
   const markerColors = text.map(filename => {
-    if (selectedByAngle.includes(filename)) return '#ef4444'; // Red for angle selected
-    if (!coloring) return '#257de0';
-    return groupOf(filename)?.color ?? NO_VALUE;
+    if (selectedByAngle.includes(filename)) return colors.series[7]; // Red for angle selected
+    if (!coloring) return colors.series[0];
+    return groupOf(filename)?.color ?? colors.none;
   });
   const markerSymbols = text.map(filename => groupOf(filename)?.symbol ?? 'circle');
   // The selected file keeps its colour and gets an outline
@@ -313,14 +312,14 @@ const EmbeddingPlotContent = ({ selectedMethod, is3D, onPointSelect, onAngleRang
       ...(coloring?.kind === "scale" && selectedByAngle.length === 0
         ? {
             color: text.map(filename => coloring.valueOf[filename] ?? null),
-            colorscale: SEQUENTIAL,
+            colorscale: colors.points.map((color, i) => [i / 2, color] as [number, string]),
             showscale: true,
             colorbar: { title: { text: coloring.label, side: 'right' as const }, thickness: 10, len: 0.6, outlinewidth: 0 },
           }
         : { color: is3D ? markerColors.map((color, i) => withAlpha(color, markerOpacities[i])) : markerColors, showscale: false }),
       line: {
         width: is3D ? 0 : outlineWidths,
-        color: '#191919'
+        color: colors.emphasis
       },
       opacity: is3D ? 1 : markerOpacities // Use dynamic opacity array
     },
@@ -346,11 +345,11 @@ const EmbeddingPlotContent = ({ selectedMethod, is3D, onPointSelect, onAngleRang
     type: traceType(is3D),
     marker: {
       size: is3D ? 5 : 4, // Slightly smaller to match the new scale
-      color: '#000000', // Black for origin
+      color: colors.emphasis,
       symbol: 'diamond',
       line: {
         width: 1, // Thinner outline
-        color: '#ffffff' // White outline for visibility
+        color: colors.surface
       },
       opacity: 0.8 // Slightly transparent
     },
@@ -378,12 +377,12 @@ const EmbeddingPlotContent = ({ selectedMethod, is3D, onPointSelect, onAngleRang
   const layout: Partial<Layout> = {
     autosize: true,
     margin: { l: 35, r: 35, t: 35, b: 35 },
-    plot_bgcolor: 'white',
-    paper_bgcolor: 'white',
+    plot_bgcolor: colors.surface,
+    paper_bgcolor: colors.surface,
     showlegend: false,
     font: {
-      size: 11,
-      color: '#374151'
+      size: 12,
+      color: colors.ink
     },
     dragmode: is3D ? 'orbit' : (selectionMode === 'box' ? 'select' : 'lasso'),
     hovermode: 'closest',
@@ -395,35 +394,35 @@ const EmbeddingPlotContent = ({ selectedMethod, is3D, onPointSelect, onAngleRang
     layout.scene = {
       xaxis: {
         showgrid: false, // Remove grid lines
-        gridcolor: '#e5e7eb',
+        gridcolor: colors.grid,
         showticklabels: false,
-        title: { text: 'X', font: { size: 10 } },
-        backgroundcolor: 'white',
+        title: { text: 'X', font: { size: 12 } },
+        backgroundcolor: colors.surface,
         showspikes: false,
         zeroline: false, // Remove zero line
         showline: false  // Remove axis line
       },
       yaxis: {
         showgrid: false, // Remove grid lines
-        gridcolor: '#e5e7eb',
+        gridcolor: colors.grid,
         showticklabels: false,
-        title: { text: 'Y', font: { size: 10 } },
-        backgroundcolor: 'white',
+        title: { text: 'Y', font: { size: 12 } },
+        backgroundcolor: colors.surface,
         showspikes: false,
         zeroline: false, // Remove zero line
         showline: false  // Remove axis line
       },
       zaxis: {
         showgrid: false, // Remove grid lines
-        gridcolor: '#e5e7eb',
+        gridcolor: colors.grid,
         showticklabels: false,
-        title: { text: 'Z', font: { size: 10 } },
-        backgroundcolor: 'white',
+        title: { text: 'Z', font: { size: 12 } },
+        backgroundcolor: colors.surface,
         showspikes: false,
         zeroline: false, // Remove zero line
         showline: false  // Remove axis line
       },
-      bgcolor: 'white',
+      bgcolor: colors.surface,
       camera: {
         eye: { x: 1.5, y: 1.5, z: 1.5 },
         center: { x: 0, y: 0, z: 0 },
@@ -436,21 +435,21 @@ const EmbeddingPlotContent = ({ selectedMethod, is3D, onPointSelect, onAngleRang
     // 2D axis configuration with enhanced zoom support
     layout.xaxis = {
       showgrid: true,
-      gridcolor: '#e5e7eb',
+      gridcolor: colors.grid,
       showticklabels: false,
-      title: { text: 'X', font: { size: 10 } },
+      title: { text: 'X', font: { size: 12 } },
       zeroline: true,
-      zerolinecolor: '#d1d5db',
+      zerolinecolor: colors.axis,
       zerolinewidth: 1,
       fixedrange: false // Allow zoom
     };
     layout.yaxis = {
       showgrid: true,
-      gridcolor: '#e5e7eb',
+      gridcolor: colors.grid,
       showticklabels: false,
-      title: { text: 'Y', font: { size: 10 } },
+      title: { text: 'Y', font: { size: 12 } },
       zeroline: true,
-      zerolinecolor: '#d1d5db',
+      zerolinecolor: colors.axis,
       zerolinewidth: 1,
       fixedrange: false // Allow zoom
     };
@@ -466,10 +465,10 @@ const EmbeddingPlotContent = ({ selectedMethod, is3D, onPointSelect, onAngleRang
       y: 0.98,
       xanchor: 'left',
       yanchor: 'top',
-      font: { size: 9, color: '#6b7280' },
+      font: { size: 12, color: colors.muted },
       showarrow: false,
-      bgcolor: 'rgba(255,255,255,0.8)',
-      bordercolor: '#e5e7eb',
+      bgcolor: withAlpha(colors.surface, 0.8),
+      bordercolor: colors.grid,
       borderwidth: 1,
       borderpad: 2
     }];
@@ -479,7 +478,7 @@ const EmbeddingPlotContent = ({ selectedMethod, is3D, onPointSelect, onAngleRang
     <div className="w-full h-full min-h-0 relative">
       {/* Plane Selection Controls - Only show in 3D mode */}
       {is3D && (
-        <div className="absolute top-2 right-2 z-10 bg-white/95 backdrop-blur-sm border border-gray-200 rounded-md p-2 shadow-sm">
+        <div className="absolute top-2 right-2 z-10 bg-card/95 backdrop-blur-sm border border-gray-200 rounded-md p-2 shadow-sm">
           {/* Plane Selection */}
           <div className="flex items-center gap-2 mb-2">
             <Layers3 className="h-3 w-3 text-gray-600" />
@@ -488,7 +487,7 @@ const EmbeddingPlotContent = ({ selectedMethod, is3D, onPointSelect, onAngleRang
               value={selectedPlane}
               onValueChange={(value: PlaneType) => setSelectedPlane(value)}
             >
-              <SelectTrigger className="w-16 h-6 text-xs border-gray-300 hover:border-gray-400 transition-colors">
+              <SelectTrigger aria-label="Plane" className="w-20 h-6 text-xs border-gray-300 hover:border-gray-400 transition-colors">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -515,6 +514,7 @@ const EmbeddingPlotContent = ({ selectedMethod, is3D, onPointSelect, onAngleRang
                   max="90"
                   step="1"
                   value={angleMin}
+                  aria-label="Smallest angle in degrees"
                   onChange={(e) => setAngleMin(Number(e.target.value))}
                   className="w-14 h-6 text-xs text-center px-1"
                 />
@@ -525,6 +525,7 @@ const EmbeddingPlotContent = ({ selectedMethod, is3D, onPointSelect, onAngleRang
                   max="90"
                   step="1"
                   value={angleMax}
+                  aria-label="Largest angle in degrees"
                   onChange={(e) => setAngleMax(Number(e.target.value))}
                   className="w-14 h-6 text-xs text-center px-1"
                 />
@@ -532,18 +533,18 @@ const EmbeddingPlotContent = ({ selectedMethod, is3D, onPointSelect, onAngleRang
               </div>
               
               {selectedByAngle.length > 0 && (
-                <div className="text-[10px] text-red-600 bg-red-50 px-2 py-1 rounded">
-                  🔴 {selectedByAngle.length} points selected
+                <div className="text-xs text-red-600 bg-red-50 px-2 py-1 rounded">
+                  {selectedByAngle.length} points selected
                 </div>
               )}
             </div>
           )}
           
           {selectedPlane !== 'none' && (
-            <div className="text-[10px] text-gray-500 mt-1">
-              {selectedPlane === 'xy' && '🔵 Blue plane: X-Y (Z=0)'}
-              {selectedPlane === 'xz' && '🟢 Green plane: X-Z (Y=0)'}
-              {selectedPlane === 'yz' && '🔴 Red plane: Y-Z (X=0)'}
+            <div className="text-xs text-gray-500 mt-1">
+              {selectedPlane === 'xy' && 'Blue plane: X-Y (Z=0)'}
+              {selectedPlane === 'xz' && 'Green plane: X-Z (Y=0)'}
+              {selectedPlane === 'yz' && 'Red plane: Y-Z (X=0)'}
             </div>
           )}
         </div>

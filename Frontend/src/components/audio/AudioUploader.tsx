@@ -1,10 +1,7 @@
-import { useCallback } from "react";
-import { useDropzone } from "react-dropzone";
+import { useEffect, useState } from "react";
+import { FileAudio } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
-import { Upload, FileAudio } from "lucide-react";
-import { toast } from "sonner";
-import { uploadAudio } from "@/lib/api";
-import { AUDIO_EXTENSIONS, isAudioFile } from "@/lib/audioFiles";
+import { uploadFiles } from "@/lib/uploads";
 import type { UploadedFile } from "@/types/api";
 
 interface AudioUploaderProps {
@@ -12,60 +9,48 @@ interface AudioUploaderProps {
   model?: string;
 }
 
+const hasFiles = (event: DragEvent) => !!event.dataTransfer?.types.includes("Files");
+
+/** Lets files be dropped anywhere in the window. Visible only while files are dragged over it. */
 export const AudioUploader = ({ onUploadSuccess, model = "whisper-base" }: AudioUploaderProps) => {
-  const onDrop = useCallback(async (acceptedFiles: File[]) => {
-    for (const file of acceptedFiles) {
-      if (!isAudioFile(file)) {
-        toast.error(`Invalid file type: ${file.name}. Supported formats: WAV, MP3, M4A, FLAC`);
-        continue;
-      }
-      try {
-        const uploaded = await uploadAudio(file, model);
-        toast.success(`Uploaded: ${file.name}`);
-        onUploadSuccess?.(uploaded);
-      } catch (error) {
-        console.error('Upload error:', error);
-        toast.error(`Failed to upload ${file.name}: ${error instanceof Error ? error.message : 'Unknown error'}`);
-      }
-    }
+  const [isDragging, setIsDragging] = useState(false);
+
+  useEffect(() => {
+    // Without this, the browser would open a dropped file instead of the app
+    const onDragOver = (event: DragEvent) => {
+      if (!hasFiles(event)) return;
+      event.preventDefault();
+      setIsDragging(true);
+    };
+    const onDragLeave = (event: DragEvent) => {
+      if (event.relatedTarget === null) setIsDragging(false); // Left the window
+    };
+    const onDrop = (event: DragEvent) => {
+      if (!hasFiles(event)) return;
+      event.preventDefault();
+      setIsDragging(false);
+      uploadFiles(Array.from(event.dataTransfer!.files), model, onUploadSuccess);
+    };
+    window.addEventListener("dragover", onDragOver);
+    window.addEventListener("dragleave", onDragLeave);
+    window.addEventListener("drop", onDrop);
+    return () => {
+      window.removeEventListener("dragover", onDragOver);
+      window.removeEventListener("dragleave", onDragLeave);
+      window.removeEventListener("drop", onDrop);
+    };
   }, [model, onUploadSuccess]);
 
-  const { getRootProps, getInputProps, isDragActive } = useDropzone({
-    onDrop,
-    accept: {
-      'audio/*': AUDIO_EXTENSIONS
-    },
-    multiple: true
-  });
-
+  if (!isDragging) return null;
   return (
-    <>
-      {/* Upload drop zone overlay - only visible when dragging */}
-      <div
-        {...getRootProps()}
-        className={`
-          fixed inset-0 bg-background/80 backdrop-blur-sm z-50 flex items-center justify-center
-          transition-opacity duration-200
-          ${isDragActive ? 'opacity-100' : 'opacity-0 pointer-events-none'}
-        `}
-      >
-        <input {...getInputProps()} />
-        <Card className="w-96 border-2 border-dashed border-primary">
-          <CardContent className="p-8 text-center">
-            <div className="flex flex-col items-center gap-4">
-              <div className="p-4 rounded-full bg-primary/10">
-                <FileAudio className="h-8 w-8 text-primary" />
-              </div>
-              <div>
-                <h3 className="font-medium">Drop files here</h3>
-                <p className="text-sm text-muted-foreground mt-1">
-                  Supports WAV, MP3, M4A, FLAC
-                </p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-    </>
+    <div className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-background/80 backdrop-blur-sm">
+      <Card className="w-96 max-w-[90vw] border-2 border-dashed border-primary">
+        <CardContent className="flex flex-col items-center gap-3 p-8 text-center">
+          <FileAudio className="h-8 w-8 text-primary" />
+          <div className="text-base font-medium">Drop files here</div>
+          <div className="text-xs text-muted-foreground">Supports WAV, MP3, M4A, FLAC</div>
+        </CardContent>
+      </Card>
+    </div>
   );
 };

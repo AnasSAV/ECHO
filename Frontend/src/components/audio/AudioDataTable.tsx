@@ -86,10 +86,11 @@ export const AudioDataTable = ({ selectedRow, onRowSelect, searchQuery, model, d
         accessorFn: row => row.filename,
         header: "Filename",
         cell: ({ row }) => (
-          <span className="font-mono text-xs">
+          // The row takes the click; the button makes it reachable with the keyboard
+          <button type="button" aria-pressed={row.original.id === selectedRow} className="rounded text-left font-mono text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
             {row.original.filename}
-            {row.original.isUpload && <Badge variant="outline" className="ml-2 text-[9px] font-sans">Upload</Badge>}
-          </span>
+            {row.original.isUpload && <Badge variant="outline" className="ml-2 text-xs font-sans">Upload</Badge>}
+          </button>
         ),
       },
       {
@@ -102,7 +103,7 @@ export const AudioDataTable = ({ selectedRow, onRowSelect, searchQuery, model, d
           if (status === 'loading') return <span className="text-xs text-blue-600">Loading...</span>;
           if (prediction) return <span className="text-xs">{prediction}</span>;
           if (status === 'error') return <span className="text-xs text-red-600">Failed</span>;
-          return <span className="text-xs text-gray-400">{status === 'done' ? "No prediction" : "-"}</span>;
+          return <span className="text-xs text-gray-500">{status === 'done' ? "No prediction" : "-"}</span>;
         },
       },
     ];
@@ -124,7 +125,7 @@ export const AudioDataTable = ({ selectedRow, onRowSelect, searchQuery, model, d
         sortDescFirst: true,
         cell: ({ row }) => {
           const error = row.original.isUpload ? undefined : errors[row.original.filename];
-          if (error === undefined) return <span className="text-xs text-gray-400">-</span>;
+          if (error === undefined) return <span className="text-xs text-gray-500">-</span>;
           if (isWhisper) return <span className={`text-xs tabular-nums ${error > 0 ? "text-red-700" : ""}`}>{percent(error, 0)}</span>;
           return error > 0
             ? <span className="text-xs text-red-700 whitespace-nowrap"><X className="inline h-3 w-3" /> Wrong</span>
@@ -143,7 +144,7 @@ export const AudioDataTable = ({ selectedRow, onRowSelect, searchQuery, model, d
     });
 
     return result;
-  }, [model, datasetMetadata, predictionMap, inferenceStatus, errors]);
+  }, [model, datasetMetadata, predictionMap, inferenceStatus, errors, selectedRow]);
 
   const table = useReactTable({
     data,
@@ -239,6 +240,7 @@ export const AudioDataTable = ({ selectedRow, onRowSelect, searchQuery, model, d
             variant="outline"
             size="sm"
             className="h-6 w-6 p-0"
+            aria-label="Previous page"
             onClick={() => table.previousPage()}
             disabled={!table.getCanPreviousPage()}
           >
@@ -248,6 +250,7 @@ export const AudioDataTable = ({ selectedRow, onRowSelect, searchQuery, model, d
             variant="outline"
             size="sm"
             className="h-6 w-6 p-0"
+            aria-label="Next page"
             onClick={() => table.nextPage()}
             disabled={!table.getCanNextPage()}
           >
