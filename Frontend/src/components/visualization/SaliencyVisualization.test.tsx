@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { postJson } from "@/lib/api";
 import { SaliencyVisualization } from "./SaliencyVisualization";
@@ -40,5 +40,13 @@ describe("SaliencyVisualization", () => {
     expect(hello.style.width).toBe("25%");
     expect(screen.getByTitle(/Word: world/).title).toContain("works against the output");
     expect(screen.getByText(/led to the transcript/)).toBeInTheDocument();
+  });
+
+  it("uses the cache unless asked to compute again", async () => {
+    render(<SaliencyVisualization selectedFile="a.mp3" dataset="common-voice" model="whisper-base" />);
+    await screen.findByTitle(/Word: hello/);
+    fireEvent.click(screen.getByRole("button", { name: "Compute again" }));
+    await waitFor(() => expect(postJson).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(postJson).mock.calls.map(call => (call[1] as { no_cache: boolean }).no_cache)).toEqual([false, true]);
   });
 });

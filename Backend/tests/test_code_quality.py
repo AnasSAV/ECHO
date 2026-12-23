@@ -123,3 +123,36 @@ def test_sweeper_starts_and_stops_with_the_app(monkeypatch):
     with TestClient(main.app):
         pass  # shutdown must cancel the sleeping task without hanging
     assert calls == [123]
+
+
+async def test_embedding_vectors_are_sent_only_on_request(client, tmp_path, monkeypatch):
+    import numpy as np
+    from app.api.routes import embeddings
+    for name in ("a.wav", "b.wav"):
+        (tmp_path / name).write_bytes(name.encode())
+    monkeypatch.setattr(embeddings, "resolve_file", lambda dataset, name, sid=None: tmp_path / name)
+
+    async def fake(model, path):
+        return np.arange(8.0) * len(path.name) + (path.name == "a.wav")
+
+    monkeypatch.setattr(embeddings, "get_or_compute_embedding", fake)
+    body = {"model": "wav2vec2", "dataset": "ravdess", "files": ["a.wav", "b.wav"], "n_components": 2}
+    plain = (await client.post("/inferences/embeddings", json=body)).json()
+    assert len(plain["reduced_embeddings"]) == 2
+    assert all("embedding" not in e for e in plain["embeddings"])
+    full = (await client.post("/inferences/embeddings", json={**body, "include_vectors": True})).json()
+    assert len(full["embeddings"][0]["embedding"]) == 8
+
+
+def test_metadata_is_read_again_only_when_it_changes(tmp_path, monkeypatch):
+    import os
+    from app.services import dataset_service
+    csv = tmp_path / "meta.csv"
+    csv.write_text("filename,text\na.mp3,one\n")
+    monkeypatch.setitem(dataset_service.DATASET_PATHS, "common-voice", csv)
+    rows = dataset_service.load_metadata("common-voice")
+    rows[0]["text"] = "changed by a caller"
+    assert dataset_service.load_metadata("common-voice")[0]["text"] == "one"
+    csv.write_text("filename,text\na.mp3,two\n")
+    os.utime(csv, ns=(1, 1))
+    assert dataset_service.load_metadata("common-voice")[0]["text"] == "two"

@@ -34,7 +34,7 @@ const makeProps = () => ({
   onPredictionUpdate: vi.fn(),
   onBatchInferenceStart: vi.fn(),
   onBatchInferenceComplete: vi.fn(),
-  onAvailableFilesChange: vi.fn(),
+  onRowsChange: vi.fn(),
 });
 
 describe("AudioDatasetPanel", () => {
@@ -44,7 +44,7 @@ describe("AudioDatasetPanel", () => {
     await waitFor(() => expect(props.onBatchInferenceComplete).toHaveBeenCalled());
     expect(props.onPredictionUpdate.mock.calls).toEqual([["dir/a.mp3", "cached a"], ["dir/b.mp3", "fresh"]]);
     expect(runs).toEqual([{ model: "whisper-base", dataset: "common-voice", dataset_file: "b.mp3" }]);
-    expect(props.onAvailableFilesChange).toHaveBeenCalledWith(["a.mp3", "b.mp3"], "common-voice");
+    expect(props.onRowsChange).toHaveBeenCalledWith(metadata["common-voice"], "common-voice");
   });
 
   it("keeps going, with the same dataset, when a file is uploaded meanwhile", async () => {

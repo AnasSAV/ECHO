@@ -1,5 +1,6 @@
 from pathlib import Path
 from typing import Dict, List, Optional
+from functools import lru_cache
 import csv
 import librosa
 import logging
@@ -70,7 +71,13 @@ def load_metadata(dataset: str, session_id: Optional[str] = None) -> List[Dict[s
     csv_path = DATASET_PATHS[ds]
     if not csv_path.exists():
         raise FileNotFoundError(f"Dataset metadata not found for: {dataset}")
+    # Copies, so that callers can't change the rows kept in memory
+    return [dict(row) for row in _read_metadata(ds, csv_path, csv_path.stat().st_mtime_ns)]
 
+
+@lru_cache(maxsize=8)
+def _read_metadata(ds: str, csv_path: Path, _modified: int) -> List[Dict[str, str]]:
+    """Rows of a built-in dataset; read again only when the file changes."""
     rows: List[Dict[str, str]] = []
     try:
         with csv_path.open("r", encoding="utf-8") as f:

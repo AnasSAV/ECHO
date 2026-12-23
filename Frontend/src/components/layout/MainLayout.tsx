@@ -8,9 +8,10 @@ import { EmbeddingProvider } from "../../contexts/EmbeddingContext";
 import { useState, useEffect, useCallback } from "react";
 import { usePredictions } from "@/hooks/usePredictions";
 import { predictionToText } from "@/lib/audioFiles";
+import type { DatasetRow } from "@/lib/datasetRows";
 import type { PerturbationResult, UploadedFile } from "@/types/api";
 
-const NO_FILES: string[] = [];
+const NO_ROWS: DatasetRow[] = [];
 
 export const MainLayout = () => {
   const [apiData, setApiData] = useState<unknown>(null);
@@ -19,9 +20,9 @@ export const MainLayout = () => {
   const [model, setModel] = useState("whisper-base");
   const [dataset, setDataset] = useState("common-voice");
   const [batchInferenceStatus, setBatchInferenceStatus] = useState<'idle' | 'running' | 'done'>('idle');
-  // Remembers which dataset the files belong to: right after switching, they are still the old one's
-  const [datasetFiles, setDatasetFiles] = useState<{ dataset: string; files: string[] }>({ dataset: "", files: NO_FILES });
-  const availableFiles = datasetFiles.dataset === dataset ? datasetFiles.files : NO_FILES;
+  // Remembers which dataset the rows belong to: right after switching, they are still the old one's
+  const [datasetRows, setDatasetRows] = useState<{ dataset: string; rows: DatasetRow[] }>({ dataset: "", rows: NO_ROWS });
+  const rows = datasetRows.dataset === dataset ? datasetRows.rows : NO_ROWS;
   const [selectedEmbeddingFile, setSelectedEmbeddingFile] = useState<string | null>(null);
   const [perturbationResult, setPerturbationResult] = useState<PerturbationResult | null>(null);
   const [predictionMap, setPredictionMap] = useState<Record<string, string>>({});
@@ -30,8 +31,8 @@ export const MainLayout = () => {
     setPredictionMap(prev => ({ ...prev, [fileId]: prediction }));
   }, []);
 
-  const handleAvailableFilesChange = useCallback((files: string[], filesDataset: string) => {
-    setDatasetFiles({ dataset: filesDataset, files });
+  const handleRowsChange = useCallback((rows: DatasetRow[], rowsDataset: string) => {
+    setDatasetRows({ dataset: rowsDataset, rows });
   }, []);
 
   const selection = selectedFile ?? selectedEmbeddingFile;
@@ -155,7 +156,8 @@ export const MainLayout = () => {
               <EmbeddingPanel
                 model={model}
                 dataset={dataset}
-                availableFiles={availableFiles}
+                rows={rows}
+                predictionMap={predictionMap}
                 selectedFile={selectedEmbeddingFile}
                 onFileSelect={handleEmbeddingSelection}
               />
@@ -191,7 +193,7 @@ export const MainLayout = () => {
                     batchInferenceStatus={batchInferenceStatus}
                     onBatchInferenceStart={handleBatchInferenceStart}
                     onBatchInferenceComplete={handleBatchInferenceComplete}
-                    onAvailableFilesChange={handleAvailableFilesChange}
+                    onRowsChange={handleRowsChange}
                     onPredictionUpdate={handlePredictionUpdate}
                     predictionMap={predictionMap}
                   />

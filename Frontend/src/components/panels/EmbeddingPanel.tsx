@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -12,20 +12,38 @@ import { EmbeddingPlot } from "../visualization/EmbeddingPlot";
 import { useEmbedding } from "../../contexts/EmbeddingContext";
 import { RefreshCw, Eye, Box, Square, BarChart3, HelpCircle } from "lucide-react";
 import { getFeatureExplanation } from "@/lib/audioFeatures";
+import { rowFilename, type DatasetRow } from "@/lib/datasetRows";
+import { coloringFor, colorOptions, defaultColor } from "@/lib/plotColors";
+import { PlotLegend } from "../visualization/PlotLegend";
 import { fetchAnalysis, modelAnalysisType, type Analysis, type AnalysisType } from "@/lib/analysis";
 
 interface EmbeddingPanelProps {
   model?: string;
   dataset?: string;
-  availableFiles?: string[];
+  rows?: DatasetRow[];
+  /** Predictions by row id */
+  predictionMap?: Record<string, string>;
   selectedFile?: string | null;
   onFileSelect?: (filename: string) => void;
 }
 
 const NO_FILES: string[] = [];
+const NO_ROWS: DatasetRow[] = [];
+const NO_PREDICTIONS: Record<string, string> = {};
 
-export const EmbeddingPanel = ({ model = "whisper-base", dataset = "common-voice", availableFiles = NO_FILES, selectedFile, onFileSelect }: EmbeddingPanelProps) => {
+export const EmbeddingPanel = ({ model = "whisper-base", dataset = "common-voice", rows = NO_ROWS, predictionMap = NO_PREDICTIONS, selectedFile, onFileSelect }: EmbeddingPanelProps) => {
+  const availableFiles = useMemo(() => rows.map(rowFilename), [rows]);
   const [reductionMethod, setReductionMethod] = useState("pca");
+  const [chosenColor, setChosenColor] = useState<string | null>(null);
+  const [isolatedGroup, setIsolatedGroup] = useState<string | null>(null);
+  const colors = useMemo(() => colorOptions(rows, model), [rows, model]);
+  // A column chosen in one dataset may not exist in the next
+  const colorId = colors.some(option => option.id === chosenColor) ? chosenColor! : defaultColor(colors);
+  const coloring = useMemo(
+    () => coloringFor(colors.find(option => option.id === colorId), rows, predictionMap),
+    [colors, colorId, rows, predictionMap]
+  );
+  useEffect(() => setIsolatedGroup(null), [colorId, dataset]);
   const [is3D, setIs3D] = useState(false);
   const [selectionMode, setSelectionMode] = useState<'box' | 'lasso'>('box');
   const [chosenAnalysisType, setAnalysisType] = useState<AnalysisType>('audio-features');
@@ -119,7 +137,7 @@ export const EmbeddingPanel = ({ model = "whisper-base", dataset = "common-voice
           <div className="flex-shrink-0 space-y-2.5">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-1.5">
-                {embeddingData && (
+                {embeddingData && !isLoading && (
                   <Badge variant="outline" className="text-[10px] bg-primary/10 text-primary border-primary/20">
                     {embeddingData.model.toUpperCase()}
                   </Badge>
@@ -245,6 +263,23 @@ export const EmbeddingPanel = ({ model = "whisper-base", dataset = "common-voice
             )}
           </div>
 
+          <div className="space-y-1">
+            <div className="flex items-center gap-2 text-xs">
+              <span className="text-muted-foreground shrink-0">Colour by</span>
+              <Select value={colorId} onValueChange={setChosenColor}>
+                <SelectTrigger className="h-7 text-xs" aria-label="Colour points by">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {colors.map(option => <SelectItem key={option.id} value={option.id}>{option.label}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
+            {coloring?.kind === "groups" && (
+              <PlotLegend label={coloring.label} groups={coloring.groups} isolated={isolatedGroup} onIsolate={setIsolatedGroup} />
+            )}
+          </div>
+
           {/* Embedding Plot */}
           <div className="h-[450px] border border-border rounded-lg bg-card p-1.5 overflow-hidden">
             <EmbeddingPlot 
@@ -255,6 +290,8 @@ export const EmbeddingPanel = ({ model = "whisper-base", dataset = "common-voice
               selectedFile={selectedFile}
               selectionMode={selectionMode}
               onSelectionChange={setSelectedPoints2D}
+              coloring={coloring}
+              isolatedGroup={isolatedGroup}
             />
           </div>
           {embeddingData?.length_removed && (

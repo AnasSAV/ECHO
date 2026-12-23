@@ -29,7 +29,7 @@ from captum.attr import IntegratedGradients
 
 from app.core.settings import settings
 from app.services.model_loader_service import _whisper_id, get_emotion, get_whisper
-from app.services.whisper_analysis import NoSpeechError, _analyse, load_audio_16k, word_chunks
+from app.services.whisper_analysis import NoSpeechError, load_audio_16k, recent_analysis, word_chunks
 
 logger = logging.getLogger(__name__)
 
@@ -276,13 +276,13 @@ def generate_saliency(audio_file_path: str, model: str, method: Optional[str] = 
     result = {"model": model, "method": method, "total_duration": len(audio) / SAMPLE_RATE}
 
     if model.startswith("whisper-"):
-        bundle = get_whisper(_whisper_id(model.split("-", 1)[1]))
+        size = model.split("-", 1)[1]
+        bundle = get_whisper(_whisper_id(size))
+        analysis = recent_analysis(audio_file_path, size)
+        if not analysis.words:
+            raise NoSpeechError("Whisper found no speech in this clip, so there is no transcript to explain")
         # The models are shared by all requests; an explanation is many passes through one
         with bundle.lock:
-            with torch.no_grad():
-                analysis = _analyse(bundle, audio, keep_attention=False)
-            if not analysis.words:
-                raise NoSpeechError("Whisper found no speech in this clip, so there is no transcript to explain")
             result.update(_run(_whisper_explained(bundle, analysis, word_index), method))
         word = analysis.words[word_index].text if word_index is not None else None
         return {**result, "target": f'the word "{word}"' if word else "the transcript",

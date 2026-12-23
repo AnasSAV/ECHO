@@ -1,6 +1,7 @@
 import { useEffect, useState, useCallback, useMemo } from "react";
-import type { Data, Layout, PlotData, PlotMouseEvent, PlotSelectionEvent } from "plotly.js";
+import type { Data, Layout, PlotMouseEvent, PlotSelectionEvent, ScatterData } from "plotly.js";
 import Plot from "./Plot";
+import { SEQUENTIAL, type Coloring } from "@/lib/plotColors";
 import { useEmbedding } from "../../contexts/EmbeddingContext";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -16,7 +17,18 @@ interface EmbeddingPlotProps {
   selectedFile?: string | null;
   selectionMode?: 'box' | 'lasso';
   onSelectionChange?: (selectedFiles: string[]) => void;
+  coloring?: Coloring | null;
+  /** Group to show on its own */
+  isolatedGroup?: string | null;
 }
+
+// 2D and 3D markers are drawn from the same description; only the trace type and z differ
+type MarkerTrace = Partial<ScatterData> & { z?: number[] };
+const traceType = (is3D: boolean) => (is3D ? 'scatter3d' : 'scatter') as 'scatter';
+
+/** `#rrggbb` with an opacity: 3D plots accept one opacity per trace, but any colour per point. */
+const withAlpha = (hex: string, alpha: number) =>
+  `rgba(${[1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)).join(', ')}, ${alpha})`;
 
 type PlaneType = 'none' | 'xy' | 'xz' | 'yz';
 
@@ -66,9 +78,12 @@ interface EmbeddingPlotContentProps {
   selectedFile?: string | null;
   selectionMode?: 'box' | 'lasso';
   onSelectionChange?: (selectedFiles: string[]) => void;
+  coloring?: Coloring | null;
+  /** Group to show on its own */
+  isolatedGroup?: string | null;
 }
 
-const EmbeddingPlotContent = ({ selectedMethod, is3D, onPointSelect, onAngleRangeSelect, selectedFile, selectionMode = 'box', onSelectionChange }: EmbeddingPlotContentProps) => {
+const EmbeddingPlotContent = ({ selectedMethod, is3D, onPointSelect, onAngleRangeSelect, selectedFile, selectionMode = 'box', onSelectionChange, coloring = null, isolatedGroup = null }: EmbeddingPlotContentProps) => {
   const { embeddingData, isLoading, error } = useEmbedding();
   const [selectedPlane, setSelectedPlane] = useState<PlaneType>('none');
   const [angleMin, setAngleMin] = useState<number>(40);
@@ -112,51 +127,11 @@ const EmbeddingPlotContent = ({ selectedMethod, is3D, onPointSelect, onAngleRang
         : undefined;
       const text = embeddingData.reduced_embeddings.map(point => point.filename);
       
-      // Enhanced color mapping with spatial clustering
-      const colors = embeddingData.reduced_embeddings.map((point, index) => {
-        const filename = point.filename.toLowerCase();
-        
-        // First try emotion-based coloring from RAVDESS dataset
-        if (filename.includes('01-01') || filename.includes('neutral')) return 'neutral';
-        if (filename.includes('01-03') || filename.includes('happy') || filename.includes('joy')) return 'happy';
-        if (filename.includes('01-04') || filename.includes('sad') || filename.includes('sadness')) return 'sad';
-        if (filename.includes('01-05') || filename.includes('angry') || filename.includes('anger')) return 'angry';
-        if (filename.includes('01-06') || filename.includes('fear') || filename.includes('afraid')) return 'fear';
-        if (filename.includes('01-07') || filename.includes('disgust')) return 'disgust';
-        if (filename.includes('01-08') || filename.includes('surprise')) return 'surprise';
-        if (filename.includes('01-02') || filename.includes('calm')) return 'calm';
-        
-        // For Common Voice or other datasets, use spatial clustering
-        const coords = point.coordinates;
-        if (coords.length >= 2) {
-          const [px, py] = coords;
-          
-          // Calculate quartiles for better spatial distribution
-          const sortedX = x.slice().sort((a, b) => a - b);
-          const sortedY = y.slice().sort((a, b) => a - b);
-          const q1X = sortedX[Math.floor(sortedX.length * 0.25)];
-          const q3X = sortedX[Math.floor(sortedX.length * 0.75)];
-          const q1Y = sortedY[Math.floor(sortedY.length * 0.25)];
-          const q3Y = sortedY[Math.floor(sortedY.length * 0.75)];
-          
-          // Assign colors based on spatial regions
-          if (px > q3X && py > q3Y) return 'region1'; // Top-right
-          if (px < q1X && py > q3Y) return 'region2'; // Top-left
-          if (px < q1X && py < q1Y) return 'region3'; // Bottom-left
-          if (px > q3X && py < q1Y) return 'region4'; // Bottom-right
-          if (px >= q1X && px <= q3X && py >= q1Y && py <= q3Y) return 'center'; // Center
-          if (px >= q1X && px <= q3X) return 'mid_vertical'; // Middle band
-          if (py >= q1Y && py <= q3Y) return 'mid_horizontal'; // Middle band
-        }
-        
-        return 'unknown';
-      });
-      
-      return { x, y, z, colors, text };
+      return { x, y, z, text };
     }
     
     // No embeddings yet: plot nothing rather than invented points
-    const empty = { x: [] as number[], y: [] as number[], colors: [] as string[], text: [] as string[] };
+    const empty = { x: [] as number[], y: [] as number[], text: [] as string[] };
     return is3D ? { ...empty, z: [] as number[] } : empty;
   };
 
@@ -236,7 +211,7 @@ const EmbeddingPlotContent = ({ selectedMethod, is3D, onPointSelect, onAngleRang
   }, [selectedByAngle, onAngleRangeSelect]);
 
   const plotData = getPlotData();
-  const { x, y, colors, text } = plotData;
+  const { x, y, text } = plotData;
   const z = 'z' in plotData ? plotData.z : undefined;
 
   // Calculate bounds for plane creation
@@ -285,21 +260,25 @@ const EmbeddingPlotContent = ({ selectedMethod, is3D, onPointSelect, onAngleRang
     return 6; // Default (smaller)
   });
 
-  // Create marker colors based on selection
-  const markerColors = text.map(filename => {
-    if (selectedFile === filename) return '#FFD700'; // Gold for selected file
-    if (selectedByAngle.includes(filename)) return '#ef4444'; // Red for angle selected
-    return '#3b82f6'; // Blue for all other points
-  });
+  const groupOf = (filename: string) =>
+    coloring?.kind === "groups" ? coloring.groups[coloring.groupOf[filename]] : undefined;
+  const NO_VALUE = '#c4c4c4'; // Points without a value for the chosen colour
 
-  // Create marker opacities based on selection
-  const hasSelection = selectedFile || selectedByAngle.length > 0;
+  const markerColors = text.map(filename => {
+    if (selectedByAngle.includes(filename)) return '#ef4444'; // Red for angle selected
+    if (!coloring) return '#257de0';
+    return groupOf(filename)?.color ?? NO_VALUE;
+  });
+  const markerSymbols = text.map(filename => groupOf(filename)?.symbol ?? 'circle');
+  // The selected file keeps its colour and gets an outline
+  const outlineWidths = text.map(filename => selectedFile === filename ? 3 : 0);
+
   const markerOpacities = text.map(filename => {
-    if (!hasSelection) return 0.8; // Default opacity when no selection
-    if (selectedFile === filename) return 1.0; // Full opacity for selected file
-    if (selectedByAngle.includes(filename)) return 0.9; // High opacity for angle selected
-    // Different transparency for 2D vs 3D unselected points
-    return is3D ? 0.1 : 0.45; // More transparent in 3D, slightly visible in 2D
+    if (selectedFile === filename) return 1.0;
+    if (isolatedGroup && groupOf(filename)?.name !== isolatedGroup) return 0.08;
+    // Angle selection fades the rest, more in 3D where points hide each other
+    if (selectedByAngle.length > 0) return selectedByAngle.includes(filename) ? 0.9 : is3D ? 0.1 : 0.45;
+    return 0.8;
   });
 
   // Create traces array - start with main scatter plot
@@ -308,6 +287,8 @@ const EmbeddingPlotContent = ({ selectedMethod, is3D, onPointSelect, onAngleRang
   // Create hover text with angle information
   const hoverText = text.map((filename, index) => {
     let baseText = `<b>${filename}</b>`;
+    const value = coloring?.kind === "scale" ? coloring.valueOf[filename] : groupOf(filename)?.name;
+    if (coloring && value !== undefined) baseText += `<br>${coloring.label}: ${value}`;
     
     // Add angle information if this point is selected by angle range and in 3D mode
     if (is3D && selectedPlane !== 'none' && selectedByAngle.includes(filename) && z) {
@@ -321,23 +302,30 @@ const EmbeddingPlotContent = ({ selectedMethod, is3D, onPointSelect, onAngleRang
   });
 
   // Create main trace data
-  const traceData: Partial<PlotData> = {
+  const traceData: MarkerTrace = {
     x: x,
     y: y,
     mode: 'markers',
-    type: is3D ? 'scatter3d' : 'scatter',
+    type: traceType(is3D),
     marker: {
       size: markerSizes,
-      color: markerColors,
-      showscale: false,
+      symbol: markerSymbols,
+      ...(coloring?.kind === "scale" && selectedByAngle.length === 0
+        ? {
+            color: text.map(filename => coloring.valueOf[filename] ?? null),
+            colorscale: SEQUENTIAL,
+            showscale: true,
+            colorbar: { title: { text: coloring.label, side: 'right' as const }, thickness: 10, len: 0.6, outlinewidth: 0 },
+          }
+        : { color: is3D ? markerColors.map((color, i) => withAlpha(color, markerOpacities[i])) : markerColors, showscale: false }),
       line: {
-        width: 0, // Remove marker outlines
-        color: 'transparent'
+        width: is3D ? 0 : outlineWidths,
+        color: '#191919'
       },
-      opacity: markerOpacities // Use dynamic opacity array
+      opacity: is3D ? 1 : markerOpacities // Use dynamic opacity array
     },
     text: hoverText,
-    customdata: text.map((filename, index) => [filename, colors[index]]), // Store [filename, color] for each point
+    customdata: text.map(filename => [filename]),
   };
 
   // Add Z coordinate for 3D plots
@@ -351,11 +339,11 @@ const EmbeddingPlotContent = ({ selectedMethod, is3D, onPointSelect, onAngleRang
   traces.push(traceData);
 
   // Add origin point (0,0,0) highlight for 3D plots or (0,0) for 2D plots
-  const originTrace: Partial<PlotData> = {
+  const originTrace: MarkerTrace = {
     x: [0],
     y: [0],
     mode: 'markers',
-    type: is3D ? 'scatter3d' : 'scatter',
+    type: traceType(is3D),
     marker: {
       size: is3D ? 5 : 4, // Slightly smaller to match the new scale
       color: '#000000', // Black for origin
@@ -590,7 +578,7 @@ const EmbeddingPlotContent = ({ selectedMethod, is3D, onPointSelect, onAngleRang
   );
 };
 
-export const EmbeddingPlot = ({ selectedMethod = "pca", is3D = false, onPointSelect, onAngleRangeSelect, selectedFile, selectionMode = 'box', onSelectionChange }: EmbeddingPlotProps) => {
+export const EmbeddingPlot = ({ selectedMethod = "pca", is3D = false, onPointSelect, onAngleRangeSelect, selectedFile, selectionMode = 'box', onSelectionChange, coloring = null, isolatedGroup = null }: EmbeddingPlotProps) => {
   return (
     <div className="w-full h-full min-h-0 relative">
       <EmbeddingPlotContent
@@ -601,6 +589,8 @@ export const EmbeddingPlot = ({ selectedMethod = "pca", is3D = false, onPointSel
         selectedFile={selectedFile}
         selectionMode={selectionMode}
         onSelectionChange={onSelectionChange}
+        coloring={coloring}
+        isolatedGroup={isolatedGroup}
       />
     </div>
   );

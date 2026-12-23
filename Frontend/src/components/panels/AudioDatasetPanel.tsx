@@ -24,7 +24,7 @@ interface AudioDatasetPanelProps {
   batchInferenceStatus?: 'idle' | 'running' | 'done';
   onBatchInferenceStart?: () => void;
   onBatchInferenceComplete?: () => void;
-  onAvailableFilesChange?: (files: string[], dataset: string) => void;
+  onRowsChange?: (rows: DatasetRow[], dataset: string) => void;
   onPredictionUpdate?: (fileId: string, prediction: string) => void;
   predictionMap?: Record<string, string>;
 }
@@ -55,7 +55,7 @@ export const AudioDatasetPanel = ({
   batchInferenceStatus,
   onBatchInferenceStart,
   onBatchInferenceComplete,
-  onAvailableFilesChange,
+  onRowsChange,
   onPredictionUpdate,
   predictionMap = NO_PREDICTIONS,
 }: AudioDatasetPanelProps) => {
@@ -108,8 +108,8 @@ export const AudioDatasetPanel = ({
     const rows = await fetchMetadata(dataset, signal);
     if (signal?.aborted) return;
     setMetadata({ dataset, rows });
-    onAvailableFilesChange?.(rows.map(rowFilename), dataset);
-  }, [dataset, onAvailableFilesChange]);
+    onRowsChange?.(rows, dataset);
+  }, [dataset, onRowsChange]);
 
   useEffect(() => {
     if (dataset === "custom") return; // Uploaded files only: there is no metadata to load

@@ -16,6 +16,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Saliency can explain a single word of a Whisper transcript, and has Integrated Gradients as a method of its own
 - Emotion predictions show the dataset's label and whether the prediction matches it
 - Settings `EMOTION_TEMPERATURE` and `MAX_SALIENCY_SECONDS` (`MAX_SALIENCY_SECONDS_SHAP` and `SALIENCY_SHAP_SAMPLES` are gone)
+- The embedding plot can be coloured by emotion, prediction, duration and other columns, with a legend that isolates a group
+- The file table sorts by any column, and jumps to the page of a file picked in the plot
+- Whisper Large v3 can be chosen in the model menu
 
 ### Changed
 - Whisper transcribes in English by default instead of detecting the language of each clip, so some transcripts differ from before; set `WHISPER_LANGUAGE` to empty for the old behaviour
@@ -24,7 +27,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Updated to FastAPI 0.115+, Starlette 1, NumPy 2, httpx 0.28+ and pytest 9; Python 3.13 is supported
 - `inferences.py` is split into one module per feature; the API itself is unchanged
 - The frontend's API data is fully typed
-
+- Attention for a clip is computed once and kept, so changing layer or head no longer runs the model again; saliency is reused until "Compute again" is clicked
+- `/inferences/embeddings` leaves out the full vectors unless `include_vectors` is set, which makes the response about 50 times smaller
+- Updated to Vite 8, Vitest 5, Plotly 4 and React Router 7, which clears all `npm audit` findings
 - Emotion percentages are calibrated: on CREMA-D, which the model wasn't trained on, it was right 47% of the time while reporting 94% confidence. The predicted emotions don't change
 - Noise is set as a signal-to-noise ratio in dB (`snr_db`) instead of a fixed level, so it affects quiet and loud clips alike; the API still accepts `noise_level`
 - Word error rate normalises text as Whisper's own evaluation does, is no longer capped at 1, and accuracy is 1 - WER
