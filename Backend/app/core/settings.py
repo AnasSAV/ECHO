@@ -19,6 +19,13 @@ class Settings(BaseSettings):
     # wav2vec2, whisper-base, whisper-large. Empty = load on first use.
     PRELOAD_MODELS: str = ""
 
+    # Longest stretch of audio the emotion model is explained on (memory grows with its square)
+    MAX_SALIENCY_SECONDS: int = 12
+    # Divides the emotion scores before they become probabilities. The model is far too sure of
+    # itself: on CREMA-D, which it was not trained on, it was right 47% of the time at 94%
+    # confidence. 4.75, fitted on half of its speakers, brings the other half to 51%. 1 = off.
+    EMOTION_TEMPERATURE: float = 4.75
+
     # Level for the app's own loggers (DEBUG, INFO, WARNING, ...)
     LOG_LEVEL: str = "INFO"
 

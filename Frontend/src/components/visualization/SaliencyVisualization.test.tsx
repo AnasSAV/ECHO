@@ -1,0 +1,44 @@
+import { render, screen, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { postJson } from "@/lib/api";
+import { SaliencyVisualization } from "./SaliencyVisualization";
+
+vi.mock("@/lib/api", async (original) => ({ ...(await original<typeof import("@/lib/api")>()), postJson: vi.fn() }));
+
+const response = {
+  model: "whisper-base",
+  method: "gradient",
+  target: "the transcript",
+  total_duration: 4,
+  analysed_duration: 4,
+  segments: [
+    { start_time: 1, end_time: 2, saliency: 3, intensity: 1, word: "hello" },
+    { start_time: 3, end_time: 4, saliency: -1, intensity: 0, word: "world" },
+  ],
+  words: [{ text: "hello", timestamp: [1, 2] }, { text: "world", timestamp: [3, 4] }],
+  series: [0, 1, 0, 0],
+};
+
+describe("SaliencyVisualization", () => {
+  beforeEach(() => {
+    vi.mocked(postJson).mockReset();
+    vi.mocked(postJson).mockResolvedValue(response);
+  });
+
+  it("asks each model for a method it has", async () => {
+    const { rerender } = render(<SaliencyVisualization selectedFile="a.mp3" dataset="common-voice" model="whisper-base" />);
+    await waitFor(() => expect(postJson).toHaveBeenCalled());
+    expect(vi.mocked(postJson).mock.calls[0][1]).toMatchObject({ method: "gradient" });
+    rerender(<SaliencyVisualization selectedFile="a.mp3" dataset="common-voice" model="wav2vec2" />);
+    await waitFor(() => expect(vi.mocked(postJson).mock.lastCall?.[1]).toMatchObject({ method: "gradcam" }));
+  });
+
+  it("places words at the time they were spoken", async () => {
+    render(<SaliencyVisualization selectedFile="a.mp3" dataset="common-voice" model="whisper-base" />);
+    const hello = await screen.findByTitle(/Word: hello/);
+    expect(hello.style.left).toBe("25%");
+    expect(hello.style.width).toBe("25%");
+    expect(screen.getByTitle(/Word: world/).title).toContain("works against the output");
+    expect(screen.getByText(/led to the transcript/)).toBeInTheDocument();
+  });
+});

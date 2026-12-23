@@ -154,7 +154,8 @@ async def test_perturb_missing_file_is_404_not_500(client):
 
 async def test_saliency_get_finds_results_stored_by_generate(client, uploads):
     src = uploads()
-    payload = {"model": "wav2vec2", "method": "gradcam", "segments": [], "total_duration": 1.0}
+    payload = {"model": "wav2vec2", "method": "gradcam", "segments": [], "total_duration": 1.0,
+               "analysed_duration": 1.0, "target": "the emotion \"happy\""}
     key = f"saliency_{SALIENCY_SCHEMA_VERSION}_wav2vec2_gradcam_{file_fingerprint(src)}"
     await redis_module.cache_result("saliency", key, payload)
 

@@ -2,7 +2,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { useState, useEffect } from "react";
+import { Fragment, useState, useEffect } from "react";
 import { postJson } from "@/lib/api";
 import { audioReference, type AudioSelection } from "@/lib/audioFiles";
 
@@ -19,22 +19,22 @@ interface AttentionPair {
 interface TimestampAttention {
   time: number;
   attention: number;
-  max_outgoing?: number;
-  avg_incoming?: number;
-  self_attention?: number;
-  attention_entropy?: number;
-  frame_index?: number;
 }
 
 /** POST /inferences/attention-pairs */
 interface AttentionData {
   attention_pairs: AttentionPair[];
   timestamp_attention: TimestampAttention[];
+  /** Per word, the share of its attention on the decoder's start tokens */
+  start_token_attention: number[];
+  /** Share of the head's listening that falls inside the clip rather than on the padding after it */
+  attention_in_clip: number;
   total_duration: number;
+  /** Less than total_duration when the clip is longer than Whisper's 30 s window */
+  analysed_duration: number;
   model?: string;
-  word_chunks?: unknown[];
+  word_chunks: { text: string; timestamp: [number, number] }[];
   sequence_length?: number;
-  error?: string;
 }
 
 interface AttentionVisualizationProps {
@@ -92,51 +92,17 @@ export const AttentionVisualization = ({ selectedFile, model, dataset }: Attenti
     if (!attentionData?.attention_pairs) return null;
 
     const pairs = attentionData.attention_pairs;
-    const words = [...new Set(pairs.map(p => p.from_word))];
-    
-    // Create attention matrix based on actual sequence length, not just unique words
-    const maxIndex = Math.max(
-      ...pairs.map(p => Math.max(p.from_index, p.to_index)),
-      words.length - 1
-    );
-    const matrixSize = maxIndex + 1;
-    
-    // Create attention matrix with proper size
-    const matrix: number[][] = Array(matrixSize).fill(null).map(() => Array(matrixSize).fill(0));
-    
-    // Safely populate matrix with bounds checking
+    // Rows and columns are word positions: the same word can occur more than once
+    const words = attentionData.word_chunks.map(chunk => chunk.text);
+    const matrix: (number | undefined)[][] = words.map(() => []);
     pairs.forEach(pair => {
-      const fromIdx = pair.from_index;
-      const toIdx = pair.to_index;
-      
-      // Bounds check to prevent array access errors
-      if (fromIdx >= 0 && fromIdx < matrixSize && toIdx >= 0 && toIdx < matrixSize) {
-        matrix[fromIdx][toIdx] = pair.attention_weight;
-      } else {
-        console.warn(`Index out of bounds: from=${fromIdx}, to=${toIdx}, matrixSize=${matrixSize}`);
-      }
+      matrix[pair.from_index][pair.to_index] = pair.attention_weight;
     });
-
-    // Calculate color scale excluding self-attention for better contrast
-    const nonSelfAttentionValues = pairs
-      .filter(p => p.from_index !== p.to_index) // Exclude self-attention
-      .map(p => p.attention_weight)
-      .filter(val => val > 0);
-    
-    const minNonSelfAttention = Math.min(...nonSelfAttentionValues, 0);
-    const maxNonSelfAttention = Math.max(...nonSelfAttentionValues, 1);
-    
-    // Function to normalize attention values for coloring
-    const normalizeAttention = (value: number, isSelfAttention: boolean) => {
-      if (isSelfAttention) {
-        // Self-attention gets a distinct color (gold/yellow)
-        return { intensity: 0.8, isSelf: true };
-      } else {
-        // Non-self attention uses relative scale
-        const normalized = (value - minNonSelfAttention) / (maxNonSelfAttention - minNonSelfAttention);
-        return { intensity: Math.max(normalized, 0.1), isSelf: false };
-      }
-    };
+    // Colours are relative to the strongest link between two different words
+    const strongest = Math.max(
+      ...pairs.filter(p => p.from_index !== p.to_index).map(p => p.attention_weight),
+      1e-9
+    );
 
     // Get top pairs for display (exclude self-attention pairs)
     const topPairs = pairs
@@ -150,6 +116,10 @@ export const AttentionVisualization = ({ selectedFile, model, dataset }: Attenti
         <Card>
           <CardHeader>
             <CardTitle className="text-xs">Word-to-Word Attention Matrix</CardTitle>
+            <p className="text-xs text-muted-foreground">
+              Each row shows where a word's attention goes, in percent. Whisper writes from left to right,
+              so a word only attends to itself, earlier words, and the start of the transcript.
+            </p>
           </CardHeader>
           <CardContent>
             {/* Limit matrix display size for performance and readability */}
@@ -159,8 +129,11 @@ export const AttentionVisualization = ({ selectedFile, model, dataset }: Attenti
                 Showing top attention pairs below instead.
               </div>
             ) : (
-              <div className="grid gap-1" style={{ gridTemplateColumns: `repeat(${words.length + 1}, minmax(0, 1fr))` }}>
+              <div className="grid gap-1" style={{ gridTemplateColumns: `repeat(${words.length + 2}, minmax(0, 1fr))` }}>
                 <div></div>
+                <div className="text-[9px] p-1 text-center font-medium truncate" title="The decoder's start tokens">
+                  (start)
+                </div>
                 {words.map((word, i) => (
                   <div key={i} className="text-[9px] p-1 text-center font-medium truncate" title={word}>
                     {word.length > 6 ? word.substring(0, 6) + '...' : word}
@@ -168,53 +141,40 @@ export const AttentionVisualization = ({ selectedFile, model, dataset }: Attenti
                 ))}
                 
                 {words.map((fromWord, i) => (
-                <>
-                  <div key={`row-${i}`} className="text-[9px] p-1 font-medium truncate" title={fromWord}>
+                <Fragment key={`row-${i}`}>
+                  <div className="text-[9px] p-1 font-medium truncate" title={fromWord}>
                     {fromWord.length > 8 ? fromWord.substring(0, 8) + '...' : fromWord}
                   </div>
+                  <div
+                    className="aspect-square border border-gray-200 text-[9px] flex items-center justify-center text-muted-foreground"
+                    title={`${fromWord} → start of the transcript: ${(attentionData.start_token_attention[i] * 100).toFixed(2)}%`}
+                  >
+                    {(attentionData.start_token_attention[i] * 100).toFixed(0)}
+                  </div>
                   {words.map((toWord, j) => {
-                    // Safe matrix access with bounds checking
-                    const attentionValue = (i < matrix.length && j < matrix[0]?.length) ? matrix[i][j] : 0;
-                    const isSelfAttention = i === j;
-                    
-                    if (isSelfAttention) {
-                      // Block out diagonal cells (self-attention)
-                      return (
-                        <div
-                          key={`cell-${i}-${j}`}
-                          className="aspect-square border border-gray-300 flex items-center justify-center"
-                          style={{
-                            backgroundColor: 'rgba(0, 0, 0, 0.1)', // Light black/gray
-                            minWidth: '20px',
-                            minHeight: '20px'
-                          }}
-                          title="Self-attention (blocked)"
-                        >
-                          {/* No value displayed */}
-                        </div>
-                      );
+                    const weight = matrix[i][j];
+                    if (weight === undefined) {
+                      return <div key={`cell-${i}-${j}`} className="aspect-square" title={`${toWord} comes after ${fromWord}`} />;
                     }
-                    
-                    // For non-diagonal cells, use relative coloring
-                    const colorInfo = normalizeAttention(attentionValue, false);
-                    
+                    // Attention to itself is usually the largest value; grey keeps it from hiding the rest
+                    const intensity = i === j ? 0 : weight / strongest;
                     return (
                       <div
                         key={`cell-${i}-${j}`}
                         className="aspect-square border border-gray-200 text-[9px] flex items-center justify-center cursor-pointer hover:border-gray-400 transition-all"
                         style={{
-                          backgroundColor: `rgba(59, 130, 246, ${colorInfo.intensity})`,
-                          color: colorInfo.intensity > 0.6 ? 'white' : 'black',
+                          backgroundColor: i === j ? 'rgba(0, 0, 0, 0.1)' : `rgba(59, 130, 246, ${intensity})`,
+                          color: intensity > 0.6 ? 'white' : 'black',
                           minWidth: '20px',
                           minHeight: '20px'
                         }}
-                        title={`${fromWord} → ${toWord}: ${(attentionValue * 100).toFixed(2)}%`}
+                        title={`${fromWord} → ${toWord}: ${(weight * 100).toFixed(2)}%`}
                       >
-                        {attentionValue > 0.01 ? (attentionValue * 100).toFixed(0) : '0'}
+                        {(weight * 100).toFixed(0)}
                       </div>
                     );
                   })}
-                </>
+                </Fragment>
               ))}
               </div>
             )}
@@ -269,7 +229,7 @@ export const AttentionVisualization = ({ selectedFile, model, dataset }: Attenti
       const normalizedValues = attentionValues.map(val => (val - minVal) / (range || 1));
     
     // Responsive width based on audio duration and number of points
-    const duration = attentionData.total_duration || timestamps[timestamps.length - 1]?.time || 10;
+    const duration = attentionData.analysed_duration;
     const minWidth = 800;
     const maxWidth = 1200;
     const width = Math.min(maxWidth, Math.max(minWidth, duration * 60)); // 60px per second, with limits
@@ -281,7 +241,9 @@ export const AttentionVisualization = ({ selectedFile, model, dataset }: Attenti
         <CardHeader>
           <CardTitle className="text-xs">Attention Timeline</CardTitle>
           <p className="text-xs text-muted-foreground">
-            Showing attention values over time - scaled to highlight differences
+            Where in the audio this head listens while Whisper writes the transcript.{" "}
+            {(attentionData.attention_in_clip * 100).toFixed(0)}% of its attention falls inside the clip; the rest goes to
+            the silence Whisper adds to fill 30 seconds.
           </p>
         </CardHeader>
         <CardContent>
@@ -388,14 +350,6 @@ export const AttentionVisualization = ({ selectedFile, model, dataset }: Attenti
           
           <div className="mt-2 text-xs text-center text-gray-500">
             Hover over points for exact values • Scale adjusted to show all differences
-          </div>
-
-          <div className="mt-3 text-xs text-muted-foreground space-y-1">
-            <div>
-              Duration: {attentionData.total_duration?.toFixed(1)}s | 
-              Points: {timestamps.length} | 
-              Resolution: {((attentionData.total_duration || 0) / timestamps.length * 1000).toFixed(0)}ms
-            </div>
           </div>
         </CardContent>
       </Card>
@@ -507,6 +461,9 @@ export const AttentionVisualization = ({ selectedFile, model, dataset }: Attenti
             <div className="text-xs text-muted-foreground">
               Model: {attentionData.model} | Words: {attentionData.word_chunks?.length || 0} | 
               Sequence Length: {attentionData.sequence_length}
+              {attentionData.analysed_duration < attentionData.total_duration - 0.05 && (
+                <span> | Only the first {attentionData.analysed_duration.toFixed(0)} s of {attentionData.total_duration.toFixed(0)} s are analysed</span>
+              )}
             </div>
           )}
         </CardContent>

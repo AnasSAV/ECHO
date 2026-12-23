@@ -13,6 +13,8 @@ interface EmbeddingData {
   dataset: string;
   reduction_method: string;
   n_components: number;
+  /** Differences explained by clip length were taken out before reducing */
+  length_removed?: boolean;
   embeddings: Array<{
     filename: string;
     embedding: number[];

@@ -3,7 +3,8 @@ import asyncio
 import logging
 from typing import Optional
 from pydantic import BaseModel
-from app.services.saliency_service import generate_saliency
+from app.services.saliency_service import generate_saliency, methods_for
+from app.services.whisper_analysis import NoSpeechError
 from app.services.dataset_service import resolve_file
 from app.core.redis import get_result, cache_result
 from app.core.security import UPLOAD_DIR, resolve_upload_path
@@ -13,11 +14,12 @@ router = APIRouter()
 logger = logging.getLogger(__name__)
 
 ALLOWED_MODELS = ("whisper-base", "whisper-large", "wav2vec2")
-SALIENCY_SCHEMA_VERSION = "v2"  # bump to bust stale caches after logic changes
+SALIENCY_SCHEMA_VERSION = "v3"  # bump to bust stale caches after logic changes
 
 class SaliencyRequest(BaseModel):
     model: str
-    method: str = "gradcam"
+    method: Optional[str] = None      # default: the first one the model offers
+    word_index: Optional[int] = None  # Whisper: explain one word instead of the whole transcript
     file_path: Optional[str] = None
     dataset: Optional[str] = None
     dataset_file: Optional[str] = None
@@ -28,7 +30,11 @@ class SaliencyResponse(BaseModel):
     method: str
     segments: list
     total_duration: float
+    analysed_duration: float          # less than total_duration if the clip was too long
+    target: str                       # what the scores explain, in words
     emotion: Optional[str] = None
+    words: Optional[list] = None      # Whisper's transcript, to choose word_index from
+    word_index: Optional[int] = None
     series: Optional[list] = None
 
 def get_session_id(request: Request) -> Optional[str]:
@@ -39,6 +45,13 @@ def get_session_id(request: Request) -> Optional[str]:
 async def generate_saliency_endpoint(http_request: Request, request: SaliencyRequest):
     if request.model not in ALLOWED_MODELS:
         raise HTTPException(status_code=400, detail=f"Unsupported model. Use one of: {', '.join(ALLOWED_MODELS)}")
+    
+    methods = methods_for(request.model)
+    method = request.method or methods[0]
+    if method not in methods:
+        raise HTTPException(status_code=400, detail=f"{request.model} has no method {method}. Use one of: {', '.join(methods)}")
+    if request.word_index is not None and request.model == "wav2vec2":
+        raise HTTPException(status_code=400, detail="word_index only applies to Whisper models")
     
     session_id = get_session_id(http_request)
     
@@ -64,7 +77,9 @@ async def generate_saliency_endpoint(http_request: Request, request: SaliencyReq
     
     # Same content fingerprint the inference routes use, so cached predictions are reused
     file_content_hash = file_fingerprint(resolved_path)
-    cache_key = f"saliency_{SALIENCY_SCHEMA_VERSION}_{request.model}_{request.method}_{file_content_hash}"
+    cache_key = f"saliency_{SALIENCY_SCHEMA_VERSION}_{request.model}_{method}_{file_content_hash}"
+    if request.word_index is not None:
+        cache_key += f"_w{request.word_index}"
     
     if not request.no_cache:
         cached_result = await get_result("saliency", cache_key)
@@ -72,17 +87,9 @@ async def generate_saliency_endpoint(http_request: Request, request: SaliencyReq
             logger.info(f"Returning cached saliency for {resolved_path}")
             return SaliencyResponse(**cached_result)
     
-    # Check if we have existing prediction data to reuse
-    prediction_cache_key = f"{request.model}_{file_content_hash}"
-    existing_prediction = await get_result(request.model, prediction_cache_key)
-    
     try:
         result = await asyncio.to_thread(
-            generate_saliency, 
-            str(resolved_path), 
-            request.model, 
-            request.method,
-            existing_prediction
+            generate_saliency, str(resolved_path), request.model, method, request.word_index
         )
         
         await cache_result("saliency", cache_key, result, ttl=6*60*60)
@@ -90,8 +97,12 @@ async def generate_saliency_endpoint(http_request: Request, request: SaliencyReq
         
         return SaliencyResponse(**result)
         
+    except NoSpeechError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
-        logger.error(f"Error generating saliency: {str(e)}")
+        logger.exception("Error generating saliency")
         raise HTTPException(status_code=500, detail=f"Saliency generation failed: {str(e)}")
 
 @router.get("/saliency/{method}/{model}/{file_id}")

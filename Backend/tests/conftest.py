@@ -2,8 +2,10 @@ import asyncio
 import os
 import pytest
 import tempfile
+import uuid
 import shutil
 import numpy as np
+import soundfile as sf
 import torch
 from pathlib import Path
 from typing import Generator, Dict, Any
@@ -14,6 +16,7 @@ from fakeredis.aioredis import FakeRedis
 # Make app importable
 from app.main import app
 from app.core import redis as redis_module
+from app.core.security import UPLOAD_DIR
 
 @pytest.fixture(autouse=True, scope="function")
 async def fake_redis(monkeypatch):
@@ -114,3 +117,17 @@ def test_session_data() -> Dict[str, Any]:
         'uploaded_files': [],
         'analysis_history': []
     }
+
+
+@pytest.fixture
+def speechlike_wav():
+    """A short voiced-looking signal (harmonics with an envelope), written into uploads/."""
+    sr = 16000
+    t = np.linspace(0, 1.5, int(1.5 * sr), endpoint=False)
+    env = 0.5 * (1 - np.cos(2 * np.pi * t / 1.5))
+    audio = sum(np.sin(2 * np.pi * f * t) / k for k, f in enumerate((180, 360, 540, 720), 1))
+    audio = (0.2 * env * audio).astype(np.float32)
+    path = UPLOAD_DIR / f"{uuid.uuid4()}.wav"
+    sf.write(path, audio, sr)
+    yield path
+    path.unlink(missing_ok=True)

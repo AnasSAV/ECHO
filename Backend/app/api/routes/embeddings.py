@@ -3,6 +3,7 @@ import asyncio
 import logging
 from pathlib import Path
 
+import librosa
 import numpy as np
 from fastapi import APIRouter, Body, HTTPException, Request
 
@@ -14,6 +15,7 @@ from app.services.model_loader_service import (
     extract_wav2vec2_embeddings,
     extract_whisper_embeddings,
     reduce_dimensions,
+    remove_length,
 )
 
 logger = logging.getLogger(__name__)
@@ -46,39 +48,14 @@ async def extract_embeddings_endpoint(
     
     embeddings_data = []
     embeddings_list = []
+    paths = []
     
     for filename in files:
         try:
             # Resolve the file path
             resolved_path = resolve_file(dataset, filename, session_id)
             
-            # Create cache key for embeddings
-            file_content_hash = file_fingerprint(resolved_path)
-            cache_key = f"{model}_embeddings_{file_content_hash}"
-            
-            # Check if embeddings are cached
-            cached_embeddings = await get_result(model, cache_key)
-            
-            if cached_embeddings is not None:
-                embedding = cached_embeddings.get("embedding")
-                logger.info(f"Using cached embeddings for {filename}")
-            else:
-                # Extract embeddings based on model type
-                if model.startswith("whisper"):
-                    model_size = "base" if "base" in model else "large"
-                    embedding = await asyncio.to_thread(extract_whisper_embeddings, str(resolved_path), model_size)
-                elif model == "wav2vec2":
-                    embedding = await asyncio.to_thread(extract_wav2vec2_embeddings, str(resolved_path))
-                else:
-                    raise HTTPException(status_code=400, detail=f"Embedding extraction not supported for model: {model}")
-                
-                # Cache the embeddings (24 hours TTL since embeddings don't change)
-                await cache_result(model, cache_key, {"embedding": embedding.tolist()}, ttl=24*60*60)
-                logger.info(f"Cached embeddings for {filename}")
-            
-            # Convert back to numpy array if it was cached as list
-            if isinstance(embedding, list):
-                embedding = np.array(embedding)
+            embedding = await get_or_compute_embedding(model, resolved_path)
             
             embeddings_data.append({
                 "filename": filename,
@@ -86,6 +63,7 @@ async def extract_embeddings_endpoint(
                 "embedding_dim": len(embedding)
             })
             embeddings_list.append(embedding)
+            paths.append(resolved_path)
             
         except (FileNotFoundError, ValueError) as e:
             logger.warning(f"Skipping {filename}: {str(e)}")
@@ -101,8 +79,12 @@ async def extract_embeddings_endpoint(
     
     # Perform dimensionality reduction if requested
     reduced_embeddings = None
+    length_removed = False
     if reduction_method and len(embeddings_list) > 1:
         try:
+            if model.startswith("whisper"):
+                durations = await asyncio.to_thread(lambda: [librosa.get_duration(path=p) for p in paths])
+                embeddings_list, length_removed = remove_length(embeddings_list, durations)
             reduced_embeddings = await asyncio.to_thread(
                 reduce_dimensions, embeddings_list, reduction_method, n_components
             )
@@ -123,6 +105,8 @@ async def extract_embeddings_endpoint(
         "dataset": dataset,
         "reduction_method": reduction_method,
         "n_components": n_components,
+        # Whether differences explained by clip length were taken out before reducing
+        "length_removed": length_removed,
         "embeddings": embeddings_data,
         "total_files": len(embeddings_data),
         "original_dimension": embeddings_list[0].shape[0] if embeddings_list else 0
@@ -143,7 +127,8 @@ async def extract_embeddings_endpoint(
 async def get_or_compute_embedding(model: str, resolved_path: Path) -> np.ndarray:
     """Pooled embedding of one audio file for `model`, cached by file content for 24 h."""
     file_content_hash = file_fingerprint(resolved_path)
-    cache_key = f"{model}_embeddings_{file_content_hash}"
+    # v2: Whisper embeddings leave out the padding
+    cache_key = f"{model}_embeddings_v2_{file_content_hash}"
     
     cached_embeddings = await get_result(model, cache_key)
     if cached_embeddings is not None:

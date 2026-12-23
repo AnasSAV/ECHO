@@ -46,6 +46,28 @@ describe("PredictionDisplay", () => {
     expect(screen.getAllByText("Predicted")).toHaveLength(1);
   });
 
+  it("compares an emotion with the dataset's label only when the model has that class", () => {
+    const prediction = {
+      predicted_emotion: "fear",
+      probabilities: { fear: 0.6, neutral: 0.4 },
+      confidence: 0.6,
+      ground_truth_emotion: "fearful",
+      ground_truth_known_to_model: true,
+      is_correct: true,
+      dataset_in_training: true,
+      calibrated: true,
+    };
+    const { rerender } = render(<PredictionDisplay selectedFile={file} model="wav2vec2" wav2vecPrediction={prediction} />);
+    expect(screen.getByText("Correct")).toBeInTheDocument();
+    expect(screen.getByText(/trained on this dataset/)).toBeInTheDocument();
+
+    rerender(<PredictionDisplay selectedFile={file} model="wav2vec2" wav2vecPrediction={{
+      ...prediction, ground_truth_emotion: "calm", ground_truth_known_to_model: false, is_correct: null }} />);
+    expect(screen.queryByText("Correct")).not.toBeInTheDocument();
+    expect(screen.queryByText("Wrong")).not.toBeInTheDocument();
+    expect(screen.getByText(/no such class/)).toBeInTheDocument();
+  });
+
   it("shows transcript metrics when a ground truth exists", () => {
     render(<PredictionDisplay selectedFile={file} model="whisper-base" whisperPrediction={whisper} />);
     expect(screen.getByText("0.333")).toBeInTheDocument(); // WER
