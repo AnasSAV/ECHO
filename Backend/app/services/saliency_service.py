@@ -3,16 +3,10 @@ import os
 import torch
 import numpy as np
 import librosa
-from typing import Dict, List, Tuple, Optional, Union
-from pathlib import Path
+from typing import Dict
 from captum.attr import IntegratedGradients, GradientShap, Lime
-from captum.attr._utils.lrp_rules import EpsilonRule
-from captum.attr._core.lrp import LRP
 from app.services.model_loader_service import (
-    transcribe_whisper_base,
-    transcribe_whisper_large,
     transcribe_whisper_with_timestamps,
-    predict_emotion_wave2vec,
     WHISPER_MODEL_IDS,
     get_whisper,
     get_emotion,

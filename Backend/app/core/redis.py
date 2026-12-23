@@ -1,7 +1,6 @@
 import json, uuid
 from typing import Any
 from redis.asyncio import from_url
-from redis.exceptions import RedisError
 from .settings import settings
 from .security import is_valid_sid
 

@@ -85,6 +85,7 @@ def test_loading_one_whisper_does_not_block_another(monkeypatch):
     assert finished_while_slow_loading
 
 
+@pytest.mark.models
 def test_transcription_does_not_load_models_per_request(speechlike_wav, monkeypatch):
     bundle = mls.get_whisper(BASE)  # loaded once up front
 
@@ -112,6 +113,7 @@ def test_one_whisper_copy_serves_every_feature():
 
 # --- Large model runs in fp16: inputs must follow ------------------------------------
 
+@pytest.mark.models
 def test_features_follow_model_dtype(speechlike_wav):
     bundle = mls.get_whisper(BASE)
     audio, _ = sf.read(speechlike_wav, dtype="float32")
@@ -122,6 +124,7 @@ def test_features_follow_model_dtype(speechlike_wav):
 
 @pytest.mark.slow
 @pytest.mark.skipif(not torch.cuda.is_available(), reason="whisper-large is fp16 only on GPU")
+@pytest.mark.models
 def test_whisper_large_embeddings_and_saliency_work(speechlike_wav):
     emb = mls.extract_whisper_embeddings(str(speechlike_wav), "large")
     assert emb.dtype == np.float32 and emb.shape == (1280,) and np.isfinite(emb).all()
@@ -133,6 +136,7 @@ def test_whisper_large_embeddings_and_saliency_work(speechlike_wav):
 
 # --- Shared models are never mutated --------------------------------------------------
 
+@pytest.mark.models
 def test_wav2vec2_saliency_oom_retry_keeps_model_on_device(speechlike_wav, monkeypatch):
     device_before = next(mls.get_emotion().model.parameters()).device
     calls = []
@@ -152,6 +156,7 @@ def test_wav2vec2_saliency_oom_retry_keeps_model_on_device(speechlike_wav, monke
     assert next(mls.get_emotion().model.parameters()).device == device_before
 
 
+@pytest.mark.models
 def test_whisper_saliency_does_not_change_model_state(speechlike_wav):
     model = mls.get_whisper(BASE).model
     saliency_service.generate_saliency(str(speechlike_wav), "whisper-base")
@@ -160,6 +165,7 @@ def test_whisper_saliency_does_not_change_model_state(speechlike_wav):
     assert not getattr(model.model.encoder, "gradient_checkpointing", False)
 
 
+@pytest.mark.models
 def test_shared_models_are_used_under_a_lock(speechlike_wav, monkeypatch):
     """Two threads never run the emotion model at the same time."""
     active, peak = [0], [0]
@@ -190,7 +196,7 @@ def test_shared_models_are_used_under_a_lock(speechlike_wav, monkeypatch):
 async def test_upload_returns_before_embeddings_and_caches_them_after(speechlike_wav, monkeypatch):
     from httpx import AsyncClient
     from app.main import app
-    from app.api.routes import inferences, upload
+    from app.api.routes import embeddings, upload
 
     response_sent = []
     seen_by_embedding = []
@@ -208,7 +214,7 @@ async def test_upload_returns_before_embeddings_and_caches_them_after(speechlike
     async def fake_inference(model, file_path, *args, **kwargs):
         return {"model": model, "prediction": "ok"}
 
-    monkeypatch.setattr(inferences, "get_or_compute_embedding", slow_embedding)
+    monkeypatch.setattr(embeddings, "get_or_compute_embedding", slow_embedding)
     monkeypatch.setattr(upload, "run_inference", fake_inference)
 
     async with AsyncClient(transport=ASGITransport(app=recording_app), base_url="http://test") as client:
@@ -230,7 +236,7 @@ async def test_upload_returns_before_embeddings_and_caches_them_after(speechlike
 
 
 async def test_embedding_endpoint_and_upload_share_one_cache(client, speechlike_wav, monkeypatch):
-    from app.api.routes import inferences
+    from app.api.routes import embeddings
 
     calls = []
 
@@ -238,8 +244,8 @@ async def test_embedding_endpoint_and_upload_share_one_cache(client, speechlike_
         calls.append(path)
         return np.ones(4, dtype=np.float32)
 
-    monkeypatch.setattr(inferences, "extract_wav2vec2_embeddings", fake_extract)
-    await inferences.get_or_compute_embedding("wav2vec2", speechlike_wav)  # what the upload task does
+    monkeypatch.setattr(embeddings, "extract_wav2vec2_embeddings", fake_extract)
+    await embeddings.get_or_compute_embedding("wav2vec2", speechlike_wav)  # what the upload task does
 
     resp = await client.post("/inferences/embeddings/single",
                              json={"model": "wav2vec2", "file_path": str(speechlike_wav)})
@@ -248,6 +254,7 @@ async def test_embedding_endpoint_and_upload_share_one_cache(client, speechlike_
     assert len(calls) == 1
 
 
+@pytest.mark.models
 def test_attention_paths_switch_to_eager_and_back(speechlike_wav):
     bundle = mls.get_whisper(BASE)
     assert bundle.model.config._attn_implementation == "sdpa"

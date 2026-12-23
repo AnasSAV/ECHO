@@ -44,6 +44,7 @@ def _tone(seconds=1.0, freq=220.0, sr=16000):
 
 # --- Emotion model -----------------------------------------------------------------
 
+@pytest.mark.models
 def test_emotion_head_uses_trained_checkpoint_weights():
     weights = torch.load(hf_hub_download(mls.EMOTION_MODEL_ID, "pytorch_model.bin"),
                          map_location="cpu", weights_only=True)
@@ -54,6 +55,7 @@ def test_emotion_head_uses_trained_checkpoint_weights():
         assert torch.equal(actual, expected), f"classifier.{name} was not loaded from the checkpoint"
 
 
+@pytest.mark.models
 def test_emotion_prediction_is_deterministic_and_well_formed(upload_files):
     path = upload_files(_tone())
     a = mls.predict_emotion_wave2vec(str(path))
@@ -65,6 +67,7 @@ def test_emotion_prediction_is_deterministic_and_well_formed(upload_files):
     assert "attention" not in a
 
 
+@pytest.mark.models
 def test_emotion_attention_is_the_models_own(upload_files):
     # 1 s of audio is ~49 frames, under the 100-frame cap, so every row is complete
     path = upload_files(_tone(1.0))
@@ -78,6 +81,7 @@ def test_emotion_attention_is_the_models_own(upload_files):
     np.testing.assert_allclose(att.sum(axis=-1), 1.0, atol=1e-3)
 
 
+@pytest.mark.models
 def test_emotion_attention_is_none_not_invented_when_model_returns_none(upload_files, monkeypatch):
     path = upload_files(_tone())
     real_forward = mls.get_emotion().model.forward
@@ -102,6 +106,7 @@ def test_no_substitute_models_or_synthetic_patterns_in_source():
 
 @pytest.mark.slow
 @pytest.mark.skipif(not RAVDESS_DIR.exists(), reason="RAVDESS subset not present in Backend/data")
+@pytest.mark.models
 def test_emotion_accuracy_on_ravdess_subset():
     # 'calm' has no counterpart in the model's labels
     names = {"fearful": "fear", "surprised": "surprise"}
@@ -127,6 +132,7 @@ def test_fingerprint_follows_content(tmp_path):
     assert file_fingerprint(a) != file_fingerprint(b)
 
 
+@pytest.mark.models
 async def test_inference_cache_is_keyed_by_content_not_path(upload_files):
     original = upload_files(_tone(0.5))
     copy = upload_files(_tone(0.5))

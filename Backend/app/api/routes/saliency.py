@@ -1,8 +1,7 @@
-from fastapi import APIRouter, HTTPException, Body, Request
+from fastapi import APIRouter, HTTPException, Request
 import asyncio
 import logging
-from typing import Optional, Dict, Any
-from pathlib import Path
+from typing import Optional
 from pydantic import BaseModel
 from app.services.saliency_service import generate_saliency
 from app.services.dataset_service import resolve_file

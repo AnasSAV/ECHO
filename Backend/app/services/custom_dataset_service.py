@@ -4,7 +4,6 @@ from pathlib import Path
 from typing import Dict, List, Optional
 from datetime import datetime, timezone
 import librosa
-import hashlib
 import shutil
 
 from app.core.security import is_valid_sid, validate_dataset_name, safe_filename, safe_join
