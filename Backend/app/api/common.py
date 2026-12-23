@@ -10,6 +10,20 @@ from app.services.dataset_service import resolve_file
 from app.services.model_registry import ModelSpec, get_model
 
 
+# Files are worked through one after another and their results kept, so clients send large
+# selections in parts first and then ask for the whole; this only stops absurd requests
+MAX_BATCH_FILES = 5000
+
+
+def batch_or_400(filenames) -> list[str]:
+    """The files of a batch request, once they are known to be a list of sensible length."""
+    if not isinstance(filenames, list) or not filenames:
+        raise HTTPException(status_code=400, detail="No filenames provided")
+    if len(filenames) > MAX_BATCH_FILES:
+        raise HTTPException(status_code=400, detail=f"Too many files. Maximum {MAX_BATCH_FILES} files per batch.")
+    return filenames
+
+
 class AudioRequest(BaseModel):
     """A model and the audio it is asked about: an upload, or a file of a dataset."""
     model: str

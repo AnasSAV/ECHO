@@ -20,3 +20,31 @@ async def test_batch_audio_features(client, tmp_path, monkeypatch):
     assert low["duration"] == 2.0
     assert math.isfinite(low["tempo"])
     assert low["spectral_centroid_mean"] < high["spectral_centroid_mean"]
+
+
+async def test_batches_may_hold_more_than_fifty_files(client, tmp_path, monkeypatch):
+    seen = []
+    monkeypatch.setattr(audio_features, "resolve_file", lambda dataset, name, session_id=None: tmp_path / name)
+    monkeypatch.setattr(audio_features, "file_fingerprint", lambda path: f"{tmp_path.name}-{path.name}")
+    monkeypatch.setattr(audio_features, "extract_audio_frequency_features",
+                        lambda path: seen.append(path) or {"duration": float(len(seen)), "tempo": 100.0})
+    names = [f"{i}.wav" for i in range(120)]
+    url = "/inferences/audio-frequency-batch"
+
+    # As the interface does it: in parts first, then all of them, which takes nothing new
+    for start in range(0, 120, 40):
+        resp = await client.post(url, json={"filenames": names[start:start + 40], "dataset": "ravdess"})
+        assert resp.status_code == 200, resp.text
+    body = (await client.post(url, json={"filenames": names, "dataset": "ravdess"})).json()
+    assert body["summary"]["total_files"] == 120
+    assert body["summary"]["avg_duration"] == 60.5
+    assert len(seen) == 120
+
+
+async def test_batches_need_a_sensible_list(client, monkeypatch):
+    monkeypatch.setattr("app.api.common.MAX_BATCH_FILES", 3)
+    for path in ("audio-frequency-batch", "wav2vec2-batch", "whisper-batch"):
+        for filenames, message in (([], "No filenames"), ("abc", "No filenames"), (None, "No filenames"), (["a"] * 4, "Maximum 3")):
+            resp = await client.post(f"/inferences/{path}", json={"filenames": filenames, "dataset": "ravdess"})
+            assert resp.status_code == 400
+            assert message in resp.json()["detail"]

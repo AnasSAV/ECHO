@@ -4,7 +4,7 @@ import logging
 
 from fastapi import APIRouter, Body, HTTPException, Request
 
-from app.api.common import audio_path_or_404, get_session_id, model_or_400
+from app.api.common import audio_path_or_404, batch_or_400, get_session_id, model_or_400
 from app.api.routes.inferences import cached_prediction
 from app.core.security import UPLOAD_DIR, resolve_upload_path
 from app.core.settings import settings
@@ -40,14 +40,8 @@ async def batch_wav2vec2_prediction(request: Request):
     """
     try:
         body = await request.json()
-        filenames = body.get("filenames", [])
+        filenames = batch_or_400(body.get("filenames"))
         dataset = body.get("dataset")
-        
-        if not filenames:
-            raise HTTPException(status_code=400, detail="No filenames provided")
-        
-        if len(filenames) > 50:  # Limit batch size
-            raise HTTPException(status_code=400, detail="Too many files. Maximum 50 files per batch.")
         
         session_id = get_session_id(request)
         

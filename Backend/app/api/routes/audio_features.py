@@ -5,7 +5,7 @@ import logging
 import numpy as np
 from fastapi import APIRouter, HTTPException, Request
 
-from app.api.common import get_session_id
+from app.api.common import batch_or_400, get_session_id
 from app.core.cache_keys import file_fingerprint
 from app.core.redis import cache_result, get_result
 from app.core.security import UPLOAD_DIR, resolve_upload_path
@@ -24,15 +24,9 @@ async def batch_audio_frequency_analysis(request: Request):
     """
     try:
         body = await request.json()
-        filenames = body.get("filenames", [])
+        filenames = batch_or_400(body.get("filenames"))
         dataset = body.get("dataset")
         model = body.get("model", "whisper-base")  # Track which model context this is for
-        
-        if not filenames:
-            raise HTTPException(status_code=400, detail="No filenames provided")
-        
-        if len(filenames) > 50:  # Limit batch size
-            raise HTTPException(status_code=400, detail="Too many files. Maximum 50 files per batch.")
         
         session_id = get_session_id(request)
         
