@@ -1,4 +1,5 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
+import { toast } from "sonner";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -10,8 +11,9 @@ import { Progress } from "@/components/ui/progress";
 import { Tooltip, TooltipContent, TooltipTrigger, TooltipProvider } from "@/components/ui/tooltip";
 import { EmbeddingPlot } from "../visualization/EmbeddingPlot";
 import { useEmbedding } from "../../contexts/EmbeddingContext";
-import { RefreshCw, Eye, Box, Square, BarChart3, HelpCircle } from "lucide-react";
+import { Image, RefreshCw, Eye, Box, Square, BarChart3, HelpCircle } from "lucide-react";
 import { getFeatureExplanation } from "@/lib/audioFeatures";
+import { isEmotion, isTranscription, modelLabel } from "@/lib/models";
 import { rowFilename, type DatasetRow } from "@/lib/datasetRows";
 import { coloringFor, colorOptions, defaultColor } from "@/lib/plotColors";
 import { PlotLegend } from "../visualization/PlotLegend";
@@ -23,6 +25,8 @@ interface EmbeddingPanelProps {
   rows?: DatasetRow[];
   /** Predictions by row id */
   predictionMap?: Record<string, string>;
+  /** Per file name, how wrong the prediction is (0 = right) */
+  errors?: Record<string, number>;
   selectedFile?: string | null;
   onFileSelect?: (filename: string) => void;
 }
@@ -30,18 +34,20 @@ interface EmbeddingPanelProps {
 const NO_FILES: string[] = [];
 const NO_ROWS: DatasetRow[] = [];
 const NO_PREDICTIONS: Record<string, string> = {};
+const NO_ERRORS: Record<string, number> = {};
 
-export const EmbeddingPanel = ({ model = "whisper-base", dataset = "common-voice", rows = NO_ROWS, predictionMap = NO_PREDICTIONS, selectedFile, onFileSelect }: EmbeddingPanelProps) => {
+export const EmbeddingPanel = ({ model = "whisper-base", dataset = "common-voice", rows = NO_ROWS, predictionMap = NO_PREDICTIONS, errors = NO_ERRORS, selectedFile, onFileSelect }: EmbeddingPanelProps) => {
   const availableFiles = useMemo(() => rows.map(rowFilename), [rows]);
   const [reductionMethod, setReductionMethod] = useState("pca");
   const [chosenColor, setChosenColor] = useState<string | null>(null);
   const [isolatedGroup, setIsolatedGroup] = useState<string | null>(null);
-  const colors = useMemo(() => colorOptions(rows, model), [rows, model]);
+  const hasResults = Object.keys(errors).length > 0;
+  const colors = useMemo(() => colorOptions(rows, model, hasResults), [rows, model, hasResults]);
   // A column chosen in one dataset may not exist in the next
   const colorId = colors.some(option => option.id === chosenColor) ? chosenColor! : defaultColor(colors);
   const coloring = useMemo(
-    () => coloringFor(colors.find(option => option.id === colorId), rows, predictionMap),
-    [colors, colorId, rows, predictionMap]
+    () => coloringFor(colors.find(option => option.id === colorId), rows, predictionMap, errors, isTranscription(model)),
+    [colors, colorId, rows, predictionMap, errors, model]
   );
   useEffect(() => setIsolatedGroup(null), [colorId, dataset]);
   const [is3D, setIs3D] = useState(false);
@@ -108,6 +114,18 @@ export const EmbeddingPanel = ({ model = "whisper-base", dataset = "common-voice
     };
   }, [selectedFiles, analysisType, model, dataset]);
 
+  const plotRef = useRef<HTMLDivElement>(null);
+  const savePlotImage = async () => {
+    const plot = plotRef.current?.querySelector<HTMLElement>(".js-plotly-plot");
+    if (!plot) return;
+    try {
+      const { savePlot } = await import("../visualization/plotlyBundle");
+      await savePlot(plot, `embeddings_${model}_${dataset}_${reductionMethod}`);
+    } catch (err) {
+      toast.error(`Could not save the plot: ${err instanceof Error ? err.message : err}`);
+    }
+  };
+
   const handleFetchEmbeddings = () => {
     if (availableFiles.length > 0) {
       fetchEmbeddings(model, dataset, availableFiles, reductionMethod, is3D ? 3 : 2);
@@ -139,7 +157,7 @@ export const EmbeddingPanel = ({ model = "whisper-base", dataset = "common-voice
               <div className="flex items-center gap-1.5">
                 {embeddingData && !isLoading && (
                   <Badge variant="outline" className="text-[10px] bg-primary/10 text-primary border-primary/20">
-                    {embeddingData.model.toUpperCase()}
+                    {modelLabel(embeddingData.model)}
                   </Badge>
                 )}
               </div>
@@ -225,10 +243,10 @@ export const EmbeddingPanel = ({ model = "whisper-base", dataset = "common-voice
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {model === 'wav2vec2' && (
+                {isEmotion(model) && (
                 <SelectItem value="predictions">Predictions</SelectItem>
                 )}
-                {model?.includes('whisper') && (
+                {isTranscription(model) && (
                 <SelectItem value="common-terms">Common Terms</SelectItem>
                 )}
                 <SelectItem value="audio-features">Audio Features</SelectItem>
@@ -274,6 +292,10 @@ export const EmbeddingPanel = ({ model = "whisper-base", dataset = "common-voice
                   {colors.map(option => <SelectItem key={option.id} value={option.id}>{option.label}</SelectItem>)}
                 </SelectContent>
               </Select>
+              <Button size="sm" variant="outline" className="h-7 px-2 text-xs shrink-0" disabled={!embeddingData || isLoading}
+                onClick={savePlotImage} title="Save the plot as a PNG image">
+                <Image className="h-3 w-3 mr-1" />PNG
+              </Button>
             </div>
             {coloring?.kind === "groups" && (
               <PlotLegend label={coloring.label} groups={coloring.groups} isolated={isolatedGroup} onIsolate={setIsolatedGroup} />
@@ -281,7 +303,7 @@ export const EmbeddingPanel = ({ model = "whisper-base", dataset = "common-voice
           </div>
 
           {/* Embedding Plot */}
-          <div className="h-[450px] border border-border rounded-lg bg-card p-1.5 overflow-hidden">
+          <div ref={plotRef} className="h-[450px] border border-border rounded-lg bg-card p-1.5 overflow-hidden">
             <EmbeddingPlot 
               selectedMethod={reductionMethod} 
               is3D={is3D}

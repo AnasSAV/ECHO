@@ -1,3 +1,5 @@
+import { isTranscription } from "./models";
+
 /** One row of a dataset's metadata; the columns differ per dataset. */
 export type DatasetRow = Record<string, string | number | null | undefined>;
 
@@ -21,4 +23,9 @@ export function rowId(row: DatasetRow): string {
 export function rowFilename(row: DatasetRow): string {
   const path = rowValue(row, PATH_COLUMNS, rowId(row));
   return path.split(/[/\\]/).pop() || path;
+}
+
+/** Metadata columns that may hold the reference the model is compared with. */
+export function referenceColumns(model: string): string[] {
+  return isTranscription(model) ? ["sentence", "transcript", "text", "statement"] : ["emotion", "label", "category"];
 }

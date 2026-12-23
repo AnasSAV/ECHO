@@ -4,13 +4,16 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Tooltip, TooltipContent, TooltipTrigger, TooltipProvider } from "@/components/ui/tooltip";
-import { Upload, Search, RefreshCw, HelpCircle } from "lucide-react";
+import { Download, Upload, Search, RefreshCw, HelpCircle } from "lucide-react";
 import { AudioUploader } from "../audio/AudioUploader";
 import { AudioDataTable, type InferenceStatus } from "../audio/AudioDataTable";
 import { toast } from "sonner";
 import { API_BASE, errorMessage, postJson, uploadAudio } from "@/lib/api";
 import { isAudioFile, predictionToText } from "@/lib/audioFiles";
-import { rowFilename, rowId, type DatasetRow } from "@/lib/datasetRows";
+import { referenceColumns, rowFilename, rowId, rowValue, type DatasetRow } from "@/lib/datasetRows";
+import { downloadCsv } from "@/lib/exports";
+import { isTranscription } from "@/lib/models";
+import { MicrophoneRecorder } from "../audio/MicrophoneRecorder";
 import type { UploadedFile } from "@/types/api";
 
 interface AudioDatasetPanelProps {
@@ -27,6 +30,10 @@ interface AudioDatasetPanelProps {
   onRowsChange?: (rows: DatasetRow[], dataset: string) => void;
   onPredictionUpdate?: (fileId: string, prediction: string) => void;
   predictionMap?: Record<string, string>;
+  /** Per file name, how wrong the prediction is (0 = right) */
+  errors?: Record<string, number>;
+  /** Raising this loads the rows again, e.g. after labels were added */
+  reloadKey?: number;
 }
 
 interface BatchCheckResponse {
@@ -37,6 +44,7 @@ interface BatchCheckResponse {
 const NO_ROWS: DatasetRow[] = [];
 const NO_UPLOADS: UploadedFile[] = [];
 const NO_PREDICTIONS: Record<string, string> = {};
+const NO_ERRORS: Record<string, number> = {};
 
 async function fetchMetadata(dataset: string, signal?: AbortSignal): Promise<DatasetRow[]> {
   const response = await fetch(`${API_BASE}/${encodeURIComponent(dataset)}/metadata`, { signal, credentials: 'include' });
@@ -58,9 +66,15 @@ export const AudioDatasetPanel = ({
   onRowsChange,
   onPredictionUpdate,
   predictionMap = NO_PREDICTIONS,
+  errors = NO_ERRORS,
+  reloadKey = 0,
 }: AudioDatasetPanelProps) => {
   const [selectedRow, setSelectedRow] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
+  const [wantsOnlyErrors, setOnlyErrors] = useState(false);
+  const wrongCount = Object.values(errors).filter(error => error > 0).length;
+  const hasResults = Object.keys(errors).length > 0;
+  const onlyErrors = wantsOnlyErrors && hasResults;
   const fileInputRef = useRef<HTMLInputElement>(null);
   // Rows are kept with their dataset, so the old rows are never used with a newly chosen one
   const [metadata, setMetadata] = useState<{ dataset: string; rows: DatasetRow[] }>({ dataset: "", rows: NO_ROWS });
@@ -120,7 +134,7 @@ export const AudioDatasetPanel = ({
       toast.error(`Failed to load dataset: ${error instanceof Error ? error.message : 'Unknown error'}`);
     });
     return () => controller.abort();
-  }, [dataset, loadMetadata]);
+  }, [dataset, loadMetadata, reloadKey]);
 
   const handleReloadDataset = async () => {
     if (dataset === "custom") return;
@@ -215,6 +229,22 @@ export const AudioDatasetPanel = ({
     };
   }, [batchInferenceQueue, currentInferenceIndex, model, dataset, onPredictionUpdate, onBatchInferenceComplete]);
 
+  const exportTable = () => {
+    const forModel = model ?? "";
+    const reference = referenceColumns(forModel);
+    const transcripts = isTranscription(forModel);
+    downloadCsv(`${dataset}_${forModel}.csv`,
+      ["filename", "prediction", "reference", transcripts ? "word_error_rate" : "correct", "duration"],
+      [
+        ...uploadedFiles.map(file => [file.filename, predictionMap[file.file_id]?.trim(), "", "", file.duration]),
+        ...datasetMetadata.map(row => {
+          const error = errors[rowFilename(row)];
+          return [rowFilename(row), predictionMap[rowId(row)]?.trim(), rowValue(row, reference),
+            error === undefined || transcripts ? error : error === 0, rowValue(row, ["duration", "length"])];
+        }),
+      ]);
+  };
+
   const handleUploadClick = () => {
     fileInputRef.current?.click();
   };
@@ -281,6 +311,12 @@ export const AudioDatasetPanel = ({
                   <p>Upload audio files (.wav, .mp3, .m4a, .flac)</p>
                 </TooltipContent>
               </Tooltip>
+              <MicrophoneRecorder model={model ?? "whisper-base"} onRecorded={onUploadSuccess} />
+              <Button size="sm" variant="secondary" className="h-7 text-xs" onClick={exportTable}
+                disabled={datasetMetadata.length + uploadedFiles.length === 0} title="Save the table as a CSV file">
+                <Download className="h-3 w-3 mr-1" />
+                CSV
+              </Button>
               <Tooltip>
                 <TooltipTrigger asChild>
                   <Button size="sm" variant="secondary" className="h-7 w-7 p-0" onClick={handleReloadDataset} title="Reload dataset">
@@ -303,8 +339,8 @@ export const AudioDatasetPanel = ({
         </div>
         
         {/* Search bar */}
-        <div className="px-3 pt-2.5 pb-1">
-          <div className="relative border border-gray-200 rounded-lg px-2 py-1">
+        <div className="px-3 pt-2.5 pb-1 flex items-center gap-2">
+          <div className="relative flex-1 border border-gray-200 rounded-lg px-2 py-1">
             <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-3 w-3 text-muted-foreground" />
             <Tooltip>
               <TooltipTrigger asChild>
@@ -320,6 +356,11 @@ export const AudioDatasetPanel = ({
               </TooltipContent>
             </Tooltip>
           </div>
+          {hasResults && (
+            <Button size="sm" variant={onlyErrors ? "default" : "outline"} className="h-7 text-xs shrink-0" aria-pressed={onlyErrors} onClick={() => setOnlyErrors(!onlyErrors)}>
+              Only errors ({wrongCount})
+            </Button>
+          )}
         </div>
       </div>
       
@@ -336,6 +377,8 @@ export const AudioDatasetPanel = ({
               uploadedFiles={uploadedFiles}
               predictionMap={predictionMap}
               inferenceStatus={inferenceStatus}
+              errors={errors}
+              onlyErrors={onlyErrors}
             />
           </CardContent>
         </Card>

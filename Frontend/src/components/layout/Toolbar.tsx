@@ -13,6 +13,8 @@ import { Upload, HelpCircle } from "lucide-react";
 import { API_BASE } from '@/lib/api';
 import { CustomDatasetManager } from '@/components/dataset/CustomDatasetManager';
 import { BUILT_IN_DATASETS } from "@/lib/datasets";
+import { allModels } from "@/lib/models";
+import { ViewMenu } from "./ViewMenu";
 import type { UploadedFile } from "@/types/api";
 
 interface ToolbarProps {
@@ -25,6 +27,12 @@ interface ToolbarProps {
   setModel: (model: string) => void; // important for lifting state
   dataset: string;
   setDataset: (dataset: string) => void;
+  /** Files or labels were added to a custom dataset */
+  onDatasetChanged?: (dataset: string) => void;
+  /** Query string that describes what is on screen */
+  viewQuery: string;
+  viewNote?: string;
+  onOpenView: (query: string) => void;
 }
 
 interface CustomDataset {
@@ -33,7 +41,7 @@ interface CustomDataset {
   total_files: number;
 }
 
-export const Toolbar = ({apiData, setApiData, selectedFile, uploadedFiles, onFileSelect, model, setModel, dataset, setDataset}: ToolbarProps) => {
+export const Toolbar = ({apiData, setApiData, selectedFile, uploadedFiles, onFileSelect, model, setModel, dataset, setDataset, onDatasetChanged, viewQuery, viewNote, onOpenView}: ToolbarProps) => {
   const [customDatasets, setCustomDatasets] = useState<CustomDataset[]>([]);
 
   const fetchCustomDatasets = async () => {
@@ -96,9 +104,7 @@ export const Toolbar = ({apiData, setApiData, selectedFile, uploadedFiles, onFil
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="whisper-base">Whisper Base</SelectItem>
-                  <SelectItem value="whisper-large">Whisper Large v3</SelectItem>
-                  <SelectItem value="wav2vec2">Wav2Vec2</SelectItem>
+                  {allModels().map(({ id, label }) => <SelectItem key={id} value={id}>{label}</SelectItem>)}
                 </SelectContent>
               </Select>
             </div>
@@ -179,7 +185,10 @@ export const Toolbar = ({apiData, setApiData, selectedFile, uploadedFiles, onFil
         <CustomDatasetManager
           onDatasetCreated={handleDatasetCreated}
           onDatasetSelected={handleDatasetSelected}
+          onDatasetChanged={onDatasetChanged}
         />
+
+        <ViewMenu query={viewQuery} note={viewNote} onOpenView={onOpenView} />
 
         <Tooltip>
           <TooltipTrigger asChild>

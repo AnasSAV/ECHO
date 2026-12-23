@@ -36,7 +36,13 @@ ECHO extends the interpretability paradigm to audio models, providing researcher
 * **Attention Visualization**: Explore attention patterns in transformer-based audio models
 * **Embedding Analysis**: Visualize high-dimensional audio embeddings in 2D/3D space
 * **Saliency Mapping**: Identify the audio a transcript, a single word or an emotion depends on, with gradients, Grad-CAM, Integrated Gradients, GradientSHAP or LIME
-* **Perturbation Tools**: Apply various audio perturbations to test model robustness
+* **Explanation Check**: Silence what an explanation calls important and see whether the prediction really depends on it
+* **Dataset Results**: Word error rate or accuracy, confusion matrix and the worst files first, also as a CSV file or a PDF report
+* **Model Comparison**: Two models side by side, on one file and on a whole dataset
+* **Perturbation Tools**: Add noise, mask time or frequencies, and change pitch or speed
+* **Robustness Curves**: Follow the prediction as noise, pitch or speed changes step by step
+* **Your Own Data**: Record with the microphone, upload datasets, and add labels to them with a CSV file
+* **Shareable Views**: The address of the page always describes what is on screen
 * **Interactive Dashboard**: Comprehensive interface for exploring model behavior
 
 ## Tech Stack
@@ -153,21 +159,32 @@ nginx serves the page and forwards `/api` to the backend, so everything is on on
 
 ## Configuration
 
-The backend reads these environment variables. With Docker Compose, `COOKIE_SECURE`, `PRELOAD_MODELS`, `WHISPER_LANGUAGE`, `LOG_LEVEL` and `ECHO_PORT` (default `8080`) can be set in a `.env` file next to `compose.yml`; add others under `environment:` there.
+The backend reads these environment variables. With Docker Compose, `COOKIE_SECURE`, `PRELOAD_MODELS`, `EXTRA_MODELS`, `WHISPER_LANGUAGE`, `LOG_LEVEL` and `ECHO_PORT` (default `8080`) can be set in a `.env` file next to `compose.yml`; add others under `environment:` there.
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `REDIS_URL` | `redis://localhost:6379/0` | Redis used for sessions and cached results |
+| `EXTRA_MODELS` | empty | More models from Hugging Face, see below |
 | `WHISPER_LANGUAGE` | `en` | Language Whisper transcribes in; empty detects it per clip |
 | `EMOTION_TEMPERATURE` | `4.75` | Divides the emotion scores before they become percentages, so confidence matches how often the model is right on new speech; `1` turns it off |
 | `MAX_SALIENCY_SECONDS` | `12` | Longest part of a clip the emotion model is explained on; memory use grows with its square |
-| `PRELOAD_MODELS` | empty | Models to load at startup, comma-separated: `whisper-base`, `whisper-large`, `wav2vec2` |
+| `PRELOAD_MODELS` | empty | Models to load at startup, comma-separated: `whisper-base`, `whisper-large`, `wav2vec2`, or the id of an extra model |
 | `SESSION_TTL_SECONDS` | `86400` | How long an unused session and its uploads are kept |
 | `UPLOAD_SWEEP_INTERVAL_SECONDS` | `3600` | How often uploads of expired sessions are deleted; `0` disables it |
 | `MAX_UPLOAD_MB` / `MAX_REQUEST_MB` | `100` / `500` | Size limit per file / per request (nginx has its own limit in `Frontend/nginx.conf`) |
 | `ALLOWED_ORIGINS` | local dev origins | Origins allowed to call the API from another site, comma-separated |
 | `COOKIE_SECURE` / `COOKIE_SAMESITE` / `COOKIE_DOMAIN` | `false` / `lax` / unset | Session cookie attributes |
 | `LOG_LEVEL` | `INFO` | Detail of the backend's logs |
+
+### More models
+
+`EXTRA_MODELS` adds models from Hugging Face to the model menu, as a comma-separated list of `task:repository`. The task is `transcription` (Whisper models) or `emotion` (audio classifiers based on Wav2Vec2 or HuBERT):
+
+```bash
+EXTRA_MODELS="transcription:openai/whisper-small,emotion:superb/hubert-base-superb-er"
+```
+
+A model's id is its repository name without the owner, such as `whisper-small`. Weights are downloaded on first use. Only add models from sources you trust.
 
 
 ## Project Structure
@@ -176,7 +193,7 @@ The backend reads these environment variables. With Docker Compose, `COOKIE_SECU
 ECHO/
 ├── Frontend/                # React frontend application
 │   ├── src/
-│   │   ├── components/      # analysis, audio, dataset, layout, panels, predictions, ui, visualization
+│   │   ├── components/      # analysis, audio, charts, dataset, evaluation, layout, panels, predictions, ui, visualization
 │   │   ├── contexts/        # Shared embedding state
 │   │   ├── hooks/           # Custom React hooks
 │   │   ├── lib/             # API access and helpers
@@ -225,8 +242,20 @@ ECHO/
    - View model predictions and confidence scores
    - Explore attention patterns and embedding spaces
    - Generate saliency maps to highlight important audio regions
-4. **Apply Perturbations**: Test model robustness with various audio perturbations
-5. **Analyze Results**: Use the interactive dashboard to gain insights
+   - Click a word of the transcript to hear it and to see what it is based on
+4. **Apply Perturbations**: Change a file yourself under *Perturbation*, or follow a whole curve under *Robustness*
+5. **Analyze Results**: *Results* scores the model on the dataset, and *Compare* puts a second model next to it. **Report (PDF)** opens a page to print or save as a PDF
+6. **Keep or share it**: *Views* has a link to what is on screen and saves views in your browser. Links can't include your own uploads and datasets, which belong to your browser session
+
+### Labels for your own datasets
+
+Under *Manage Datasets*, add a CSV file (up to 5 MB) to a dataset to have predictions scored against it. It needs a header with `filename` and at least one of `text` (what is said) and `emotion`; other columns can be used to colour the plot:
+
+```csv
+filename,text,emotion,speaker
+clip1.wav,It's eleven o'clock,angry,anna
+clip2.wav,I'm on my way to the meeting,neutral,ben
+```
 
 ## Contributing
 
@@ -254,10 +283,11 @@ For security-related issues, please refer to our [Security Policy](SECURITY.md).
 ## Roadmap
 
 - [ ] Backend API enhancements for model serving
+- [x] More Whisper and emotion models from Hugging Face
 - [ ] Support for more audio model architectures
 - [ ] Advanced perturbation techniques
 - [ ] Real-time audio processing capabilities
-- [ ] Export functionality for visualizations
+- [x] Export functionality for visualizations
 - [ ] Multi-language support
 - [ ] Plugin system for custom analysis tools
 

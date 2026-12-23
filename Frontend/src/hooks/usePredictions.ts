@@ -1,23 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { postJson } from "@/lib/api";
+import { isEmotion } from "@/lib/models";
 import { audioReference, isUploadedFile, predictionToText, type AudioSelection } from "@/lib/audioFiles";
 import type { PerturbationResult, Wav2Vec2Prediction, WhisperPrediction } from "@/types/api";
-
-/** Transcript alone, for audio that has no reference transcript to score against. */
-function unscoredTranscript(prediction: unknown): WhisperPrediction {
-  return {
-    predicted_transcript: predictionToText(prediction),
-    ground_truth: "",
-    accuracy_percentage: null,
-    word_error_rate: null,
-    character_error_rate: null,
-    levenshtein_distance: null,
-    exact_match: null,
-    character_similarity: null,
-    word_count_predicted: 0,
-    word_count_truth: 0,
-  };
-}
 
 interface UsePredictionsOptions {
   selection: AudioSelection;
@@ -40,6 +25,10 @@ export function usePredictions({ selection, model, dataset, perturbation, onPred
   const [perturbedPrediction, setPerturbedPrediction] = useState<Wav2Vec2Prediction | WhisperPrediction | null>(null);
   const [isLoadingPerturbed, setIsLoadingPerturbed] = useState(false);
 
+  // A perturbation is cleared when another file is selected, so it always belongs to the current one
+  const selectionRef = useRef(selection);
+  selectionRef.current = selection;
+
   useEffect(() => {
     setWav2vecPrediction(null);
     setWhisperPrediction(null);
@@ -57,24 +46,20 @@ export function usePredictions({ selection, model, dataset, perturbation, onPred
     const run = async () => {
       setIsLoading(true);
       try {
-        const isUpload = "file_path" in reference;
-        const hasReferenceData = !isUpload && !dataset.startsWith("custom:");
         let text: string;
-        if (model === "wav2vec2") {
+        if (isEmotion(model)) {
           const prediction = await postJson<Wav2Vec2Prediction>(
-            "/inferences/wav2vec2-detailed", { ...reference, include_attention: false }, signal);
+            "/inferences/wav2vec2-detailed", { model, ...reference, include_attention: false }, signal);
           if (signal.aborted) return;
           setWav2vecPrediction(prediction);
           text = predictionToText(prediction);
         } else {
-          const prediction = hasReferenceData
-            ? await postJson<WhisperPrediction>("/inferences/whisper-accuracy", { model, ...reference }, signal)
-            : unscoredTranscript(await postJson("/inferences/run", { model, ...reference }, signal));
+          const prediction = await postJson<WhisperPrediction>("/inferences/whisper-accuracy", { model, ...reference }, signal);
           if (signal.aborted) return;
           setWhisperPrediction(prediction);
           text = prediction.predicted_transcript;
         }
-        if (typeof selection === "object" && selection && (isUploadedFile(selection) || !hasReferenceData)) {
+        if (typeof selection === "object" && selection && isUploadedFile(selection)) {
           onPrediction(selection.file_id, text);
         }
       } catch (err) {
@@ -103,11 +88,13 @@ export function usePredictions({ selection, model, dataset, perturbation, onPred
     const run = async () => {
       setIsLoadingPerturbed(true);
       setError(null);
-      const file_path = perturbation.perturbed_file;
+      // The copy is scored against the reference of the file it was made from
+      const original = audioReference(selectionRef.current, dataset);
+      const body = { ...(original && "dataset" in original ? original : {}), model, file_path: perturbation.perturbed_file };
       try {
-        const prediction = model === "wav2vec2"
-          ? await postJson<Wav2Vec2Prediction>("/inferences/wav2vec2-detailed", { file_path, include_attention: false }, signal)
-          : await postJson<WhisperPrediction>("/inferences/whisper-accuracy", { model, file_path }, signal);
+        const prediction = isEmotion(model)
+          ? await postJson<Wav2Vec2Prediction>("/inferences/wav2vec2-detailed", { ...body, include_attention: false }, signal)
+          : await postJson<WhisperPrediction>("/inferences/whisper-accuracy", body, signal);
         if (!signal.aborted) setPerturbedPrediction(prediction);
       } catch (err) {
         if (signal.aborted) return;
@@ -120,7 +107,7 @@ export function usePredictions({ selection, model, dataset, perturbation, onPred
     run();
 
     return () => controller.abort();
-  }, [perturbation, model]);
+  }, [perturbation, model, dataset]);
 
   return { wav2vecPrediction, whisperPrediction, isLoading, error, perturbedPrediction, isLoadingPerturbed };
 }

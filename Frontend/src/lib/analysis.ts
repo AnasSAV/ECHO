@@ -1,4 +1,5 @@
 import { postJson } from "./api";
+import { isEmotion } from "./models";
 import type { AudioFrequencyAnalysis, EmotionBatchAnalysis, WhisperBatchAnalysis } from "@/types/api";
 
 export type AnalysisType = 'predictions' | 'common-terms' | 'audio-features';
@@ -21,7 +22,7 @@ export async function fetchAnalysis(type: AnalysisType, filenames: string[], mod
   }
 }
 
-/** The analysis made of the model's own output: emotions for wav2vec2, words for Whisper. */
+/** The analysis made of the model's own output: emotions or words. */
 export function modelAnalysisType(model?: string): AnalysisType {
-  return model === 'wav2vec2' ? 'predictions' : 'common-terms';
+  return isEmotion(model) ? 'predictions' : 'common-terms';
 }

@@ -6,6 +6,8 @@ import { Loader2, RefreshCw } from "lucide-react";
 import { useState, useEffect, useRef, useMemo } from "react";
 import { postJson } from "@/lib/api";
 import { audioReference, audioUrl as audioUrlFor, type AudioSelection } from "@/lib/audioFiles";
+import { isEmotion } from "@/lib/models";
+import { ExplanationCheck } from "../analysis/ExplanationCheck";
 
 interface SaliencySegment {
   start_time: number;
@@ -43,7 +45,7 @@ const PATH_METHODS: SaliencyMethod[] = [
 
 /** Methods the backend offers for each kind of model; the first is the default. */
 function saliencyMethods(model?: string): SaliencyMethod[] {
-  return model === "wav2vec2"
+  return isEmotion(model)
     ? [{ id: "gradcam", name: "Grad-CAM", description: "Grad-CAM: activations of the middle encoder layer, weighted by their gradients. Fast and coarse." }, ...PATH_METHODS]
     : [{ id: "gradient", name: "Gradient", description: "Gradient: how sensitive the transcript is to each moment. Fast; doesn't tell support from opposition." }, ...PATH_METHODS];
 }
@@ -54,6 +56,9 @@ interface SaliencyVisualizationProps {
   selectedFile?: AudioSelection;
   model?: string;
   dataset?: string;
+  /** Position of the word to explain; null for the whole transcript */
+  wordIndex?: number | null;
+  onWordChange?: (index: number | null) => void;
 }
 
 interface StaticWaveformProps {
@@ -184,7 +189,7 @@ const StaticWaveform = ({ audioUrl, duration }: StaticWaveformProps) => {
   );
 };
 
-export const SaliencyVisualization = ({ selectedFile, model, dataset }: SaliencyVisualizationProps) => {
+export const SaliencyVisualization = ({ selectedFile, model, dataset, wordIndex = null, onWordChange }: SaliencyVisualizationProps) => {
   const [saliencyData, setSaliencyData] = useState<SaliencyData | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -193,9 +198,7 @@ export const SaliencyVisualization = ({ selectedFile, model, dataset }: Saliency
   // Each model has its own fast method, so the choice may not exist after switching
   const method = methods.find(m => m.id === chosenMethod) ?? methods[0];
   const selectedMethod = method.id;
-  const [explained, setExplained] = useState<{ file: AudioSelection; model?: string; word: string } | null>(null);
-  // A chosen word belongs to one transcript
-  const word = explained && explained.file === selectedFile && explained.model === model ? explained.word : WHOLE_TRANSCRIPT;
+  const reference = audioReference(selectedFile, dataset);
   const [words, setWords] = useState<string[]>([]);
   const [viewMode, setViewMode] = useState<"segments" | "heatmap">("segments");
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -223,7 +226,7 @@ export const SaliencyVisualization = ({ selectedFile, model, dataset }: Saliency
     const controller = new AbortController();
     const { signal } = controller;
     setLoading(true);
-    const word_index = word === WHOLE_TRANSCRIPT ? undefined : Number(word);
+    const word_index = wordIndex ?? undefined;
     const no_cache = skipCache.current;
     skipCache.current = false;
     postJson<SaliencyData>("/saliency/generate", { model, method: selectedMethod, word_index, no_cache, ...reference }, signal)
@@ -242,7 +245,7 @@ export const SaliencyVisualization = ({ selectedFile, model, dataset }: Saliency
       });
 
     return () => controller.abort();
-  }, [selectedFile, model, dataset, selectedMethod, word, refreshCount]);
+  }, [selectedFile, model, dataset, selectedMethod, wordIndex, refreshCount]);
 
   // Draw heatmap when series updates
   useEffect(() => {
@@ -392,7 +395,8 @@ export const SaliencyVisualization = ({ selectedFile, model, dataset }: Saliency
                 </div>
               )}
               {words.length > 0 && (
-                <Select value={word} onValueChange={(value) => setExplained({ file: selectedFile, model, word: value })}>
+                <Select value={wordIndex === null ? WHOLE_TRANSCRIPT : String(wordIndex)}
+                  onValueChange={(value) => onWordChange?.(value === WHOLE_TRANSCRIPT ? null : Number(value))}>
                   <SelectTrigger className="w-36 h-6 text-xs" aria-label="What to explain">
                     <SelectValue />
                   </SelectTrigger>
@@ -547,6 +551,14 @@ export const SaliencyVisualization = ({ selectedFile, model, dataset }: Saliency
                   </div>
                 ))}
             </div>
+          )}
+
+          {!loading && !error && saliencyData && model && reference && (
+            <ExplanationCheck
+              // The result belongs to one explanation
+              key={JSON.stringify([reference, model, selectedMethod, wordIndex])}
+              model={model} method={selectedMethod} wordIndex={wordIndex} reference={reference}
+            />
           )}
         </CardContent>
       </Card>

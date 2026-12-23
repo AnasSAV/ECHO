@@ -21,6 +21,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Whisper Large v3 can be chosen in the model menu
 - CREMA-D as a built-in dataset: 144 clips of acted emotions that the emotion model wasn't trained on
 - Whisper transcripts of RAVDESS and CREMA-D are listed next to the sentence that was spoken
+- Results of a model on a whole dataset: word error rate or accuracy, confusion matrix, worst files first, CSV export and a report page to save as a PDF
+- Two models side by side, on one file and on a dataset
+- Robustness curves for noise, pitch and speed, for one file or a sample of the dataset
+- A check of whether a saliency explanation holds, by silencing what it calls important
+- Transcripts are compared with the reference word by word
+- Clicking a word of a transcript plays it, explains it and marks its row in the attention matrix
+- Attention of emotion models
+- Recording with the microphone, and frequency masking as a perturbation
+- Labels for custom datasets, from a CSV file
+- `EXTRA_MODELS` adds Whisper and emotion models from Hugging Face
+- Links that describe what is on screen, and saved views
+- The file table shows which predictions are wrong and can list only those; the plot can be coloured by result
+- Charts, the embedding plot and the file table can be saved as PNG and CSV
 
 ### Changed
 - Whisper transcribes in English by default instead of detecting the language of each clip, so some transcripts differ from before; set `WHISPER_LANGUAGE` to empty for the old behaviour
@@ -36,6 +49,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Noise is set as a signal-to-noise ratio in dB (`snr_db`) instead of a fixed level, so it affects quiet and loud clips alike; the API still accepts `noise_level`
 - Word error rate normalises text as Whisper's own evaluation does, is no longer capped at 1, and accuracy is 1 - WER
 - Whisper's saliency method `gradcam` is replaced by `gradient`: Grad-CAM was no better than chance on it. It remains for the emotion model
+- `/inferences/wav2vec2-batch` and `/inferences/whisper-batch` no longer return `cache_info`
 - A prediction or perturbation that fails returns an error status instead of a result
 
 ### Fixed

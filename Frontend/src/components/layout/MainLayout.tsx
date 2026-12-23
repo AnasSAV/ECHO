@@ -5,25 +5,39 @@ import { AudioDatasetPanel } from "../panels/AudioDatasetPanel";
 import { DatapointEditorPanel } from "../panels/DatapointEditorPanel";
 import { PredictionPanel } from "../panels/PredictionPanel";
 import { EmbeddingProvider } from "../../contexts/EmbeddingContext";
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
+import { useEvaluation } from "@/hooks/useEvaluation";
 import { usePredictions } from "@/hooks/usePredictions";
-import { predictionToText } from "@/lib/audioFiles";
+import { useWords } from "@/hooks/useWords";
+import { isUploadedFile, predictionToText } from "@/lib/audioFiles";
+import { errorsByFile } from "@/lib/evaluation";
+import { allModels } from "@/lib/models";
+import { parseView, viewQuery } from "@/lib/view";
 import { rowFilename, type DatasetRow } from "@/lib/datasetRows";
 import type { PerturbationResult, UploadedFile } from "@/types/api";
 
 const NO_ROWS: DatasetRow[] = [];
 
+const readView = (query: string) => parseView(query, allModels().map(model => model.id));
+
+/** A file of a dataset, in the shape that uploads have. */
+const datasetFile = (filename: string, from: string): UploadedFile =>
+  ({ file_id: filename, filename, file_path: filename, message: `Selected from ${from}` });
+
 export const MainLayout = () => {
+  const [initialView] = useState(() => readView(window.location.search));
   const [apiData, setApiData] = useState<unknown>(null);
   const [uploadedFiles, setUploadedFiles] = useState<UploadedFile[]>([]);
-  const [selectedFile, setSelectedFile] = useState<UploadedFile | null>(null);
-  const [model, setModel] = useState("whisper-base");
-  const [dataset, setDataset] = useState("common-voice");
+  const [selectedFile, setSelectedFile] = useState<UploadedFile | null>(
+    () => (initialView.file ? datasetFile(initialView.file, "a link") : null));
+  const [model, setModel] = useState(initialView.model);
+  const [dataset, setDataset] = useState(initialView.dataset);
+  const [tab, setTab] = useState(initialView.tab);
   const [batchInferenceStatus, setBatchInferenceStatus] = useState<'idle' | 'running' | 'done'>('idle');
   // Remembers which dataset the rows belong to: right after switching, they are still the old one's
   const [datasetRows, setDatasetRows] = useState<{ dataset: string; rows: DatasetRow[] }>({ dataset: "", rows: NO_ROWS });
   const rows = datasetRows.dataset === dataset ? datasetRows.rows : NO_ROWS;
-  const [selectedEmbeddingFile, setSelectedEmbeddingFile] = useState<string | null>(null);
+  const [selectedEmbeddingFile, setSelectedEmbeddingFile] = useState<string | null>(initialView.file ?? null);
   const [perturbationResult, setPerturbationResult] = useState<PerturbationResult | null>(null);
   const [predictionMap, setPredictionMap] = useState<Record<string, string>>({});
 
@@ -36,6 +50,25 @@ export const MainLayout = () => {
   }, []);
 
   const selection = selectedFile ?? selectedEmbeddingFile;
+
+  // The chosen word belongs to one transcript: that of a model for a file
+  const selectedName = selectedFile?.file_id ?? selectedEmbeddingFile;
+  const transcriptKey = JSON.stringify([model, dataset, selectedName]);
+  const [chosenWord, setChosenWord] = useState<{ index: number | null; of: string }>(
+    () => ({ index: initialView.word ?? null, of: transcriptKey }));
+  const wordIndex = chosenWord.of === transcriptKey ? chosenWord.index : null;
+  const handleWordChange = useCallback((index: number | null) => setChosenWord({ index, of: transcriptKey }), [transcriptKey]);
+  const words = useWords(selection, model, dataset);
+  const [playRequest, setPlayRequest] = useState<{ start: number; end: number; id: number } | null>(null);
+  const handlePlay = useCallback((start: number, end: number) => {
+    setPlayRequest(before => ({ start, end, id: (before?.id ?? 0) + 1 }));
+  }, []);
+
+  // Results are read again now and then while predictions come in, and when labels change
+  const [datasetVersion, setDatasetVersion] = useState(0);
+  const { evaluation, error: evaluationError } = useEvaluation(
+    model, dataset, `${batchInferenceStatus} ${Math.floor(Object.keys(predictionMap).length / 25)} ${datasetVersion}`);
+  const errors = useMemo(() => errorsByFile(evaluation), [evaluation]);
   const selectedRow = selectedFile && rows.find(row => rowFilename(row) === selectedFile.filename);
   const selectedSampleRate = Number(selectedRow?.sample_rate) || undefined;
 
@@ -85,15 +118,43 @@ export const MainLayout = () => {
       return;
     }
     
-    // For dataset files, create a file-like object for the UI
-    // The AudioDatasetPanel should handle highlighting the corresponding row
-    const fileLike: UploadedFile = {
-      file_id: filename,
-      filename: filename,
-      file_path: filename,
-      message: "Selected from embeddings"
-    };
-    setSelectedFile(fileLike);
+    // AudioDatasetPanel highlights the corresponding row
+    setSelectedFile(datasetFile(filename, "embeddings"));
+  };
+
+  const handleDatasetFileSelection = (filename: string) => {
+    setSelectedEmbeddingFile(filename);
+    setSelectedFile(datasetFile(filename, "results"));
+  };
+
+  // A file of one dataset doesn't exist in another; uploads stay selected
+  const handleDatasetChange = (next: string) => {
+    if (next === dataset) return;
+    setDataset(next);
+    if (selectedFile && isUploadedFile(selectedFile)) return;
+    setSelectedFile(null);
+    setSelectedEmbeddingFile(null);
+  };
+
+  // The address always describes what is on screen, so it can be copied or reloaded
+  const isUpload = !!selectedFile && isUploadedFile(selectedFile);
+  const query = viewQuery({
+    model, dataset, tab,
+    file: isUpload ? undefined : selectedFile?.filename ?? selectedEmbeddingFile ?? undefined,
+    word: wordIndex ?? undefined,
+  });
+  useEffect(() => {
+    window.history.replaceState(window.history.state, "", query);
+  }, [query]);
+
+  const openView = (savedQuery: string) => {
+    const view = readView(savedQuery);
+    setModel(view.model);
+    setDataset(view.dataset);
+    setTab(view.tab);
+    setSelectedFile(view.file ? datasetFile(view.file, "a saved view") : null);
+    setSelectedEmbeddingFile(view.file ?? null);
+    setChosenWord({ index: view.word ?? null, of: JSON.stringify([view.model, view.dataset, view.file ?? null]) });
   };
 
   // Lists a perturbed copy next to the uploads, with its prediction
@@ -129,7 +190,12 @@ export const MainLayout = () => {
           model={model}        // current model value
           setModel={setModel}
           dataset={dataset}
-          setDataset={setDataset}
+          setDataset={handleDatasetChange}
+          onDatasetChanged={name => { if (name === dataset) setDatasetVersion(version => version + 1); }}
+          viewQuery={query}
+          viewNote={isUpload ? "The selected file is an upload, which only this browser can open, so the link leaves it out."
+            : dataset.startsWith("custom:") ? "This dataset is your own: the link only works in this browser." : undefined}
+          onOpenView={openView}
         />
 
         {/* Main Content Area */}
@@ -142,6 +208,7 @@ export const MainLayout = () => {
                 dataset={dataset}
                 rows={rows}
                 predictionMap={predictionMap}
+                errors={errors}
                 selectedFile={selectedEmbeddingFile}
                 onFileSelect={handleEmbeddingSelection}
               />
@@ -158,6 +225,17 @@ export const MainLayout = () => {
                     selectedEmbeddingFile={selectedEmbeddingFile}
                     model={model}
                     dataset={dataset}
+                    rows={rows}
+                    tab={tab}
+                    onTabChange={setTab}
+                    words={words}
+                    wordIndex={wordIndex}
+                    onWordChange={handleWordChange}
+                    onPlay={handlePlay}
+                    prediction={{ wav2vecPrediction, whisperPrediction, isLoading: isLoadingPredictions, error: predictionError }}
+                    evaluation={evaluation}
+                    evaluationError={evaluationError}
+                    onDatasetFileSelect={handleDatasetFileSelection}
                     onPerturbationComplete={setPerturbationResult}
                     onPredictionRefresh={handlePredictionRefresh}
                   />
@@ -180,6 +258,8 @@ export const MainLayout = () => {
                     onRowsChange={handleRowsChange}
                     onPredictionUpdate={handlePredictionUpdate}
                     predictionMap={predictionMap}
+                    errors={errors}
+                    reloadKey={datasetVersion}
                   />
                 </Panel>
               </PanelGroup>
@@ -203,6 +283,7 @@ export const MainLayout = () => {
                 isLoadingPredictions={isLoadingPredictions}
                 isLoadingPerturbed={isLoadingPerturbed}
                 predictionError={predictionError}
+                playRequest={playRequest}
               />
             </Panel>
           </PanelGroup>

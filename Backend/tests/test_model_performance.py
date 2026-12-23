@@ -81,7 +81,7 @@ def test_transcription_does_not_load_models_per_request(speechlike_wav, monkeypa
     monkeypatch.setattr(mls.WhisperProcessor, "from_pretrained", fail)
 
     assert isinstance(mls.transcribe_whisper("whisper-base", str(speechlike_wav)), str)
-    result = whisper_analysis.transcribe_with_attention(str(speechlike_wav), "base")
+    result = whisper_analysis.transcribe_with_attention(str(speechlike_wav), "whisper-base")
     assert result["attention"] is not None
     assert len(result["attention"]) == bundle.model.config.decoder_layers
     assert mls.extract_whisper_embeddings(str(speechlike_wav), "whisper-base").shape == (bundle.model.config.d_model,)
@@ -244,7 +244,7 @@ def test_attention_paths_switch_to_eager_and_back(speechlike_wav):
     bundle = mls.get_whisper(BASE)
     assert bundle.model.config._attn_implementation == "sdpa"
 
-    result = whisper_analysis.transcribe_with_attention(str(speechlike_wav), "base")
+    result = whisper_analysis.transcribe_with_attention(str(speechlike_wav), "whisper-base")
     assert "chunks" in result and np.isfinite(np.asarray(result["attention"][0])).all()
     assert bundle.model.config._attn_implementation == "sdpa"
 

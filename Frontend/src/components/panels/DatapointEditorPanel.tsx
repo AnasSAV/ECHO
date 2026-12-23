@@ -27,6 +27,8 @@ interface DatapointEditorPanelProps {
   isLoadingPredictions?: boolean;
   isLoadingPerturbed?: boolean;
   predictionError?: string | null;
+  /** Part of the clip to play; `id` differs for every request, so the same part can be played again */
+  playRequest?: { start: number; end: number; id: number } | null;
 }
 
 export const DatapointEditorPanel = ({ 
@@ -42,7 +44,8 @@ export const DatapointEditorPanel = ({
   perturbedPredictions,
   isLoadingPredictions,
   isLoadingPerturbed,
-  predictionError
+  predictionError,
+  playRequest,
 }: DatapointEditorPanelProps) => {
   const [selectedLabel, setSelectedLabel] = useState<string>("neutral");
   const [isPlaying, setIsPlaying] = useState(false);
@@ -50,6 +53,17 @@ export const DatapointEditorPanel = ({
   const [duration, setDuration] = useState(0);
   const [showPerturbed, setShowPerturbed] = useState(false);
   const wavesurferRef = useRef<WaveSurfer | null>(null);
+  const showPerturbedRef = useRef(showPerturbed);
+  showPerturbedRef.current = showPerturbed;
+  // Waits here while the audio is still loading
+  const pendingPlay = useRef<{ start: number; end: number } | null>(null);
+  const playPending = () => {
+    const wavesurfer = wavesurferRef.current;
+    if (!pendingPlay.current || !wavesurfer?.getDuration()) return;
+    const { start, end } = pendingPlay.current;
+    pendingPlay.current = null;
+    wavesurfer.play(start, end).catch(err => console.error("Could not play the word:", err));
+  };
 
   const audioUrl = showPerturbed && perturbationResult?.success
     ? uploadUrl(perturbationResult.filename)
@@ -84,6 +98,11 @@ export const DatapointEditorPanel = ({
     duration?: number;
   }>({});
 
+  // Without a perturbed copy there is only the original to show
+  useEffect(() => {
+    if (!perturbationResult) setShowPerturbed(false);
+  }, [perturbationResult]);
+
   // Reset playback when other audio is loaded; the waveform then reports its metadata again
   useEffect(() => {
     setIsPlaying(false);
@@ -96,7 +115,15 @@ export const DatapointEditorPanel = ({
       wavesurferRef.current.stop();
     }
   }, [audioUrl]);
-  
+
+  // Times are those of the original clip, so that is what plays
+  useEffect(() => {
+    if (!playRequest) return;
+    setShowPerturbed(false);
+    pendingPlay.current = playRequest;
+    if (!showPerturbedRef.current) playPending();
+  }, [playRequest]);
+
   return (
     <TooltipProvider>
       <div className="h-full bg-panel-background border-l border-border flex flex-col">
@@ -187,7 +214,7 @@ export const DatapointEditorPanel = ({
               <span className="ml-2 text-gray-700">
                 {currentFileInfo?.duration 
                   ? `${currentFileInfo.duration.toFixed(1)}s` 
-                  : audioMetadata.duration 
+                  : currentFileInfo && audioMetadata.duration
                   ? `${audioMetadata.duration.toFixed(1)}s` 
                   : currentFileInfo ? "Loading..." : "–"}
               </span>
@@ -264,6 +291,7 @@ export const DatapointEditorPanel = ({
             <WaveformViewer 
               audioUrl={audioUrl}
               isPlaying={isPlaying}
+              onPlayingChange={setIsPlaying}
               onReady={(wavesurfer) => {
       
                 wavesurferRef.current = wavesurfer;
@@ -274,6 +302,7 @@ export const DatapointEditorPanel = ({
                 setAudioMetadata({
                   duration: duration
                 });
+                playPending();
               }}
               onProgress={(time, dur) => {
                 setCurrentTime(time);
@@ -287,16 +316,7 @@ export const DatapointEditorPanel = ({
             />
             <AudioPlayer 
               isPlaying={isPlaying}
-              onPlayPause={() => {
-                setIsPlaying(!isPlaying);
-                if (wavesurferRef.current) {
-                  if (isPlaying) {
-                    wavesurferRef.current.pause();
-                  } else {
-                    wavesurferRef.current.play();
-                  }
-                }
-              }}
+              onPlayPause={() => setIsPlaying(!isPlaying)}
               currentTime={currentTime}
               duration={duration}
               onSeek={(time) => {

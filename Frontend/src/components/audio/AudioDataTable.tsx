@@ -9,9 +9,11 @@ import {
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, Check, ChevronLeft, ChevronRight, X } from "lucide-react";
 import { useEffect, useMemo, useRef } from "react";
-import { rowFilename, rowId, rowValue, type DatasetRow } from "@/lib/datasetRows";
+import { isTranscription } from "@/lib/models";
+import { percent } from "@/lib/evaluation";
+import { referenceColumns, rowFilename, rowId, rowValue, type DatasetRow } from "@/lib/datasetRows";
 import type { UploadedFile } from "@/types/api";
 
 export type InferenceStatus = 'idle' | 'loading' | 'done' | 'error';
@@ -36,20 +38,15 @@ interface AudioDataTableProps {
   uploadedFiles?: UploadedFile[];
   predictionMap?: Record<string, string>;
   inferenceStatus?: Record<string, InferenceStatus>;
+  /** Per dataset file name, how wrong the prediction is (0 = right); files not scored are left out */
+  errors?: Record<string, number>;
+  /** List only the files that the model got wrong */
+  onlyErrors?: boolean;
 }
 
 const getRowId = (row: AudioRow) => row.id;
 
-const TRANSCRIPT_COLUMNS = ["sentence", "transcript", "text", "statement"];
-const EMOTION_COLUMNS = ["emotion", "label", "category"];
-
-/** Metadata columns holding the reference the model is compared with, if the dataset has one. */
-function groundTruthColumns(model: string, rows: DatasetRow[] = []): string[] | null {
-  const columns = model.startsWith("whisper") ? TRANSCRIPT_COLUMNS : EMOTION_COLUMNS;
-  return rows.some(row => rowValue(row, columns)) ? columns : null;
-}
-
-export const AudioDataTable = ({ selectedRow, onRowSelect, searchQuery, model, dataset, datasetMetadata, uploadedFiles, predictionMap, inferenceStatus }: AudioDataTableProps) => {
+export const AudioDataTable = ({ selectedRow, onRowSelect, searchQuery, model, dataset, datasetMetadata, uploadedFiles, predictionMap, inferenceStatus, errors, onlyErrors = false }: AudioDataTableProps) => {
   // Uploads first, then the dataset
   const rows: AudioRow[] = useMemo(() => [
     ...(uploadedFiles ?? []).map(file => ({
@@ -71,15 +68,17 @@ export const AudioDataTable = ({ selectedRow, onRowSelect, searchQuery, model, d
   // Searches the file name and every metadata field
   const data = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
-    if (!query) return rows;
-    return rows.filter(row =>
+    const listed = onlyErrors ? rows.filter(row => !row.isUpload && errors?.[row.filename]) : rows;
+    if (!query) return listed;
+    return listed.filter(row =>
       [row.filename, ...Object.values(row.metadata)].some(value => String(value ?? "").toLowerCase().includes(query))
     );
-  }, [rows, searchQuery]);
+  }, [rows, searchQuery, errors, onlyErrors]);
 
   const columns = useMemo(() => {
-    const isWhisper = model.startsWith("whisper");
-    const truthColumns = groundTruthColumns(model, datasetMetadata);
+    const isWhisper = isTranscription(model);
+    const reference = referenceColumns(model);
+    const truthColumns = datasetMetadata?.some(row => rowValue(row, reference)) ? reference : null;
 
     const result: ColumnDef<AudioRow>[] = [
       {
@@ -117,6 +116,23 @@ export const AudioDataTable = ({ selectedRow, onRowSelect, searchQuery, model, d
       });
     }
 
+    if (errors && Object.keys(errors).length > 0) {
+      result.push({
+        id: "error",
+        accessorFn: row => (row.isUpload ? undefined : errors[row.filename]),
+        header: isWhisper ? "WER" : "Result",
+        sortDescFirst: true,
+        cell: ({ row }) => {
+          const error = row.original.isUpload ? undefined : errors[row.original.filename];
+          if (error === undefined) return <span className="text-xs text-gray-400">-</span>;
+          if (isWhisper) return <span className={`text-xs tabular-nums ${error > 0 ? "text-red-700" : ""}`}>{percent(error, 0)}</span>;
+          return error > 0
+            ? <span className="text-xs text-red-700 whitespace-nowrap"><X className="inline h-3 w-3" /> Wrong</span>
+            : <span className="text-xs text-green-800 whitespace-nowrap"><Check className="inline h-3 w-3" /> Correct</span>;
+        },
+      });
+    }
+
     result.push({
       id: "duration",
       accessorFn: row => row.duration || undefined,
@@ -127,7 +143,7 @@ export const AudioDataTable = ({ selectedRow, onRowSelect, searchQuery, model, d
     });
 
     return result;
-  }, [model, datasetMetadata, predictionMap, inferenceStatus]);
+  }, [model, datasetMetadata, predictionMap, inferenceStatus, errors]);
 
   const table = useReactTable({
     data,
@@ -147,7 +163,7 @@ export const AudioDataTable = ({ selectedRow, onRowSelect, searchQuery, model, d
     getRowId,
   });
 
-  useEffect(() => table.setPageIndex(0), [table, searchQuery, dataset]);
+  useEffect(() => table.setPageIndex(0), [table, searchQuery, dataset, onlyErrors]);
 
   // A file picked elsewhere (such as in the plot) may be on another page
   const selectedRowRef = useRef<HTMLTableRowElement>(null);

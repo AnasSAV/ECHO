@@ -26,7 +26,7 @@ import {
   CheckCircle,
   X
 } from "lucide-react";
-import { API_BASE } from '@/lib/api';
+import { API_BASE, errorMessage } from '@/lib/api';
 
 interface CustomDataset {
   dataset_name: string;
@@ -44,14 +44,27 @@ interface CustomDataset {
   total_files: number;
 }
 
+/** POST /upload/dataset/{name}/labels */
+interface LabelResult {
+  dataset: string;
+  labelled_files: number;
+  total_files: number;
+  columns: string[];
+  /** Names in the CSV that no file of the dataset has (the first 20) */
+  unmatched_rows: string[];
+}
+
 interface CustomDatasetManagerProps {
   onDatasetCreated?: (datasetName: string) => void;
   onDatasetSelected?: (datasetName: string) => void;
+  /** Files or labels were added to a dataset */
+  onDatasetChanged?: (formattedName: string) => void;
 }
 
 export const CustomDatasetManager: React.FC<CustomDatasetManagerProps> = ({
   onDatasetCreated,
-  onDatasetSelected
+  onDatasetSelected,
+  onDatasetChanged
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [activeTab, setActiveTab] = useState("list");
@@ -59,6 +72,8 @@ export const CustomDatasetManager: React.FC<CustomDatasetManagerProps> = ({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   
+  const [labelResult, setLabelResult] = useState<LabelResult | null>(null);
+
   // Create dataset form
   const [newDatasetName, setNewDatasetName] = useState("");
   const [createLoading, setCreateLoading] = useState(false);
@@ -189,6 +204,8 @@ export const CustomDatasetManager: React.FC<CustomDatasetManagerProps> = ({
       }
       
       await fetchDatasets(); // Refresh the list
+      const changed = datasets.find(dataset => dataset.dataset_name === selectedDataset);
+      if (changed) onDatasetChanged?.(changed.formatted_name);
       
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to upload files');
@@ -202,6 +219,26 @@ export const CustomDatasetManager: React.FC<CustomDatasetManagerProps> = ({
       })));
     } finally {
       setUploadLoading(false);
+    }
+  };
+
+  const uploadLabels = async (dataset: CustomDataset, file: File) => {
+    setError(null);
+    setLabelResult(null);
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+      const response = await fetch(`${API_BASE}/upload/dataset/${encodeURIComponent(dataset.dataset_name)}/labels`, {
+        method: 'POST',
+        credentials: 'include',
+        body: formData
+      });
+      if (!response.ok) throw new Error(await errorMessage(response));
+      setLabelResult({ dataset: dataset.dataset_name, ...await response.json() });
+      onDatasetChanged?.(dataset.formatted_name);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to add the labels');
+      console.error('Error adding labels:', err);
     }
   };
 
@@ -339,6 +376,32 @@ export const CustomDatasetManager: React.FC<CustomDatasetManagerProps> = ({
                       </div>
                     </div>
                     
+                    {dataset.files.length > 0 && (
+                      <div className="mt-3 text-sm space-y-1">
+                        <Label htmlFor={`labels-${dataset.dataset_name}`}>Labels (CSV)</Label>
+                        <Input
+                          id={`labels-${dataset.dataset_name}`}
+                          type="file"
+                          accept=".csv,text/csv"
+                          className="text-xs"
+                          onChange={event => {
+                            const file = event.target.files?.[0];
+                            if (file) uploadLabels(dataset, file);
+                            event.target.value = '';
+                          }}
+                        />
+                        <p className="text-xs text-muted-foreground">
+                          Columns: <code>filename</code> and <code>text</code> (what is said), <code>emotion</code>, or both. Predictions are then scored against them.
+                        </p>
+                        {labelResult?.dataset === dataset.dataset_name && (
+                          <p className="text-xs text-green-800" role="status">
+                            {labelResult.labelled_files} of {labelResult.total_files} files now have labels ({labelResult.columns.join(', ')}).
+                            {labelResult.unmatched_rows.length > 0 && ` Not in this dataset: ${labelResult.unmatched_rows.join(', ')}.`}
+                          </p>
+                        )}
+                      </div>
+                    )}
+
                     {dataset.files.length > 0 && (
                       <div className="mt-3">
                         <p className="text-sm font-medium mb-2">Recent Files:</p>

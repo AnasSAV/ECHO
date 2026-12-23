@@ -69,4 +69,14 @@ describe("AudioDataTable", () => {
     rerender(<AudioDataTable {...props} dataset="custom:mine" datasetMetadata={[{ filename: "d.wav", duration: "2" }]} />);
     expect(screen.queryByText(/Ground Truth/)).not.toBeInTheDocument();
   });
+
+  it("shows which predictions are wrong, and only those on request", () => {
+    const errors = { "03-01.wav": 0, "03-02.wav": 1 };
+    const { rerender } = render(<AudioDataTable {...props} uploadedFiles={[upload]} errors={errors} />);
+    expect(screen.getAllByRole("row").slice(1).map(row => /Correct|Wrong/.exec(row.textContent!)?.[0])).toEqual([undefined, "Correct", "Wrong"]);
+    rerender(<AudioDataTable {...props} uploadedFiles={[upload]} errors={errors} onlyErrors />);
+    expect(screen.getAllByRole("row")).toHaveLength(2);
+    rerender(<AudioDataTable {...props} model="whisper-base" errors={{ "03-01.wav": 0.25 }} />);
+    expect(screen.getByText("25%")).toBeInTheDocument();
+  });
 });

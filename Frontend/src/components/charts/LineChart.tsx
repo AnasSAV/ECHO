@@ -1,0 +1,144 @@
+import { useRef, useState } from "react";
+import { ChartFrame } from "./ChartFrame";
+
+export interface Series {
+  name: string;
+  color: string;
+  values: (number | null)[];
+  /** Lowest and highest value at each point, drawn as a band */
+  range?: [number[], number[]];
+  dashed?: boolean;
+}
+
+interface LineChartProps {
+  title: string;
+  /** One label per point, evenly spaced */
+  points: string[];
+  xLabel: string;
+  yLabel: string;
+  series: Series[];
+  yMax?: number;
+  /** The axis goes up to this even if every value is smaller, so tiny differences look tiny */
+  atLeast?: number;
+  format: (value: number) => string;
+  /** Point drawn as the starting situation, e.g. the unchanged clip */
+  reference?: { index: number; label: string };
+  filename: string;
+}
+
+const WIDTH = 640;
+const HEIGHT = 260;
+const LEFT = 64;
+const RIGHT = 16;
+const TOP = 14;
+const BOTTOM = 46;
+
+const INK = "#374151";
+const MUTED = "#6b7280";
+const GRID = "#e5e7eb";
+
+/** A round step that gives four or five gridlines. */
+function niceStep(max: number): number {
+  const raw = max / 4;
+  const power = 10 ** Math.floor(Math.log10(raw));
+  return [1, 2, 2.5, 5, 10].map(m => m * power).find(step => step >= raw - 1e-12)!;
+}
+
+export const LineChart = ({ title, points, xLabel, yLabel, series, yMax, atLeast = 0.19, format, reference, filename }: LineChartProps) => {
+  const svgRef = useRef<SVGSVGElement>(null);
+  const [hovered, setHovered] = useState<number | null>(null);
+
+  const all = series.flatMap(s => [...s.values, ...(s.range?.[1] ?? [])]).filter((v): v is number => v !== null);
+  const top = yMax ?? Math.max(...all, atLeast) * 1.05;
+  const step = niceStep(top);
+  const max = yMax ?? Math.ceil(top / step) * step;
+  const ticks = Array.from({ length: Math.floor(max / step + 1e-9) + 1 }, (_, i) => i * step);
+
+  const x = (i: number) => LEFT + (points.length > 1 ? i / (points.length - 1) : 0.5) * (WIDTH - LEFT - RIGHT);
+  const y = (value: number) => TOP + (1 - Math.min(value, max) / max) * (HEIGHT - TOP - BOTTOM);
+  const path = (values: (number | null)[]) => values
+    .map((v, i) => (v === null ? "" : `${i === 0 || values[i - 1] === null ? "M" : "L"}${x(i)},${y(v)}`)).join("");
+
+  // With many points, only some are labelled and none are marked
+  const labelEvery = Math.ceil(points.length / 9);
+
+  const pointAt = (clientX: number) => {
+    const box = svgRef.current!.getBoundingClientRect();
+    const position = ((clientX - box.left) / box.width) * WIDTH;
+    const ratio = (position - LEFT) / (WIDTH - LEFT - RIGHT);
+    return Math.max(0, Math.min(points.length - 1, Math.round(ratio * (points.length - 1))));
+  };
+
+  return (
+    <ChartFrame title={title} svgRef={svgRef} filename={filename}>
+      {series.length > 1 && (
+        <div className="flex flex-wrap gap-4 text-xs mb-1">
+          {series.map(s => (
+            <span key={s.name} className="flex items-center gap-1.5">
+              <svg width="18" height="8" aria-hidden><line x1="0" y1="4" x2="18" y2="4" stroke={s.color} strokeWidth="2" strokeDasharray={s.dashed ? "4 3" : undefined} /></svg>
+              {s.name}
+            </span>
+          ))}
+        </div>
+      )}
+      <div className="relative" style={{ maxWidth: WIDTH * 1.15 }}>
+        <svg
+          ref={svgRef}
+          viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
+          className="w-full h-auto"
+          role="img"
+          aria-label={`${title}: ${series.map(s => `${s.name} ${s.values.map((v, i) => (v === null ? "" : `${points[i]} ${format(v)}`)).join(", ")}`).join("; ")}`}
+          onPointerMove={event => setHovered(pointAt(event.clientX))}
+          onPointerLeave={() => setHovered(null)}
+        >
+          {ticks.map(tick => (
+            <g key={tick}>
+              <line x1={LEFT} x2={WIDTH - RIGHT} y1={y(tick)} y2={y(tick)} stroke={tick === 0 ? "#9ca3af" : GRID} />
+              <text x={LEFT - 8} y={y(tick) + 4} textAnchor="end" fontSize="11" fill={MUTED}>{format(tick)}</text>
+            </g>
+          ))}
+          {reference && (
+            <line x1={x(reference.index)} x2={x(reference.index)} y1={TOP} y2={HEIGHT - BOTTOM} stroke="#9ca3af" strokeDasharray="3 3" />
+          )}
+          {points.map((label, i) => i % labelEvery === 0 && (
+            <text key={i} x={x(i)} y={HEIGHT - BOTTOM + 16} textAnchor="middle" fontSize="11" fill={reference?.index === i ? INK : MUTED}>
+              {label}
+            </text>
+          ))}
+          <text x={(LEFT + WIDTH - RIGHT) / 2} y={HEIGHT - 8} textAnchor="middle" fontSize="11" fill={INK}>{xLabel}</text>
+          <text x={14} y={(TOP + HEIGHT - BOTTOM) / 2} textAnchor="middle" fontSize="11" fill={INK} transform={`rotate(-90 14 ${(TOP + HEIGHT - BOTTOM) / 2})`}>{yLabel}</text>
+          {series.map(s => s.range && (
+            <polygon key={s.name} fill={s.color} opacity="0.12" points={[
+              ...s.range[0].map((v, i) => `${x(i)},${y(v)}`),
+              ...s.range[1].map((v, i) => `${x(i)},${y(v)}`).reverse(),
+            ].join(" ")} />
+          ))}
+          {hovered !== null && <line x1={x(hovered)} x2={x(hovered)} y1={TOP} y2={HEIGHT - BOTTOM} stroke={MUTED} />}
+          {series.map(s => (
+            <g key={s.name}>
+              <path d={path(s.values)} fill="none" stroke={s.color} strokeWidth="2" strokeLinejoin="round" strokeDasharray={s.dashed ? "6 4" : undefined} />
+              {s.values.map((v, i) => v !== null && (points.length <= 20 || hovered === i) && (
+                <circle key={i} cx={x(i)} cy={y(v)} r={hovered === i ? 5.5 : 4} fill={s.color} stroke="#ffffff" strokeWidth="2" />
+              ))}
+            </g>
+          ))}
+        </svg>
+        {hovered !== null && (
+          <div
+            className="absolute top-1 pointer-events-none rounded border border-border bg-popover px-2 py-1 text-[11px] shadow-md whitespace-nowrap"
+            style={x(hovered) > WIDTH / 2 ? { right: `${(1 - x(hovered) / WIDTH) * 100 + 2}%` } : { left: `${(x(hovered) / WIDTH) * 100 + 2}%` }}
+          >
+            <div className="text-muted-foreground">{points[hovered]}</div>
+            {series.map(s => (
+              <div key={s.name} className="flex items-center gap-1.5">
+                <span className="inline-block w-2 h-2 rounded-full" style={{ backgroundColor: s.color }} />
+                {s.name}: <span className="font-medium">{s.values[hovered] === null ? "–" : format(s.values[hovered]!)}</span>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+      {reference && <p className="text-[11px] text-muted-foreground">Dashed vertical line: {reference.label}.</p>}
+    </ChartFrame>
+  );
+};

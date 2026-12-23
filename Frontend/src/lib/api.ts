@@ -29,6 +29,12 @@ export async function postJson<T>(path: string, body: unknown, signal?: AbortSig
   return response.json();
 }
 
+export async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
+  const response = await fetch(`${API_BASE}${path}`, { credentials: "include", signal });
+  if (!response.ok) throw new Error(await errorMessage(response));
+  return response.json();
+}
+
 export async function uploadAudio(file: File, model: string): Promise<UploadedFile> {
   const formData = new FormData();
   formData.append("file", file);

@@ -1,6 +1,9 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
+import { isEmotion, isTranscription, modelLabel } from "@/lib/models";
+import { diffWords } from "@/lib/wordDiff";
+import { TranscriptDiff } from "./TranscriptDiff";
 import type { UploadedFile, Wav2Vec2Prediction, WhisperPrediction } from "@/types/api";
 
 interface PredictionDisplayProps {
@@ -66,15 +69,10 @@ export const PredictionDisplay = ({
     <Card>
       <CardHeader className="bg-panel-header">
         <CardTitle className="text-xs">
-          {model === "wav2vec2" ? "Classification Results" : model?.includes("whisper") ? "Transcription Results" : "Prediction Results"}
-          {model === "wav2vec2" && (
+          {isEmotion(model) ? "Classification Results" : isTranscription(model) ? "Transcription Results" : "Prediction Results"}
+          {model && (
             <Badge variant="outline" className="ml-1.5 text-[10px] bg-primary/10 text-primary border-primary/20">
-              Wav2Vec2 Emotion
-            </Badge>
-          )}
-          {model?.includes("whisper") && (
-            <Badge variant="outline" className="ml-1.5 text-[10px] bg-primary/10 text-primary border-primary/20">
-              {model.includes("large") ? "Whisper Large v3" : "Whisper Base"}
+              {modelLabel(model)}
             </Badge>
           )}
         </CardTitle>
@@ -93,7 +91,7 @@ export const PredictionDisplay = ({
           </div>
         )}
         
-        {model === "wav2vec2" && wav2vecPrediction && !isLoading ? (
+        {isEmotion(model) && wav2vecPrediction && !isLoading ? (
           // Display wav2vec2 emotion predictions based on tab selection
           <div className="space-y-3">
             {!showPerturbed ? (
@@ -191,7 +189,7 @@ export const PredictionDisplay = ({
               </div>
             )}
           </div>
-        ) : model?.includes("whisper") && whisperPrediction && !isLoading ? (
+        ) : isTranscription(model) && whisperPrediction && !isLoading ? (
           // Display Whisper transcription results based on tab selection
           <div className="space-y-3">
             {!showPerturbed ? (
@@ -248,6 +246,13 @@ export const PredictionDisplay = ({
                     )}
                   </div>
                 </div>
+
+                {whisperPrediction.diff && whisperPrediction.diff.length > 0 && (
+                  <div>
+                    <div className="text-xs font-medium mb-1">Word by word</div>
+                    <TranscriptDiff steps={whisperPrediction.diff} />
+                  </div>
+                )}
 
                 {whisperPrediction.ground_truth ? (
                   // When ground truth is available, show both in grid layout
@@ -344,6 +349,10 @@ export const PredictionDisplay = ({
                               ⚠ Transcription changed due to perturbation!
                             </div>
                           )}
+                          <TranscriptDiff
+                            steps={diffWords(whisperPrediction.predicted_transcript, (perturbedPredictions as WhisperPrediction).predicted_transcript)}
+                            referenceName="original" predictedName="perturbed"
+                          />
                         </div>
                       </div>
                     )}
@@ -361,7 +370,7 @@ export const PredictionDisplay = ({
               </div>
             )}
           </div>
-        ) : !model?.includes("whisper") && model !== "wav2vec2" ? (
+        ) : !isTranscription(model) && !isEmotion(model) ? (
           <div className="text-xs-tight text-gray-500 p-2 bg-gray-50 rounded border">
             No predictions are available for this model.
           </div>

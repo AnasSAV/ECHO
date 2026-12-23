@@ -8,5 +8,12 @@ import surface from "plotly.js/lib/surface";
 
 Plotly.register([scatter3d, surface]); // scatter is part of core
 
+/** Saves a drawn plot as a PNG, at twice its size on screen. */
+export const savePlot = (plot: HTMLElement, filename: string) =>
+  Plotly.downloadImage(plot, {
+    format: "png", scale: 2, filename: filename.replace(/[^\w.-]+/g, "_"),
+    width: plot.clientWidth, height: plot.clientHeight,
+  });
+
 const Plot = createPlotlyComponent(Plotly);
 export default Plot;
