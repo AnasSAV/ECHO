@@ -39,6 +39,7 @@ async def extract_embeddings_endpoint(
     files = request.get("files", [])
     reduction_method = request.get("reduction_method", "pca")
     n_components = request.get("n_components", 3)
+    include_vectors = bool(request.get("include_vectors", False))
     
     if not model or not dataset or not files:
         raise HTTPException(status_code=400, detail="Model, dataset, and files are required")
@@ -57,9 +58,10 @@ async def extract_embeddings_endpoint(
             
             embedding = await get_or_compute_embedding(model, resolved_path)
             
+            # The vectors are about 100 times the size of the plotted points; only on request
             embeddings_data.append({
                 "filename": filename,
-                "embedding": embedding.tolist(),
+                **({"embedding": embedding.tolist()} if include_vectors else {}),
                 "embedding_dim": len(embedding)
             })
             embeddings_list.append(embedding)

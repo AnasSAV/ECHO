@@ -3,6 +3,7 @@ Explanations and metrics say what they claim to: words get their own attention a
 saliency finds the audio the output depends on, noise is relative to the clip, error rates agree.
 """
 import csv
+import dataclasses
 from pathlib import Path
 
 import numpy as np
@@ -238,6 +239,19 @@ def test_words_of_several_tokens_use_their_own_rows():
     pytest.fail("expected a word of several tokens in the sample")
 
 
+@pytest.mark.models
+def test_other_heads_methods_and_words_do_not_transcribe_again(monkeypatch):
+    clip = str(cv_clips(3)[2])
+    first = wa.attention_pairs(clip, "base", 0, 0)
+
+    def fail(*args, **kwargs):
+        raise AssertionError("the clip was transcribed again")
+
+    monkeypatch.setattr(wa, "_analyse", fail)
+    assert wa.attention_pairs(clip, "base", 5, 7)["attention_pairs"] != first["attention_pairs"]
+    assert sal.generate_saliency(clip, "whisper-base", "gradient", 1)["words"] == first["word_chunks"]
+
+
 async def test_attention_errors_are_errors(client, tmp_path, monkeypatch):
     (tmp_path / "a.wav").write_bytes(b"attention clip")
     monkeypatch.setattr(attention, "resolve_file", lambda dataset, name, sid=None: tmp_path / name)
@@ -315,14 +329,12 @@ async def test_saliency_failures_are_errors(client, tmp_path, monkeypatch):
 
 @pytest.mark.models
 def test_silence_has_nothing_to_explain(silent_wav, monkeypatch):
-    real = wa._analyse
+    real = sal.recent_analysis
 
     def without_words(*args, **kwargs):
-        analysis = real(*args, **kwargs)
-        analysis.words = []
-        return analysis
+        return dataclasses.replace(real(*args, **kwargs), words=[])
 
-    monkeypatch.setattr(sal, "_analyse", without_words)
+    monkeypatch.setattr(sal, "recent_analysis", without_words)
     with pytest.raises(wa.NoSpeechError):
         sal.generate_saliency(str(silent_wav), "whisper-base")
 

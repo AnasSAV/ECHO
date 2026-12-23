@@ -9,7 +9,7 @@ from fastapi import APIRouter, Body, HTTPException, Request
 
 from app.api.common import get_session_id, upload_path_or_404
 from app.core.cache_keys import file_fingerprint
-from app.core.redis import cache_result, get_result
+from app.core.redis import cache_result, get_result, get_results
 from app.services.dataset_service import resolve_file
 from app.services.model_loader_service import (
     transcribe_whisper_base,
@@ -72,25 +72,20 @@ async def check_batch_cache(
     
     cached_results = {}
     missing_files = []
+    found = []
     
     for filename in files:
         try:
-            # Resolve the file path
             resolved_path = resolve_file(dataset, filename, session_id)
-            
-            # Create cache key
-            file_content_hash = file_fingerprint(resolved_path)
-            cache_key = f"{model}_{file_content_hash}"
-            
-            # Check cache
-            cached_result = await get_result(model, cache_key)
-            if cached_result is not None:
-                cached_results[filename] = cached_result.get("prediction", cached_result)
-            else:
-                missing_files.append(filename)
-                
+            found.append((filename, f"{model}_{file_fingerprint(resolved_path)}"))
         except (FileNotFoundError, ValueError):
             # File doesn't exist or invalid dataset
+            missing_files.append(filename)
+    
+    for (filename, _), cached_result in zip(found, await get_results(model, [key for _, key in found])):
+        if cached_result is not None:
+            cached_results[filename] = cached_result.get("prediction", cached_result)
+        else:
             missing_files.append(filename)
     
     return {

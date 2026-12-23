@@ -46,6 +46,12 @@ async def get_result(model: str, h: str) -> dict | None:
     raw = await redis.get(k_result(model, h))
     return json.loads(raw) if raw else None
 
+async def get_results(model: str, hashes: list[str]) -> list[dict | None]:
+    """Several cached results in one round trip, in the order asked for."""
+    if not hashes:
+        return []
+    return [json.loads(raw) if raw else None for raw in await redis.mget([k_result(model, h) for h in hashes])]
+
 # --- Upload ownership: which session uploaded which file in uploads/ ---
 async def record_upload(sid: str, file_id: str) -> None:
     p = redis.pipeline()

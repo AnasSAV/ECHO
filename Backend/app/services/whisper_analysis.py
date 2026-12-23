@@ -5,8 +5,11 @@ Everything comes from one decoder pass over the transcript the app shows, laid o
 decoding (start tokens, text, end token). Every word therefore knows exactly which decoder
 positions belong to it. Only the first 30 seconds are covered: that is Whisper's input window.
 """
+import threading
+from collections import OrderedDict
 from dataclasses import dataclass
 from functools import lru_cache
+from pathlib import Path
 
 import librosa
 import numpy as np
@@ -14,6 +17,7 @@ import torch
 from scipy.ndimage import median_filter
 from transformers.models.whisper.tokenization_whisper import TO_LANGUAGE_CODE, _combine_tokens_into_words
 
+from app.core.cache_keys import file_fingerprint
 from app.core.settings import settings
 from app.services.model_loader_service import WhisperBundle, _whisper_id, get_whisper
 
@@ -48,6 +52,8 @@ class WhisperAnalysis:
     analysed_duration: float      # part inside Whisper's window
     self_attention: tuple = ()    # per layer [heads, tokens, tokens]
     cross_attention: tuple = ()   # per layer [heads, tokens, encoder frames]
+    word_attention: "np.ndarray | None" = None  # [layers, heads, words, 1 + words]; column 0: start tokens
+    listening: "np.ndarray | None" = None       # [layers, heads, timeline steps]
 
 
 def load_audio_16k(audio_file) -> np.ndarray:
@@ -102,6 +108,29 @@ def _trim_silence(words: list[Word], audio: np.ndarray) -> None:
     words[-1].end = min(words[-1].end, max(end / SAMPLE_RATE, words[-1].start + 0.1))
 
 
+def _summarise_attention(analysis: WhisperAnalysis, self_attention: tuple, cross_attention: tuple) -> None:
+    """Attention of every layer and head per word and over time, small enough to keep in memory."""
+    if not analysis.words:
+        return
+    device = self_attention[0].device
+    n_tokens, p = analysis.decoder_ids.shape[1], analysis.prefix_length
+    # rows average over the attending word's tokens, columns add up the attended word's tokens
+    rows = torch.zeros(len(analysis.words), n_tokens, device=device)
+    columns = torch.zeros(n_tokens, len(analysis.words) + 1, device=device)
+    columns[:p, 0] = 1
+    for i, word in enumerate(analysis.words):
+        rows[i, word.first:word.last] = 1 / (word.last - word.first)
+        columns[word.first:word.last, i + 1] = 1
+    analysis.word_attention = torch.stack([rows @ layer @ columns for layer in self_attention]).cpu().numpy()
+
+    step = int(TIMELINE_STEP * ENCODER_FPS)
+    n_frames = min(cross_attention[0].shape[-1], int(np.ceil(analysis.analysed_duration * ENCODER_FPS)))
+    # Position p of the decoder produces token p + 1
+    listening = torch.stack([layer[:, p - 1:-2, :n_frames].mean(dim=1) for layer in cross_attention])
+    listening = torch.nn.functional.pad(listening, (0, -n_frames % step))
+    analysis.listening = listening.unflatten(-1, (-1, step)).sum(-1).cpu().numpy()
+
+
 def _analyse(bundle: WhisperBundle, audio: np.ndarray, keep_attention: bool) -> WhisperAnalysis:
     tok = bundle.processor.tokenizer
     window = audio[: WINDOW_SECONDS * SAMPLE_RATE]
@@ -138,6 +167,7 @@ def _analyse(bundle: WhisperBundle, audio: np.ndarray, keep_attention: bool) -> 
             word.strip(), float(min(starts[first], analysed)), float(min(starts[last], analysed)),
             first + len(prefix), last + len(prefix)))
     _trim_silence(analysis.words, window)
+    _summarise_attention(analysis, self_attention, cross_attention)
     return analysis
 
 
@@ -146,6 +176,29 @@ def analyse_whisper(audio_file, model_size: str = "base", keep_attention: bool =
     audio = load_audio_16k(audio_file)
     with bundle.lock, torch.no_grad():
         return _analyse(bundle, audio, keep_attention)
+
+
+_RECENT_CLIPS = 32
+_recent: "OrderedDict[tuple, WhisperAnalysis]" = OrderedDict()
+_recent_lock = threading.Lock()
+
+
+def recent_analysis(audio_file, model_size: str = "base") -> WhisperAnalysis:
+    """
+    Analysis of a clip, kept for the clips looked at last: another attention head, saliency
+    method or word then doesn't run the transcription again. Without the raw attention.
+    """
+    key = (model_size, file_fingerprint(Path(audio_file)), settings.WHISPER_LANGUAGE)
+    with _recent_lock:
+        if key in _recent:
+            _recent.move_to_end(key)
+            return _recent[key]
+    analysis = analyse_whisper(audio_file, model_size, keep_attention=False)
+    with _recent_lock:
+        _recent[key] = analysis
+        while len(_recent) > _RECENT_CLIPS:
+            _recent.popitem(last=False)
+    return analysis
 
 
 def word_chunks(analysis: WhisperAnalysis) -> list[dict]:
@@ -165,41 +218,30 @@ def attention_pairs(audio_file, model_size: str, layer: int, head: int) -> dict:
     if not 0 <= layer < config.decoder_layers or not 0 <= head < config.decoder_attention_heads:
         raise ValueError(f"whisper-{model_size} has layers 0-{config.decoder_layers - 1} "
                          f"and heads 0-{config.decoder_attention_heads - 1}")
-    analysis = analyse_whisper(audio_file, model_size)
+    analysis = recent_analysis(audio_file, model_size)
     if not analysis.words:
         raise NoSpeechError("Whisper found no speech in this clip")
 
-    weights = analysis.self_attention[layer][head].cpu().numpy()
     words = analysis.words
-    pairs, start_token_attention = [], []
-    for i, source in enumerate(words):
-        row = weights[source.first:source.last].mean(axis=0)
-        start_token_attention.append(float(row[: analysis.prefix_length].sum()))
-        for j, target in enumerate(words[: i + 1]):
-            pairs.append({
-                "from_word": source.text, "to_word": target.text,
-                "from_time": [source.start, source.end], "to_time": [target.start, target.end],
-                "attention_weight": float(row[target.first:target.last].sum()),
-                "from_index": i, "to_index": j,
-            })
-
-    # Position p of the decoder produces token p + 1
-    p = analysis.prefix_length
-    listening = analysis.cross_attention[layer][head][p - 1:-2].mean(dim=0).cpu().numpy()
-    step = int(TIMELINE_STEP * ENCODER_FPS)
-    n_frames = min(len(listening), int(np.ceil(analysis.analysed_duration * ENCODER_FPS)))
-    timeline = [{"time": i / ENCODER_FPS, "attention": float(listening[i:min(i + step, n_frames)].sum())}
-                for i in range(0, n_frames, step)]
+    weights = analysis.word_attention[layer, head]
+    listening = analysis.listening[layer, head]
+    pairs = [{
+        "from_word": source.text, "to_word": target.text,
+        "from_time": [source.start, source.end], "to_time": [target.start, target.end],
+        "attention_weight": float(weights[i, j + 1]),
+        "from_index": i, "to_index": j,
+    } for i, source in enumerate(words) for j, target in enumerate(words[: i + 1])]
     return {
         "model": f"whisper-{model_size}",
         "layer": layer,
         "head": head,
         "text": analysis.text,
         "attention_pairs": pairs,
-        "start_token_attention": start_token_attention,
-        "timestamp_attention": timeline,
+        "start_token_attention": weights[:, 0].tolist(),
+        "timestamp_attention": [{"time": round(i * TIMELINE_STEP, 3), "attention": float(value)}
+                                for i, value in enumerate(listening)],
         # The input is padded to 30 s, and some heads mostly look at the padding
-        "attention_in_clip": float(listening[:n_frames].sum()),
+        "attention_in_clip": float(listening.sum()),
         "total_duration": analysis.duration,
         "analysed_duration": analysis.analysed_duration,
         "sequence_length": int(analysis.decoder_ids.shape[1]),
