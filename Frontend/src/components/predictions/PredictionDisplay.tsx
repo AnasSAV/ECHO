@@ -1,36 +1,7 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
-
-interface UploadedFile {
-  file_id: string;
-  filename: string;
-  file_path: string;
-  message: string;
-  size?: number;
-  duration?: number;
-  sample_rate?: number;
-}
-
-interface Wav2Vec2Prediction {
-  predicted_emotion: string;
-  probabilities: Record<string, number>;
-  confidence: number;
-  ground_truth_emotion?: string;
-}
-
-interface WhisperPrediction {
-  predicted_transcript: string;
-  ground_truth: string;
-  accuracy_percentage: number | null;
-  word_error_rate: number | null;
-  character_error_rate: number | null;
-  levenshtein_distance: number | null;
-  exact_match: number | null;
-  character_similarity: number | null;
-  word_count_predicted: number;
-  word_count_truth: number;
-}
+import type { UploadedFile, Wav2Vec2Prediction, WhisperPrediction } from "@/types/api";
 
 interface PredictionDisplayProps {
   selectedFile?: UploadedFile | null;

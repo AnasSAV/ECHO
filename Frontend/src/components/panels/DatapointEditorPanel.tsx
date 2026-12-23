@@ -9,58 +9,13 @@ import { WaveformViewer } from "../audio/WaveformViewer";
 import { PredictionDisplay } from "../predictions/PredictionDisplay";
 import { Play, Pause, RotateCcw, Trash2, Plus, HelpCircle } from "lucide-react";
 import WaveSurfer from "wavesurfer.js";
-import { API_BASE } from '@/lib/api';
-
-interface UploadedFile {
-  file_id: string;
-  filename: string;
-  file_path: string;
-  message: string;
-  size?: number;
-  duration?: number;
-  sample_rate?: number;
-}
-
-interface Wav2Vec2Prediction {
-  predicted_emotion: string;
-  probabilities: Record<string, number>;
-  confidence: number;
-  ground_truth_emotion?: string;
-}
-
-interface WhisperPrediction {
-  predicted_transcript: string;
-  ground_truth: string;
-  accuracy_percentage: number | null;
-  word_error_rate: number | null;
-  character_error_rate: number | null;
-  levenshtein_distance: number | null;
-  exact_match: number | null;
-  character_similarity: number | null;
-  word_count_predicted: number;
-  word_count_truth: number;
-}
-
-interface PerturbationResult {
-  perturbed_file: string;
-  filename: string;
-  duration_ms: number;
-  sample_rate: number;
-  applied_perturbations: Array<{
-    type: string;
-    params: Record<string, any>;
-    status: string;
-    error?: string;
-  }>;
-  success: boolean;
-  error?: string;
-}
+import { audioUrl as audioUrlFor, uploadUrl } from "@/lib/audioFiles";
+import type { PerturbationResult, UploadedFile, Wav2Vec2Prediction, WhisperPrediction } from "@/types/api";
 
 interface DatapointEditorPanelProps {
   selectedFile?: UploadedFile | null;
   selectedEmbeddingFile?: string | null;
-  dataset?: string; // "custom" | dataset key (effective dataset)
-  originalDataset?: string; // Original dataset selection from toolbar
+  dataset?: string;
   perturbationResult?: PerturbationResult | null;
   predictionMap?: Record<string, string>;
   model?: string;
@@ -76,7 +31,6 @@ export const DatapointEditorPanel = ({
   selectedFile, 
   selectedEmbeddingFile,
   dataset = "custom", 
-  originalDataset,
   perturbationResult, 
   predictionMap,
   model,
@@ -94,52 +48,9 @@ export const DatapointEditorPanel = ({
   const [showPerturbed, setShowPerturbed] = useState(false);
   const wavesurferRef = useRef<WaveSurfer | null>(null);
 
-  const audioUrl = (() => {
-    // If showing perturbed audio and it's available
-    if (showPerturbed && perturbationResult?.success) {
-      const filename = perturbationResult.filename;
-      return `${API_BASE}/upload/file/${filename}`;
-    }
-    
-    // Otherwise show original audio
-    if (!selectedFile) return undefined;
-    
-    // Check if this is an uploaded file - more precise detection
-    const isUploadedFile = selectedFile.file_path && (
-      selectedFile.file_path.includes('uploads/') || 
-      selectedFile.file_path.startsWith('uploads/') ||
-      selectedFile.message === "Perturbed file" ||
-      selectedFile.message === "File uploaded successfully" ||
-      selectedFile.message === "File uploaded and processed successfully"
-    ) && selectedFile.message !== "Selected from embeddings" && selectedFile.message !== "Selected from dataset";
-    
-    if (isUploadedFile) {
-      // This is an uploaded file, use the upload endpoint
-      return `${API_BASE}/upload/file/${selectedFile.file_id}`;
-    }
-    
-    // For dataset files (including files selected from embeddings)
-    // Use original dataset if available and it's a real dataset
-    const datasetToUse = originalDataset && originalDataset !== "custom" ? originalDataset : dataset;
-    
-    if (datasetToUse && datasetToUse !== "custom") {
-      // This is a dataset file from built-in or custom datasets
-      const filename = encodeURIComponent(selectedFile.filename);
-      
-      // Handle custom datasets vs built-in datasets
-      if (datasetToUse.startsWith('custom:')) {
-        // Custom dataset: use the original route /{dataset}/file/{filename}
-        // The backend handles the custom dataset format properly
-        return `${API_BASE}/${encodeURIComponent(datasetToUse)}/file/${filename}`;
-      } else {
-        // Built-in dataset: use /{dataset}/file/{filename}
-        return `${API_BASE}/${encodeURIComponent(datasetToUse)}/file/${filename}`;
-      }
-    } else {
-      // Fallback to upload endpoint when dataset is "custom" (generic case)
-      return `${API_BASE}/upload/file/${selectedFile.file_id}`;
-    }
-  })();
+  const audioUrl = showPerturbed && perturbationResult?.success
+    ? uploadUrl(perturbationResult.filename)
+    : audioUrlFor(selectedFile, dataset);
 
   // Get current file info (original or perturbed) with better data handling
   const currentFileInfo = (() => {
@@ -171,11 +82,7 @@ export const DatapointEditorPanel = ({
     sampleRate?: number;
   }>({});
 
-  // Debug logging for selectedFile and audioUrl
-  useEffect(() => {
-  }, [selectedFile, audioUrl, dataset, originalDataset]);
-
-  // Reset playback when file changes or when switching between original/perturbed
+  // Reset playback when other audio is loaded; the waveform then reports its metadata again
   useEffect(() => {
     setIsPlaying(false);
     setCurrentTime(0);
@@ -186,7 +93,7 @@ export const DatapointEditorPanel = ({
     if (wavesurferRef.current) {
       wavesurferRef.current.stop();
     }
-  }, [selectedFile?.file_id, dataset, showPerturbed, perturbationResult?.filename]);
+  }, [audioUrl]);
   
   return (
     <TooltipProvider>

@@ -3,74 +3,37 @@ import { useDropzone } from "react-dropzone";
 import { Card, CardContent } from "@/components/ui/card";
 import { Upload, FileAudio } from "lucide-react";
 import { toast } from "sonner";
-import { API_BASE } from '@/lib/api';
+import { uploadAudio } from "@/lib/api";
+import { AUDIO_EXTENSIONS, isAudioFile } from "@/lib/audioFiles";
+import type { UploadedFile } from "@/types/api";
 
 interface AudioUploaderProps {
-  // Response of POST /upload
-  onUploadSuccess?: (uploadResponse: any) => void;
+  onUploadSuccess?: (uploadResponse: UploadedFile) => void;
   model?: string;
 }
 
-export const AudioUploader = ({ onUploadSuccess, model }: AudioUploaderProps) => {
-  const uploadFile = async (file: File) => {
-    
-    const formData = new FormData();
-    formData.append('file', file);
-    formData.append('model', model || 'whisper-base'); // Default to whisper-base if no model specified
-
-    try {
-      const response = await fetch(`${API_BASE}/upload`, {
-        method: 'POST',
-        credentials: 'include',
-        body: formData,
-      });
-
-      if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.detail || 'Upload failed');
-      }
-
-      const data = await response.json();
-      toast.success(`Uploaded: ${file.name}`);
-      
-      // Call the callback with upload response
-      if (onUploadSuccess) {
-        onUploadSuccess(data);
-      }
-      
-      return data;
-    } catch (error) {
-      console.error('Upload error:', error);
-      toast.error(`Failed to upload ${file.name}: ${error instanceof Error ? error.message : 'Unknown error'}`);
-      throw error;
-    }
-  };
-
-  const onDrop = useCallback((acceptedFiles: File[]) => {
-    acceptedFiles.forEach(async (file, index) => {
-      
-      // Check both MIME type and file extension for better .flac support
-      const allowedExtensions = ['.wav', '.mp3', '.m4a', '.flac'];
-      const fileExtension = file.name.toLowerCase().substring(file.name.lastIndexOf('.'));
-      const isValidFile = file.type.startsWith('audio/') || allowedExtensions.includes(fileExtension);
-      
-      if (isValidFile) {
-        try {
-          await uploadFile(file);
-        } catch (error) {
-          // Error already handled in uploadFile
-        }
-      } else {
-        console.warn('Invalid file type:', file.type);
+export const AudioUploader = ({ onUploadSuccess, model = "whisper-base" }: AudioUploaderProps) => {
+  const onDrop = useCallback(async (acceptedFiles: File[]) => {
+    for (const file of acceptedFiles) {
+      if (!isAudioFile(file)) {
         toast.error(`Invalid file type: ${file.name}. Supported formats: WAV, MP3, M4A, FLAC`);
+        continue;
       }
-    });
-  }, [onUploadSuccess]);
+      try {
+        const uploaded = await uploadAudio(file, model);
+        toast.success(`Uploaded: ${file.name}`);
+        onUploadSuccess?.(uploaded);
+      } catch (error) {
+        console.error('Upload error:', error);
+        toast.error(`Failed to upload ${file.name}: ${error instanceof Error ? error.message : 'Unknown error'}`);
+      }
+    }
+  }, [model, onUploadSuccess]);
 
   const { getRootProps, getInputProps, isDragActive } = useDropzone({
     onDrop,
     accept: {
-      'audio/*': ['.wav', '.mp3', '.m4a', '.flac']
+      'audio/*': AUDIO_EXTENSIONS
     },
     multiple: true
   });

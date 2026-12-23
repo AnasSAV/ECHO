@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -12,7 +12,7 @@ import { EmbeddingPlot } from "../visualization/EmbeddingPlot";
 import { useEmbedding } from "../../contexts/EmbeddingContext";
 import { RefreshCw, Eye, Box, Square, BarChart3, HelpCircle } from "lucide-react";
 import { getFeatureExplanation } from "@/lib/audioFeatures";
-import { API_BASE } from "@/lib/api";
+import { fetchAnalysis, modelAnalysisType, type Analysis, type AnalysisType } from "@/lib/analysis";
 
 interface EmbeddingPanelProps {
   model?: string;
@@ -22,375 +22,77 @@ interface EmbeddingPanelProps {
   onFileSelect?: (filename: string) => void;
 }
 
-// Audio Frequency Analysis interface (reusing from ScalersVisualization)
-interface AudioFrequencyAnalysis {
-  model_context: string;
-  individual_analyses: Array<{
-    filename: string;
-    features: Record<string, number>;
-  }>;
-  aggregate_statistics: Record<string, {
-    mean: number;
-    std: number;
-    min: number;
-    max: number;
-    median: number;
-  }>;
-  feature_distributions: Record<string, {
-    histogram: number[];
-    bins: number[];
-  }>;
-  most_common_features: Array<{
-    feature: string;
-    normalized_mean: number;
-    stability_score: number;
-    prevalence_score: number;
-    mean: number;
-    std: number;
-  }>;
-  feature_categories: Record<string, string[]>;
-  summary: {
-    total_files: number;
-    total_features_extracted: number;
-    avg_duration: number;
-    avg_tempo: number;
-  };
-  cache_info: {
-    cached_count: number;
-    missing_count: number;
-    cache_hit_rate: number;
-  };
-}
+const NO_FILES: string[] = [];
 
-// Batch Prediction Analysis interface (Wav2Vec2)
-interface BatchPredictionAnalysis {
-  emotion_distribution: Record<string, number>;  // Percentage of files predicted as each emotion
-  emotion_counts: Record<string, number>;        // Raw counts for each emotion
-  individual_predictions: Array<{
-    filename: string;
-    predicted_emotion: string;
-    probabilities: Record<string, number>;
-    confidence: number;
-  }>;
-  summary: {
-    total_files: number;
-    dominant_emotion: string;
-    dominant_count: number;
-    dominant_percentage: number;
-  };
-  cache_info: {
-    cached_count: number;
-    missing_count: number;
-    cache_hit_rate: number;
-  };
-}
-
-// Whisper Analysis interface
-interface WhisperAnalysis {
-  common_terms: Array<{
-    term: string;
-    count: number;
-    percentage: number;
-  }>;
-  individual_transcripts: Array<{
-    filename: string;
-    transcript: string;
-    word_count: number;
-  }>;
-  summary: {
-    total_files: number;
-    total_words: number;
-    unique_words: number;
-    avg_words_per_file: number;
-  };
-  cache_info: {
-    cached_count: number;
-    missing_count: number;
-    cache_hit_rate: number;
-  };
-}
-
-export const EmbeddingPanel = ({ model = "whisper-base", dataset = "common-voice", availableFiles = [], selectedFile, onFileSelect }: EmbeddingPanelProps) => {
+export const EmbeddingPanel = ({ model = "whisper-base", dataset = "common-voice", availableFiles = NO_FILES, selectedFile, onFileSelect }: EmbeddingPanelProps) => {
   const [reductionMethod, setReductionMethod] = useState("pca");
   const [is3D, setIs3D] = useState(false);
   const [selectionMode, setSelectionMode] = useState<'box' | 'lasso'>('box');
-  const [analysisType, setAnalysisType] = useState<'predictions' | 'common-terms' | 'audio-features'>('audio-features');
-  const [selectedByAngle, setSelectedByAngle] = useState<string[]>([]);
-  const [selectedPoints2D, setSelectedPoints2D] = useState<string[]>([]);
-  const [audioFrequencyAnalysis, setAudioFrequencyAnalysis] = useState<AudioFrequencyAnalysis | null>(null);
-  const [batchPrediction, setBatchPrediction] = useState<BatchPredictionAnalysis | null>(null);
-  const [whisperAnalysis, setWhisperAnalysis] = useState<WhisperAnalysis | null>(null);
+  const [chosenAnalysisType, setAnalysisType] = useState<AnalysisType>('audio-features');
+  const [selectedByAngle, setSelectedByAngle] = useState<string[]>(NO_FILES);
+  const [selectedPoints2D, setSelectedPoints2D] = useState<string[]>(NO_FILES);
+  const [analysis, setAnalysis] = useState<Analysis | null>(null);
   const [isLoadingAnalysis, setIsLoadingAnalysis] = useState(false);
   const [analysisError, setAnalysisError] = useState<string | null>(null);
-  const debounceRef = useRef<NodeJS.Timeout | null>(null);
   const { embeddingData, isLoading, error, fetchEmbeddings, clearEmbeddings } = useEmbedding();
 
-  // Get available analysis types based on model
-  const getAvailableAnalysisTypes = () => {
-    if (model === 'wav2vec2') {
-      return ['predictions', 'audio-features'] as const;
-    } else if (model?.includes('whisper')) {
-      return ['common-terms', 'audio-features'] as const;
-    }
-    return ['audio-features'] as const; // Default for other models
-  };
+  // After switching models, the other model's own analysis isn't available
+  const analysisType = chosenAnalysisType === 'audio-features' ? chosenAnalysisType : modelAnalysisType(model);
 
-  // Update analysis type when model changes to ensure it's valid
-  useEffect(() => {
-    const availableTypes = getAvailableAnalysisTypes();
-    if (!availableTypes.includes(analysisType as any)) {
-      // Set to first available type if current type is not valid for this model
-      setAnalysisType(availableTypes[0]);
-      clearAnalysisResults();
-    }
-  }, [model]);
+  const selectedFiles = is3D ? selectedByAngle : selectedPoints2D;
+  const audioFrequencyAnalysis = analysis?.type === 'audio-features' ? analysis.data : null;
+  const batchPrediction = analysis?.type === 'predictions' ? analysis.data : null;
+  const whisperAnalysis = analysis?.type === 'common-terms' ? analysis.data : null;
 
-  // Auto-fetch embeddings when model, dataset, or reduction method changes
+  // Embeddings follow the model, the dataset and the plot settings
   useEffect(() => {
-    if (availableFiles.length > 0 && model && dataset) {
-      const filesToProcess = availableFiles;
-      const nComponents = is3D ? 3 : 2;
-      fetchEmbeddings(model, dataset, filesToProcess, reductionMethod, nComponents);
+    if (availableFiles.length > 0) {
+      fetchEmbeddings(model, dataset, availableFiles, reductionMethod, is3D ? 3 : 2);
+    } else {
+      clearEmbeddings();
     }
-  }, [model, dataset, availableFiles, reductionMethod, fetchEmbeddings]);
+  }, [model, dataset, availableFiles, reductionMethod, is3D, fetchEmbeddings, clearEmbeddings]);
 
-  // Cleanup debounce timer on unmount
+  // Selected points belong to the dataset they were picked in
   useEffect(() => {
-    return () => {
-      if (debounceRef.current) {
-        clearTimeout(debounceRef.current);
+    setSelectedByAngle(NO_FILES);
+    setSelectedPoints2D(NO_FILES);
+  }, [dataset]);
+
+  // Analyse the selection, once it has stopped changing for a moment
+  useEffect(() => {
+    setAnalysis(null);
+    setAnalysisError(null);
+    if (selectedFiles.length === 0) {
+      setIsLoadingAnalysis(false);
+      return;
+    }
+
+    const controller = new AbortController();
+    const { signal } = controller;
+    setIsLoadingAnalysis(true);
+    const timeoutId = setTimeout(async () => {
+      try {
+        const result = await fetchAnalysis(analysisType, selectedFiles, model, dataset, signal);
+        if (!signal.aborted) setAnalysis(result);
+      } catch (err) {
+        if (signal.aborted) return;
+        console.error("Analysis of the selection failed:", err);
+        setAnalysisError(err instanceof Error ? err.message : 'Unknown error occurred');
+      } finally {
+        if (!signal.aborted) setIsLoadingAnalysis(false);
       }
+    }, 300);
+
+    return () => {
+      clearTimeout(timeoutId);
+      controller.abort();
     };
-  }, []);
+  }, [selectedFiles, analysisType, model, dataset]);
 
   const handleFetchEmbeddings = () => {
     if (availableFiles.length > 0) {
-      // Use entire dataset for better visualization
-      const filesToProcess = availableFiles;
-      const nComponents = is3D ? 3 : 2;
-      fetchEmbeddings(model, dataset, filesToProcess, reductionMethod, nComponents);
-    }
-  };
-
-  const handleReductionMethodChange = (method: string) => {
-    setReductionMethod(method);
-    // The useEffect will handle re-fetching when method changes
-  };
-
-  const handle3DToggle = (checked: boolean) => {
-    setIs3D(checked);
-    // Re-fetch with new dimensionality using entire dataset
-    if (embeddingData && availableFiles.length > 0) {
-      const filesToProcess = availableFiles;
-      const nComponents = checked ? 3 : 2;
-      fetchEmbeddings(model, dataset, filesToProcess, reductionMethod, nComponents);
-    }
-  };
-
-  const handlePointSelect = (filename: string, coordinates: number[]) => {
-    if (onFileSelect) {
-      onFileSelect(filename);
-    }
-  };
-
-  const handleAngleRangeSelect = (selectedFiles: string[]) => {
-    // Only update if the selection has actually changed
-    const currentSelection = selectedByAngle.sort().join(',');
-    const newSelection = selectedFiles.sort().join(',');
-    
-    if (currentSelection !== newSelection) {
-      setSelectedByAngle(selectedFiles);
-      
-      // Clear any existing debounce timer
-      if (debounceRef.current) {
-        clearTimeout(debounceRef.current);
-      }
-      
-      // Debounce the analysis fetch to prevent rapid successive calls
-      debounceRef.current = setTimeout(() => {
-        if (selectedFiles.length > 0) {
-          fetchAnalysis(selectedFiles);
-        } else {
-          clearAnalysisResults();
-        }
-      }, 300); // 300ms debounce
-    }
-  };
-
-  const handle2DSelectionChange = (selectedFiles: string[]) => {
-    // Only update if the selection has actually changed
-    const currentSelection = selectedPoints2D.sort().join(',');
-    const newSelection = selectedFiles.sort().join(',');
-    
-    if (currentSelection !== newSelection) {
-      setSelectedPoints2D(selectedFiles);
-      
-      // Clear any existing debounce timer
-      if (debounceRef.current) {
-        clearTimeout(debounceRef.current);
-      }
-      
-      // Debounce the analysis fetch to prevent rapid successive calls
-      debounceRef.current = setTimeout(() => {
-        if (selectedFiles.length > 0) {
-          fetchAnalysis(selectedFiles);
-        } else {
-          clearAnalysisResults();
-        }
-      }, 300); // 300ms debounce
-    }
-  };
-
-  // Clear all analysis results
-  const clearAnalysisResults = () => {
-    setAudioFrequencyAnalysis(null);
-    setBatchPrediction(null);
-    setWhisperAnalysis(null);
-  };
-
-  // Fetch analysis based on type
-  const fetchAnalysis = (filenames: string[]) => {
-    switch (analysisType) {
-      case 'predictions':
-        fetchBatchPredictions(filenames);
-        break;
-      case 'common-terms':
-        fetchWhisperAnalysis(filenames);
-        break;
-      case 'audio-features':
-        fetchFrequencyAnalysis(filenames);
-        break;
-    }
-  };
-
-  // Fetch audio frequency analysis for selected files
-  const fetchFrequencyAnalysis = async (filenames: string[]) => {
-    if (filenames.length === 0) return;
-
-    setIsLoadingAnalysis(true);
-    setAnalysisError(null);
-    
-    try {
-      const requestBody: any = {
-        filenames: filenames,
-        model: model,
-      };
-
-      if (dataset) {
-        requestBody.dataset = dataset;
-      }
-
-      const response = await fetch(`${API_BASE}/inferences/audio-frequency-batch`, {
-        method: "POST",
-        credentials: 'include',
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(requestBody),
-      });
-
-      if (!response.ok) {
-        const errorText = await response.text();
-        throw new Error(`Failed to fetch audio frequency analysis: ${response.status} - ${errorText}`);
-      }
-
-      const analysis = await response.json();
-      setAudioFrequencyAnalysis(analysis);
-      setBatchPrediction(null);
-      setWhisperAnalysis(null);
-    } catch (error) {
-      console.error("Error fetching audio frequency analysis:", error);
-      setAnalysisError(error instanceof Error ? error.message : 'Unknown error occurred');
-      setAudioFrequencyAnalysis(null);
-    } finally {
-      setIsLoadingAnalysis(false);
-    }
-  };
-
-  // Fetch batch predictions for selected files
-  const fetchBatchPredictions = async (filenames: string[]) => {
-    if (filenames.length === 0) return;
-
-    setIsLoadingAnalysis(true);
-    setAnalysisError(null);
-    
-    try {
-      const requestBody: any = {
-        filenames: filenames,
-      };
-
-      if (dataset) {
-        requestBody.dataset = dataset;
-      }
-
-      const response = await fetch(`${API_BASE}/inferences/wav2vec2-batch`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        credentials: 'include',
-        body: JSON.stringify(requestBody),
-      });
-
-      if (!response.ok) {
-        const errorText = await response.text();
-        throw new Error(`Failed to fetch batch predictions: ${response.status} - ${errorText}`);
-      }
-
-      const prediction = await response.json();
-      setBatchPrediction(prediction);
-      setAudioFrequencyAnalysis(null);
-      setWhisperAnalysis(null);
-    } catch (error) {
-      console.error("Error fetching batch predictions:", error);
-      setAnalysisError(error instanceof Error ? error.message : 'Unknown error occurred');
-      setBatchPrediction(null);
-    } finally {
-      setIsLoadingAnalysis(false);
-    }
-  };
-
-  // Fetch whisper analysis for selected files
-  const fetchWhisperAnalysis = async (filenames: string[]) => {
-    if (filenames.length === 0) return;
-
-    setIsLoadingAnalysis(true);
-    setAnalysisError(null);
-    
-    try {
-      const requestBody: any = {
-        filenames: filenames,
-        model: model,
-      };
-
-      if (dataset) {
-        requestBody.dataset = dataset;
-      }
-
-      const response = await fetch(`${API_BASE}/inferences/whisper-batch`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        credentials: 'include',
-        body: JSON.stringify(requestBody),
-      });
-
-      if (!response.ok) {
-        const errorText = await response.text();
-        throw new Error(`Failed to fetch whisper analysis: ${response.status} - ${errorText}`);
-      }
-
-      const analysis = await response.json();
-      setWhisperAnalysis(analysis);
-      setAudioFrequencyAnalysis(null);
-      setBatchPrediction(null);
-    } catch (error) {
-      console.error("Error fetching whisper analysis:", error);
-      setAnalysisError(error instanceof Error ? error.message : 'Unknown error occurred');
-      setWhisperAnalysis(null);
-    } finally {
-      setIsLoadingAnalysis(false);
+      fetchEmbeddings(model, dataset, availableFiles, reductionMethod, is3D ? 3 : 2);
     }
   };
 
@@ -427,7 +129,7 @@ export const EmbeddingPanel = ({ model = "whisper-base", dataset = "common-voice
                 <Tooltip>
                   <TooltipTrigger asChild>
                     <div>
-                      <Select value={reductionMethod} onValueChange={handleReductionMethodChange}>
+                      <Select value={reductionMethod} onValueChange={setReductionMethod}>
                         <SelectTrigger className="w-20 h-7 text-xs">
                           <SelectValue />
                         </SelectTrigger>
@@ -469,7 +171,7 @@ export const EmbeddingPanel = ({ model = "whisper-base", dataset = "common-voice
               <Switch
                 id="3d-mode"
                 checked={is3D}
-                onCheckedChange={handle3DToggle}
+                onCheckedChange={setIs3D}
                 disabled={isLoading}
                 className={`relative inline-flex h-6 w-10 shrink-0 cursor-pointer rounded-full transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                 is3D ? 'bg-primary/90' : 'bg-muted/40'
@@ -499,13 +201,7 @@ export const EmbeddingPanel = ({ model = "whisper-base", dataset = "common-voice
               {/* Analysis Type */}
               <Select
               value={analysisType}
-              onValueChange={(value: 'predictions' | 'common-terms' | 'audio-features') => {
-                setAnalysisType(value);
-                // Clear all analysis results and selections when changing analysis type
-                clearAnalysisResults();
-                setSelectedByAngle([]);
-                setSelectedPoints2D([]);
-              }}
+              onValueChange={(value: AnalysisType) => setAnalysisType(value)}
               >
               <SelectTrigger className="flex-1 h-8 text-xs border border-gray-200 rounded-md">
                 <SelectValue />
@@ -554,16 +250,16 @@ export const EmbeddingPanel = ({ model = "whisper-base", dataset = "common-voice
             <EmbeddingPlot 
               selectedMethod={reductionMethod} 
               is3D={is3D}
-              onPointSelect={handlePointSelect}
-              onAngleRangeSelect={handleAngleRangeSelect}
+              onPointSelect={onFileSelect}
+              onAngleRangeSelect={setSelectedByAngle}
               selectedFile={selectedFile}
               selectionMode={selectionMode}
-              onSelectionChange={handle2DSelectionChange}
+              onSelectionChange={setSelectedPoints2D}
             />
           </div>
 
           {/* Analysis Panel - Show when files are selected (2D or 3D) */}
-          {(selectedByAngle.length > 0 || selectedPoints2D.length > 0) && (
+          {selectedFiles.length > 0 && (
             <div className="border border-gray-200 rounded-lg bg-white">
               <Tabs defaultValue="analysis" className="w-full">
                 <div className="border-b border-gray-200 px-4 py-2 bg-gray-50">
@@ -576,7 +272,7 @@ export const EmbeddingPanel = ({ model = "whisper-base", dataset = "common-voice
                          'Audio Features Analysis'}
                       </span>
                       <Badge variant="outline" className="text-xs">
-                        {is3D ? selectedByAngle.length : selectedPoints2D.length} files
+                        {selectedFiles.length} files
                       </Badge>
                     </div>
                   </div>
@@ -888,7 +584,7 @@ export const EmbeddingPanel = ({ model = "whisper-base", dataset = "common-voice
                         <div className="space-y-2">
                           <div className="text-sm-tight font-medium">Selection Summary</div>
                           <div className="text-xs-tight text-gray-600 bg-blue-50 p-2 rounded border border-blue-200">
-                            {is3D ? selectedByAngle.length : selectedPoints2D.length} files selected
+                            {selectedFiles.length} files selected
                           </div>
                         </div>
                       </div>

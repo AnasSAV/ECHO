@@ -2,424 +2,131 @@ import {
   useReactTable,
   getCoreRowModel,
   getPaginationRowModel,
-  getSortedRowModel,
-  getFilteredRowModel,
   flexRender,
   ColumnDef,
 } from "@tanstack/react-table";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Play, ChevronLeft, ChevronRight } from "lucide-react";
-import { useMemo, useCallback, useEffect } from "react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import { useMemo } from "react";
+import { rowFilename, rowId, rowValue, type DatasetRow } from "@/lib/datasetRows";
+import type { UploadedFile } from "@/types/api";
 
-interface UploadedFile {
-  file_id: string;
-  filename: string;
-  file_path: string;
-  message: string;
-  size?: number;
-  duration?: number;
-  sample_rate?: number;
-  prediction?:string;
-}
+export type InferenceStatus = 'idle' | 'loading' | 'done' | 'error';
 
-interface AudioData {
+/** Uploads and dataset files in one shape, so both can be listed together. */
+interface AudioRow {
   id: string;
   filename: string;
-  prediction?: string;
-  groundTruthLabel: string;
-  confidence: number;
+  isUpload: boolean;
   duration: number;
-  file_path?: string;
-  size?: number;
+  /** Dataset metadata; empty for uploads */
+  metadata: DatasetRow;
 }
 
 interface AudioDataTableProps {
   selectedRow: string | null;
   onRowSelect: (id: string) => void;
   searchQuery: string;
-  apiData?: unknown;
   model: string;
-  dataset: string; // "custom" | "common-voice" | "ravdess"
-  datasetMetadata?: Record<string, string | number>[];
+  dataset: string; // "custom" | "common-voice" | "ravdess" | "custom:<name>"
+  datasetMetadata?: DatasetRow[];
   uploadedFiles?: UploadedFile[];
-  onFilePlay?: (file: UploadedFile) => void;
   predictionMap?: Record<string, string>;
-  inferenceStatus?: Record<string, 'idle' | 'loading' | 'done' | 'error'>;
-  onVisibleRowIdsChange?: (rowIds: string[]) => void;
+  inferenceStatus?: Record<string, InferenceStatus>;
 }
 
-export const AudioDataTable = ({ selectedRow, onRowSelect, searchQuery, apiData, model, dataset, datasetMetadata, uploadedFiles, onFilePlay, predictionMap, inferenceStatus, onVisibleRowIdsChange }: AudioDataTableProps) => {
-  // Branch: dataset mode vs custom uploads
-  const hasDatasetMetadata = (datasetMetadata?.length || 0) > 0;
-  const hasUploadedFiles = uploadedFiles && uploadedFiles.length > 0;
+const getRowId = (row: AudioRow) => row.id;
 
-  // Dataset metadata data and columns
-  type DatasetRow = Record<string, string | number | null | undefined>;
-  const datasetRows: DatasetRow[] = useMemo(() => datasetMetadata ?? [], [datasetMetadata]);
+/** Metadata columns holding the reference the model is compared with, if the dataset has one. */
+function groundTruthColumns(model: string, dataset: string): string[] | null {
+  if (model.startsWith("whisper") && dataset === "common-voice") return ["sentence", "transcript", "text"];
+  if (model === "wav2vec2" && dataset === "ravdess") return ["emotion", "label"];
+  return null;
+}
 
-  const getFrom = useCallback((row: DatasetRow, keys: string[], fallback = ""): string => {
-    for (const k of keys) {
-      const v = row[k];
-      if (v !== undefined && v !== null && String(v).length > 0) return String(v);
-    }
-    return fallback;
-  }, []);
-
-  // Custom uploads data and columns
-  const customTableData: AudioData[] = useMemo(() => (
-    uploadedFiles?.map(file => ({
+export const AudioDataTable = ({ selectedRow, onRowSelect, searchQuery, model, dataset, datasetMetadata, uploadedFiles, predictionMap, inferenceStatus }: AudioDataTableProps) => {
+  // Uploads first, then the dataset
+  const rows: AudioRow[] = useMemo(() => [
+    ...(uploadedFiles ?? []).map(file => ({
       id: file.file_id,
       filename: file.filename,
-      prediction: file.prediction || "",
-      groundTruthLabel: "",
-      confidence: 0,
-      duration: typeof file.duration === 'number' ? file.duration : 0,
-      file_path: file.file_path,
-      size: file.size
-    })) || []
-  ), [uploadedFiles]);
+      isUpload: true,
+      duration: file.duration ?? 0,
+      metadata: {},
+    })),
+    ...(datasetMetadata ?? []).map(row => ({
+      id: rowId(row),
+      filename: rowFilename(row),
+      isUpload: false,
+      duration: Number(rowValue(row, ["duration", "length"], "0")),
+      metadata: row,
+    })),
+  ], [uploadedFiles, datasetMetadata]);
 
-  const customColumns: ColumnDef<unknown, unknown>[] = useMemo(() => [
-    {
-      id: "filename",
-      header: "Filename",
-      cell: ({ row }) => {
-        // Handle both AudioData (uploaded files) and DatasetRow (dataset files)
-        if ('file_id' in (row.original as any)) {
-          // This is an uploaded file (AudioData)
-        const data = row.original as AudioData;
-        const file = uploadedFiles?.find(f => f.file_id === data.id);
-        return (
-          <div className="flex items-center gap-2">
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              className="h-6 w-6 p-0"
-              onClick={(e) => {
-                e.stopPropagation();
-                e.preventDefault();
-                if (file && onFilePlay) onFilePlay(file);
-              }}
-            >
-              <Play className="h-3 w-3" />
-            </Button>
-            <span className="font-mono text-xs">{data.filename}</span>
-          </div>
-        );
-        } else {
-          // This is a dataset file (DatasetRow)
-          const data = row.original as DatasetRow;
-          const path = getFrom(data, ["path", "filepath", "file", "filename"], "");
-          const filename = path.split("/").pop() || path;
-          return <span className="font-mono text-xs">{filename}</span>;
-        }
-      },
-    },
-    {
-      id: "prediction",
-      header: model.startsWith("whisper") ? "Predicted Transcript" : "Predicted Label",
-      cell: ({ row }) => {
-        const rowId = row.id as string;
-        const status = inferenceStatus?.[rowId];
-        if (status === 'loading') {
-          return "";
-        }
-        
-        // Handle both AudioData and DatasetRow
-        if ('file_id' in (row.original as any)) {
-          // This is an uploaded file (AudioData) - use predictionMap like dataset files
-          const data = row.original as AudioData;
-          const pred = predictionMap?.[rowId] || data.prediction || "";
-          if (!pred) return "";
-          
-          // Handle object predictions (different models return different object structures)
-          const predictionText = typeof pred === 'string' ? pred : 
-            (typeof pred === 'object' && pred !== null) ? 
-              (pred as any).predicted_transcript || (pred as any).predicted_emotion || (pred as any).prediction || (pred as any).text || JSON.stringify(pred) : 
-              String(pred);
-          
-          return <Badge variant="outline" className="text-xs">{predictionText}</Badge>;
-        } else {
-          // This is a dataset file (DatasetRow)
-          const pred = predictionMap?.[rowId] ?? "";
-          
-          // Handle object predictions (different models return different object structures)
-          const predictionText = typeof pred === 'string' ? pred : 
-            (typeof pred === 'object' && pred !== null) ? 
-              (pred as any).predicted_transcript || (pred as any).predicted_emotion || (pred as any).prediction || (pred as any).text || JSON.stringify(pred) : 
-              String(pred);
-              
-          return <span className="text-xs">{predictionText}</span>;
-        }
-      },
-    },
-    {
-      id: "groundTruthLabel",
-      header: "Ground Truth",
-      cell: ({ row }) => {
-        // Handle both AudioData and DatasetRow
-        if ('file_id' in (row.original as any)) {
-          // This is an uploaded file (AudioData)
-        const data = row.original as AudioData;
-        return <span className="text-xs">{data.groundTruthLabel}</span>;
-        } else {
-          // This is a dataset file (DatasetRow)
-          const data = row.original as DatasetRow;
-          return <span className="text-xs">{getFrom(data, ["sentence", "transcript", "text", "emotion", "label"], "")}</span>;
-        }
-      },
-    },
-    {
-      id: "confidence",
-      header: "Confidence",
-      cell: ({ row }) => {
-        // Only show confidence for uploaded files (AudioData)
-        if ('file_id' in (row.original as any)) {
-        const data = row.original as AudioData;
-        // Don't display confidence if it's 0
-        if (data.confidence === 0) return null;
-        return <span className="text-xs">{data.confidence}</span>;
-        } else {
-          // For dataset files, show N/A or empty
-          return <span className="text-xs text-muted-foreground">N/A</span>;
-        }
-      },
-    },
-    {
-      id: "duration",
-      header: "Duration",
-      cell: ({ row }) => {
-        // Handle both AudioData and DatasetRow
-        if ('file_id' in (row.original as any)) {
-          // This is an uploaded file (AudioData)
-        const data = row.original as AudioData;
-          const duration = typeof data.duration === 'number' ? data.duration : 0;
-          return <span className="text-xs">{duration.toFixed(2)}s</span>;
-        } else {
-          // This is a dataset file (DatasetRow)
-          const data = row.original as DatasetRow;
-          const d = Number(getFrom(data, ["duration", "length"], "0"));
-          if (d > 0) {
-            return <span className="text-xs">{d.toFixed(2)}s</span>;
-          }
-          return <span className="text-xs text-muted-foreground">N/A</span>;
-        }
-      },
-    },
-  ], [model, uploadedFiles, onFilePlay, predictionMap, inferenceStatus, getFrom]);
+  // Searches the file name and every metadata field
+  const data = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+    if (!query) return rows;
+    return rows.filter(row =>
+      [row.filename, ...Object.values(row.metadata)].some(value => String(value ?? "").toLowerCase().includes(query))
+    );
+  }, [rows, searchQuery]);
 
-  const getDatasetRowId = useCallback((row: DatasetRow, fallback: string): string => {
-    const v = row["id"] ?? row["path"] ?? row["filepath"] ?? row["file"] ?? row["filename"];
-    return v !== undefined && v !== null && String(v).length > 0 ? String(v) : fallback;
-  }, []);
+  const columns = useMemo(() => {
+    const isWhisper = model.startsWith("whisper");
+    const truthColumns = groundTruthColumns(model, dataset);
 
-  // Helper function to determine if ground truth should be shown
-  const shouldShowGroundTruth = useMemo(() => {
-    if (model.startsWith("whisper")) {
-      // Whisper models can show ground truth only for common-voice (has transcript)
-      return dataset === "common-voice";
-    } else if (model === "wav2vec2") {
-      // Wav2Vec2 models can show ground truth only for RAVDESS (has emotion labels)
-      return dataset === "ravdess";
-    }
-    return false;
-  }, [model, dataset]);
-
-  const datasetColumnsCommonVoice: ColumnDef<unknown, unknown>[] = useMemo(() => {
-    const baseColumns: ColumnDef<unknown, unknown>[] = [
+    const result: ColumnDef<AudioRow>[] = [
       {
         id: "filename",
         header: "Filename",
-        cell: ({ row }) => {
-          const data = row.original as DatasetRow;
-          const path = getFrom(data, ["path", "filepath", "file", "filename"], "");
-          const filename = path.split("/").pop() || path;
-          return <span className="font-mono text-xs">{filename}</span>;
-        },
+        cell: ({ row }) => (
+          <span className="font-mono text-xs">
+            {row.original.filename}
+            {row.original.isUpload && <Badge variant="outline" className="ml-2 text-[9px] font-sans">Upload</Badge>}
+          </span>
+        ),
       },
       {
         id: "prediction",
-        header: model.startsWith("whisper") ? "Predicted Transcript" : "Predicted Emotion",
+        header: isWhisper ? "Predicted Transcript" : "Predicted Emotion",
         cell: ({ row }) => {
-          const rowId = row.id as string;
-          const status = inferenceStatus?.[rowId];
-          
-          if (status === 'loading') {
-            return <span className="text-xs text-blue-600">Loading...</span>;
-          }
-          
-          if (status !== 'done') {
-            return <span className="text-xs text-gray-400">-</span>;
-          }
-          
-          const pred = predictionMap?.[rowId] ?? "";
-          
-          // Handle object predictions (different models return different object structures)
-          const predictionText = typeof pred === 'string' ? pred : 
-            (typeof pred === 'object' && pred !== null) ? 
-              (pred as any).predicted_transcript || (pred as any).predicted_emotion || (pred as any).prediction || (pred as any).text || JSON.stringify(pred) : 
-              String(pred);
-              
-          return <span className="text-xs">{predictionText || <span className="text-gray-400">No prediction</span>}</span>;
+          const status = inferenceStatus?.[row.id];
+          const prediction = predictionMap?.[row.id];
+          if (status === 'loading') return <span className="text-xs text-blue-600">Loading...</span>;
+          if (prediction) return <span className="text-xs">{prediction}</span>;
+          if (status === 'error') return <span className="text-xs text-red-600">Failed</span>;
+          return <span className="text-xs text-gray-400">{status === 'done' ? "No prediction" : "-"}</span>;
         },
       },
     ];
 
-    // Add ground truth column only if applicable for this model-dataset combination
-    if (shouldShowGroundTruth) {
-      baseColumns.push({
+    if (truthColumns) {
+      result.push({
         id: "ground_truth",
-        header: model.startsWith("whisper") ? "Ground Truth Transcript" : "Ground Truth Emotion",
-        cell: ({ row }) => {
-          const data = row.original as DatasetRow;
-          const groundTruthValue = model.startsWith("whisper") 
-            ? getFrom(data, ["sentence", "transcript", "text"], "")
-            : getFrom(data, ["emotion", "label"], "");
-          return <span className="text-xs">{groundTruthValue}</span>;
-        },
+        header: isWhisper ? "Ground Truth Transcript" : "Ground Truth Emotion",
+        cell: ({ row }) => <span className="text-xs">{rowValue(row.original.metadata, truthColumns)}</span>,
       });
     }
 
-    baseColumns.push({
+    result.push({
       id: "duration",
       header: "Duration",
-      cell: ({ row }) => {
-        const data = row.original as DatasetRow;
-        const d = Number(getFrom(data, ["duration"], "0"));
-        return <span className="text-xs">{isNaN(d) ? "" : `${d.toFixed(2)}s`}</span>;
-      },
+      cell: ({ row }) => row.original.duration > 0
+        ? <span className="text-xs">{row.original.duration.toFixed(2)}s</span>
+        : <span className="text-xs text-muted-foreground">N/A</span>,
     });
 
-    return baseColumns;
-  }, [getFrom, model, predictionMap, inferenceStatus, shouldShowGroundTruth]);
+    return result;
+  }, [model, dataset, predictionMap, inferenceStatus]);
 
-  const datasetColumnsRavdess: ColumnDef<unknown, unknown>[] = useMemo(() => {
-    const baseColumns: ColumnDef<unknown, unknown>[] = [
-      {
-        id: "filename",
-        header: "Filename",
-        cell: ({ row }) => {
-          const data = row.original as DatasetRow;
-          const path = getFrom(data, ["path", "filepath", "file", "filename"], "");
-          const filename = path.split("/").pop() || path;
-          return <span className="font-mono text-xs">{filename}</span>;
-        },
-      },
-      {
-        id: "prediction",
-        header: model.startsWith("whisper") ? "Predicted Transcript" : "Predicted Emotion",
-        cell: ({ row }) => {
-          const rowId = row.id as string;
-          const status = inferenceStatus?.[rowId];
-          
-          if (status === 'loading') {
-            return <span className="text-xs text-blue-600">Loading...</span>;
-          }
-          
-          if (status !== 'done') {
-            return <span className="text-xs text-gray-400">-</span>;
-          }
-          
-          const pred = predictionMap?.[rowId] ?? "";
-          
-          // Handle object predictions (different models return different object structures)
-          const predictionText = typeof pred === 'string' ? pred : 
-            (typeof pred === 'object' && pred !== null) ? 
-              (pred as any).predicted_transcript || (pred as any).predicted_emotion || (pred as any).prediction || (pred as any).text || JSON.stringify(pred) : 
-              String(pred);
-              
-          return <span className="text-xs">{predictionText || <span className="text-gray-400">No prediction</span>}</span>;
-        },
-      },
-    ];
-
-    // Add ground truth column only if applicable for this model-dataset combination
-    if (shouldShowGroundTruth) {
-      baseColumns.push({
-        id: "ground_truth",
-        header: model.startsWith("whisper") ? "Ground Truth Transcript" : "Ground Truth Emotion",
-        cell: ({ row }) => {
-          const data = row.original as DatasetRow;
-          const groundTruthValue = model.startsWith("whisper") 
-            ? getFrom(data, ["statement", "text", "transcript", "sentence"], "")
-            : getFrom(data, ["emotion", "label"], "");
-          return <span className="text-xs">{groundTruthValue}</span>;
-        },
-      });
-    }
-
-    baseColumns.push({
-      id: "duration",
-      header: "Duration",
-      cell: ({ row }) => {
-        const data = row.original as DatasetRow;
-        // Ravdess dataset doesn't have duration in metadata, so we'll show "N/A"
-        const d = Number(getFrom(data, ["duration", "length"], "0"));
-        if (d > 0) {
-          return <span className="text-xs">{d.toFixed(2)}s</span>;
-        }
-        return <span className="text-xs text-muted-foreground">N/A</span>;
-      },
-    });
-
-    return baseColumns;
-  }, [getFrom, model, predictionMap, inferenceStatus, shouldShowGroundTruth]);
-
-  // Build table config based on mode
-  const data: unknown[] = useMemo(() => {
-    if (hasUploadedFiles) {
-      // When there are uploaded files, show uploaded files at top, then dataset files
-      const combinedData: unknown[] = [...customTableData]; // Uploaded files first
-      if (hasDatasetMetadata) {
-        // Add dataset files after uploaded files
-        combinedData.push(...datasetRows);
-      }
-      return combinedData;
-    }
-    // When no uploaded files, use original logic
-    return hasDatasetMetadata ? datasetRows : customTableData;
-  }, [hasDatasetMetadata, hasUploadedFiles, datasetRows, customTableData]);
-  const columns: ColumnDef<unknown, unknown>[] = useMemo(
-    () => {
-      if (hasUploadedFiles) {
-        // When showing combined data, use custom columns that can handle both types
-        return customColumns;
-      }
-      // When no uploaded files, use original logic
-      return hasDatasetMetadata ? (dataset === "ravdess" ? datasetColumnsRavdess : datasetColumnsCommonVoice) : customColumns;
-    },
-    [hasUploadedFiles, hasDatasetMetadata, dataset, datasetColumnsRavdess, datasetColumnsCommonVoice, customColumns]
-  );
-
-  const getRowId = useCallback((row: unknown, index?: number) => {
-    if (hasUploadedFiles) {
-      // When showing combined data, check if it's a dataset row or uploaded file
-      if ('file_id' in (row as any)) {
-        return (row as AudioData).id;
-      } else {
-        return getDatasetRowId(row as DatasetRow, String(index ?? ""));
-      }
-    }
-    if (hasDatasetMetadata) {
-      return getDatasetRowId(row as DatasetRow, String(index ?? ""));
-    }
-    return (row as AudioData).id;
-  }, [hasUploadedFiles, hasDatasetMetadata, getDatasetRowId]);
-
-  const table = useReactTable<unknown>({
+  const table = useReactTable({
     data,
     columns,
     getCoreRowModel: getCoreRowModel(),
     getPaginationRowModel: getPaginationRowModel(),
-    getSortedRowModel: getSortedRowModel(),
-    getFilteredRowModel: getFilteredRowModel(),
-    state: {
-      globalFilter: searchQuery,
-    },
-    onGlobalFilterChange: () => {},
     initialState: {
       pagination: {
         pageSize: 20,
@@ -427,14 +134,6 @@ export const AudioDataTable = ({ selectedRow, onRowSelect, searchQuery, apiData,
     },
     getRowId,
   });
-
-  // Notify parent of currently visible row ids (for sequential per-page inference)
-  useEffect(() => {
-    if (!onVisibleRowIdsChange) return;
-    const rows = table.getRowModel().rows;
-    const ids = rows.map(r => String(r.id));
-    onVisibleRowIdsChange(ids);
-  }, [onVisibleRowIdsChange, searchQuery, dataset, model, hasDatasetMetadata]);
 
   return (
     <div className="h-full flex flex-col">
@@ -461,39 +160,9 @@ export const AudioDataTable = ({ selectedRow, onRowSelect, searchQuery, apiData,
               table.getRowModel().rows.map((row) => (
                 <TableRow
                   key={row.id}
-                  data-state={(() => {
-                    let rowId: string;
-                    if (hasUploadedFiles) {
-                      // When showing combined data, check if it's a dataset row or uploaded file
-                      if ('file_id' in (row.original as any)) {
-                        rowId = (row.original as AudioData).id;
-                      } else {
-                        rowId = getDatasetRowId(row.original as DatasetRow, String(row.id));
-                      }
-                    } else if (hasDatasetMetadata) {
-                      rowId = getDatasetRowId(row.original as DatasetRow, String(row.id));
-                    } else {
-                      rowId = (row.original as AudioData).id;
-                    }
-                    return selectedRow === rowId ? "selected" : undefined;
-                  })()}
+                  data-state={selectedRow === row.id ? "selected" : undefined}
                   className="cursor-pointer hover:bg-muted/50 data-[state=selected]:bg-blue-50 data-[state=selected]:border-blue-200 data-[state=selected]:shadow-sm"
-                  onClick={() => {
-                    let rowId: string;
-                    if (hasUploadedFiles) {
-                      // When showing combined data, check if it's a dataset row or uploaded file
-                      if ('file_id' in (row.original as any)) {
-                        rowId = (row.original as AudioData).id;
-                      } else {
-                        rowId = getDatasetRowId(row.original as DatasetRow, String(row.id));
-                      }
-                    } else if (hasDatasetMetadata) {
-                      rowId = getDatasetRowId(row.original as DatasetRow, String(row.id));
-                    } else {
-                      rowId = (row.original as AudioData).id;
-                    }
-                    onRowSelect(rowId);
-                  }}
+                  onClick={() => onRowSelect(row.id)}
                 >
                   {row.getVisibleCells().map((cell) => (
                     <TableCell key={cell.id} className="py-2">
@@ -504,7 +173,7 @@ export const AudioDataTable = ({ selectedRow, onRowSelect, searchQuery, apiData,
               ))
             ) : (
               <TableRow>
-                <TableCell colSpan={Array.isArray(columns) ? columns.length : 0} className="h-24 text-center text-xs">
+                <TableCell colSpan={columns.length} className="h-24 text-center text-xs">
                   No results.
                 </TableCell>
               </TableRow>
@@ -516,7 +185,7 @@ export const AudioDataTable = ({ selectedRow, onRowSelect, searchQuery, apiData,
       {/* Pagination */}
       <div className="border-t panel-border p-2 flex items-center justify-between">
         <div className="text-xs text-muted-foreground">
-          Page {table.getState().pagination.pageIndex + 1} of {table.getPageCount()}
+          Page {table.getState().pagination.pageIndex + 1} of {Math.max(1, table.getPageCount())}
         </div>
         <div className="flex items-center gap-1">
           <Button
