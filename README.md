@@ -35,7 +35,7 @@ ECHO extends the interpretability paradigm to audio models, providing researcher
 * **Model Prediction Analysis**: Examine model predictions and confidence scores
 * **Attention Visualization**: Explore attention patterns in transformer-based audio models
 * **Embedding Analysis**: Visualize high-dimensional audio embeddings in 2D/3D space
-* **Saliency Mapping**: Identify important regions in audio input using gradient-based methods
+* **Saliency Mapping**: Identify the audio a transcript, a single word or an emotion depends on, with gradients, Grad-CAM, Integrated Gradients, GradientSHAP or LIME
 * **Perturbation Tools**: Apply various audio perturbations to test model robustness
 * **Interactive Dashboard**: Comprehensive interface for exploring model behavior
 
@@ -155,6 +155,8 @@ The backend reads these environment variables. With Docker Compose, `COOKIE_SECU
 | --- | --- | --- |
 | `REDIS_URL` | `redis://localhost:6379/0` | Redis used for sessions and cached results |
 | `WHISPER_LANGUAGE` | `en` | Language Whisper transcribes in; empty detects it per clip |
+| `EMOTION_TEMPERATURE` | `4.75` | Divides the emotion scores before they become percentages, so confidence matches how often the model is right on new speech; `1` turns it off |
+| `MAX_SALIENCY_SECONDS` | `12` | Longest part of a clip the emotion model is explained on; memory use grows with its square |
 | `PRELOAD_MODELS` | empty | Models to load at startup, comma-separated: `whisper-base`, `whisper-large`, `wav2vec2` |
 | `SESSION_TTL_SECONDS` | `86400` | How long an unused session and its uploads are kept |
 | `UPLOAD_SWEEP_INTERVAL_SECONDS` | `3600` | How often uploads of expired sessions are deleted; `0` disables it |

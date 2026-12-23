@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `start-dev.sh`, which starts Redis, the backend and the frontend for development
 - Settings `WHISPER_LANGUAGE`, `PRELOAD_MODELS`, `UPLOAD_SWEEP_INTERVAL_SECONDS` and `LOG_LEVEL`
 - Uploads of expired sessions are deleted periodically
+- Saliency can explain a single word of a Whisper transcript, and has Integrated Gradients as a method of its own
+- Emotion predictions show the dataset's label and whether the prediction matches it
+- Settings `EMOTION_TEMPERATURE` and `MAX_SALIENCY_SECONDS` (`MAX_SALIENCY_SECONDS_SHAP` and `SALIENCY_SHAP_SAMPLES` are gone)
 
 ### Changed
 - Whisper transcribes in English by default instead of detecting the language of each clip, so some transcripts differ from before; set `WHISPER_LANGUAGE` to empty for the old behaviour
@@ -22,7 +25,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `inferences.py` is split into one module per feature; the API itself is unchanged
 - The frontend's API data is fully typed
 
+- Emotion percentages are calibrated: on CREMA-D, which the model wasn't trained on, it was right 47% of the time while reporting 94% confidence. The predicted emotions don't change
+- Noise is set as a signal-to-noise ratio in dB (`snr_db`) instead of a fixed level, so it affects quiet and loud clips alike; the API still accepts `noise_level`
+- Word error rate normalises text as Whisper's own evaluation does, is no longer capped at 1, and accuracy is 1 - WER
+- Whisper's saliency method `gradcam` is replaced by `gradient`: Grad-CAM was no better than chance on it. It remains for the emotion model
+- A prediction or perturbation that fails returns an error status instead of a result
+
 ### Fixed
+- Whisper saliency was misplaced in time, and explained how active the encoder was instead of the transcript
+- Saliency methods were mislabelled ("GradCAM" was Integrated Gradients), and failures were replaced by a loudness-like map
+- Attention between words used the wrong tokens for 44% of words, and repeated words were merged in the matrix
+- The attention timeline assumed evenly spaced words; it now shows where in the audio the head listens
+- The Whisper embedding plot mostly showed how long the clips were
 - Whisper accuracy failed with a server error for files from custom datasets
 - Selecting a file sent every prediction request twice, and a slow answer could replace the result of a newer selection
 - Uploading a file broke batch inference and reloading for the open dataset
