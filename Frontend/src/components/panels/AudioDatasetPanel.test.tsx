@@ -4,6 +4,7 @@ import { AudioDatasetPanel } from "./AudioDatasetPanel";
 
 const metadata: Record<string, Array<Record<string, string>>> = {
   "common-voice": [{ filename: "dir/a.mp3", text: "a" }, { filename: "dir/b.mp3", text: "b" }],
+  "crema-d": [{ filename: "broken.mp3" }, { filename: "a.mp3" }],
   "custom:mine": [{ filename: "c.wav" }],
 };
 const upload = { file_id: "u1.wav", filename: "mine.wav", file_path: "uploads/u1.wav", message: "File uploaded successfully" };
@@ -22,8 +23,11 @@ beforeEach(() => {
       checks.push(body);
       return reply({ cached_results: { "a.mp3": "cached a" }, missing_files: ["b.mp3"] });
     }
+    if (init?.method === "DELETE") return reply({});
     runs.push(body);
-    return reply("fresh");
+    const outcomes = body.files.map((filename: string) => (
+      filename === "broken.mp3" ? { filename, prediction: null, error: "unreadable" } : { filename, prediction: "fresh", error: null }));
+    return reply({ id: "job", ...body, state: "done", total: outcomes.length, done: outcomes.length, failed: 0, outcomes });
   });
 });
 afterEach(() => vi.unstubAllGlobals());
@@ -43,7 +47,7 @@ describe("AudioDatasetPanel", () => {
     render(<AudioDatasetPanel {...props} />);
     await waitFor(() => expect(props.onBatchInferenceComplete).toHaveBeenCalled());
     expect(props.onPredictionUpdate.mock.calls).toEqual([["dir/a.mp3", "cached a"], ["dir/b.mp3", "fresh"]]);
-    expect(runs).toEqual([{ model: "whisper-base", dataset: "common-voice", dataset_file: "b.mp3" }]);
+    expect(runs).toEqual([{ kind: "predictions", model: "whisper-base", dataset: "common-voice", files: ["b.mp3"] }]);
     expect(props.onRowsChange).toHaveBeenCalledWith(metadata["common-voice"], "common-voice");
   });
 
@@ -65,5 +69,15 @@ describe("AudioDatasetPanel", () => {
     rerender(<AudioDatasetPanel {...props} dataset="custom:mine" />);
     await waitFor(() => expect(checks).toHaveLength(2));
     expect(checks[1]).toMatchObject({ dataset: "custom:mine", files: ["c.wav"] });
+  });
+
+  it("marks files that the model failed on", async () => {
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    const props = makeProps();
+    render(<AudioDatasetPanel {...props} dataset="crema-d" />);
+    await waitFor(() => expect(props.onBatchInferenceComplete).toHaveBeenCalled());
+    expect(await screen.findByText("Failed")).toBeInTheDocument();
+    expect(props.onPredictionUpdate.mock.calls).toEqual([["a.mp3", "cached a"]]);
+    consoleError.mockRestore();
   });
 });

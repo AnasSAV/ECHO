@@ -207,6 +207,8 @@ Thumbs.db
 
 # Upload files (if applicable)
 uploads/
+# Database of results, datasets and jobs
+storage/
 media/
 static/user_uploads/
 cache/

@@ -48,13 +48,13 @@ export function usePredictions({ selection, model, dataset, perturbation, onPred
       try {
         let text: string;
         if (isEmotion(model)) {
-          const prediction = await postJson<Wav2Vec2Prediction>(
+          const prediction = await postJson(
             "/inferences/wav2vec2-detailed", { model, ...reference, include_attention: false }, signal);
           if (signal.aborted) return;
           setWav2vecPrediction(prediction);
           text = predictionToText(prediction);
         } else {
-          const prediction = await postJson<WhisperPrediction>("/inferences/whisper-accuracy", { model, ...reference }, signal);
+          const prediction = await postJson("/inferences/whisper-accuracy", { model, ...reference }, signal);
           if (signal.aborted) return;
           setWhisperPrediction(prediction);
           text = prediction.predicted_transcript;
@@ -93,8 +93,8 @@ export function usePredictions({ selection, model, dataset, perturbation, onPred
       const body = { ...(original && "dataset" in original ? original : {}), model, file_path: perturbation.perturbed_file };
       try {
         const prediction = isEmotion(model)
-          ? await postJson<Wav2Vec2Prediction>("/inferences/wav2vec2-detailed", { ...body, include_attention: false }, signal)
-          : await postJson<WhisperPrediction>("/inferences/whisper-accuracy", body, signal);
+          ? await postJson("/inferences/wav2vec2-detailed", { ...body, include_attention: false }, signal)
+          : await postJson("/inferences/whisper-accuracy", body, signal);
         if (!signal.aborted) setPerturbedPrediction(prediction);
       } catch (err) {
         if (signal.aborted) return;

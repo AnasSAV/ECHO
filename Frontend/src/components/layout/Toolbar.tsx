@@ -13,7 +13,7 @@ import { HelpCircle } from "lucide-react";
 import { HelpTip } from "@/components/common/HelpTip";
 import { UploadButton } from "@/components/audio/UploadButton";
 import { ThemeMenu } from "./ThemeMenu";
-import { API_BASE } from '@/lib/api';
+import { getJson, type Schema } from '@/lib/api';
 import { CustomDatasetManager } from '@/components/dataset/CustomDatasetManager';
 import { BUILT_IN_DATASETS } from "@/lib/datasets";
 import { allModels } from "@/lib/models";
@@ -40,25 +40,12 @@ interface ToolbarProps {
   onStartTour: () => void;
 }
 
-interface CustomDataset {
-  dataset_name: string;
-  formatted_name: string;
-  total_files: number;
-}
-
 export const Toolbar = ({apiData, setApiData, selectedFile, uploadedFiles, onFileSelect, model, setModel, dataset, setDataset, onDatasetChanged, viewQuery, viewNote, onOpenView, onUploaded, onStartTour}: ToolbarProps) => {
-  const [customDatasets, setCustomDatasets] = useState<CustomDataset[]>([]);
+  const [customDatasets, setCustomDatasets] = useState<Schema["DatasetInfo"][]>([]);
 
   const fetchCustomDatasets = async () => {
     try {
-      const response = await fetch(`${API_BASE}/upload/dataset/list`, {
-        credentials: 'include'
-      });
-      
-      if (response.ok) {
-        const data = await response.json();
-        setCustomDatasets(data.datasets || []);
-      }
+      setCustomDatasets((await getJson("/upload/dataset/list")).datasets);
     } catch (err) {
       console.error('Error fetching custom datasets:', err);
     }

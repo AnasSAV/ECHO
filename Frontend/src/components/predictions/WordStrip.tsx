@@ -1,5 +1,5 @@
 import { Volume2 } from "lucide-react";
-import type { SpokenWord } from "@/hooks/useWords";
+import type { SpokenWord } from "@/types/api";
 
 interface WordStripProps {
   words: SpokenWord[];

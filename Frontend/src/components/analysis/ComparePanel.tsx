@@ -9,6 +9,7 @@ import { StatTile } from "@/components/evaluation/StatTile";
 import { useEvaluation } from "@/hooks/useEvaluation";
 import { usePredictions } from "@/hooks/usePredictions";
 import { postJson } from "@/lib/api";
+import { runJob } from "@/lib/jobs";
 import type { AudioSelection } from "@/lib/audioFiles";
 import { datasetLabel } from "@/lib/datasets";
 import { rowFilename, type DatasetRow } from "@/lib/datasetRows";
@@ -117,25 +118,24 @@ const Comparison = ({ selection, model, second, dataset, rows, prediction, evalu
   const runDataset = async () => {
     const { signal } = (controller.current = new AbortController());
     setMessage(null);
-    let failed = 0;
     try {
-      const files = rows.map(rowFilename);
-      const { missing_files } = await postJson<{ missing_files: string[] }>("/inferences/batch-check", { model: second, dataset, files }, signal);
-      for (const [i, file] of missing_files.entries()) {
-        if (signal.aborted) return;
-        setProgress({ done: i, total: missing_files.length });
-        if (i > 0 && i % 10 === 0) setVersion(v => v + 1);
-        await postJson("/inferences/run", { model: second, dataset, dataset_file: file }, signal).catch(err => {
-          if (!signal.aborted) console.error(`Prediction failed for ${file}:`, err);
-          failed++;
+      const { missing_files } = await postJson("/inferences/batch-check", { model: second, dataset, files: rows.map(rowFilename) }, signal);
+      if (missing_files.length > 0) {
+        let shown = 0;
+        const { failed } = await runJob({ kind: "predictions", model: second, dataset, files: missing_files }, signal, ({ done, total }) => {
+          setProgress({ done, total });
+          if (done - shown >= 10) {
+            shown = done;
+            setVersion(v => v + 1);
+          }
         });
+        if (failed > 0) setMessage(`${failed} files could not be predicted`);
       }
     } catch (err) {
       if (signal.aborted) return;
+      console.error("Predicting the dataset failed:", err);
       setMessage(err instanceof Error ? err.message : "Unknown error");
     }
-    if (signal.aborted) return;
-    if (failed > 0) setMessage(`${failed} files could not be predicted`);
     setProgress(null);
     setVersion(v => v + 1);
   };

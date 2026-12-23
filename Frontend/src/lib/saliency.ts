@@ -1,29 +1,8 @@
+import type { Schema } from "./api";
 import { isEmotion } from "./models";
 
-export interface SaliencySegment {
-  start_time: number;
-  end_time: number;
-  /** Below 0: works against the output */
-  saliency: number;
-  /** 0 to 1, relative to the strongest segment */
-  intensity: number;
-  word?: string;
-}
-
-/** POST /saliency/generate */
-export interface SaliencyData {
-  model: string;
-  method: string;
-  segments: SaliencySegment[];
-  total_duration: number;
-  /** Less than total_duration when the clip is too long to explain whole */
-  analysed_duration: number;
-  /** What the scores explain, e.g. "the transcript" */
-  target: string;
-  words?: { text: string; timestamp: [number, number] }[] | null;
-  emotion?: string;
-  series?: number[];
-}
+export type SaliencySegment = Schema["SaliencySegment"];
+export type SaliencyData = Schema["Saliency"];
 
 export interface SaliencyMethod {
   id: string;

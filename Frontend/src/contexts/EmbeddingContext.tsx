@@ -1,29 +1,9 @@
 import React, { createContext, useContext, useState, useCallback, useRef } from 'react';
-import { postJson } from '@/lib/api';
-import { inChunks } from '@/lib/jobs';
+import { postJson, type Schema } from '@/lib/api';
+import { runJob } from '@/lib/jobs';
 
-const CHUNK = 16;
-
-export interface EmbeddingPoint {
-  filename: string;
-  coordinates: number[];
-}
-
-interface EmbeddingData {
-  model: string;
-  dataset: string;
-  reduction_method: string;
-  n_components: number;
-  /** Differences explained by clip length were taken out before reducing */
-  length_removed?: boolean;
-  embeddings: Array<{
-    filename: string;
-    embedding_dim: number;
-  }>;
-  reduced_embeddings?: EmbeddingPoint[];
-  total_files: number;
-  original_dimension: number;
-}
+export type EmbeddingPoint = Schema['EmbeddingPoint'];
+type EmbeddingData = Schema['Embeddings'];
 
 interface EmbeddingContextType {
   embeddingData: EmbeddingData | null;
@@ -82,19 +62,8 @@ export const EmbeddingProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     setError(null);
 
     try {
-      // The server keeps the embedding of every file. Asking for a few at a time first shows how far
-      // it is, and stops soon after cancelling; the last request then only has to place the points.
-      try {
-        await inChunks(files, CHUNK, signal,
-          chunk => postJson('/inferences/embeddings', { model, dataset, files: chunk, reduction_method: null }, signal),
-          done => setProgress({ done, total: files.length }));
-      } catch (err) {
-        if (signal.aborted) return;
-        // The request for all files reports what is wrong, unless it was only about these few
-        console.warn('Some embeddings failed:', err);
-      }
-      if (signal.aborted) return;
-      const data = await postJson<EmbeddingData>('/inferences/embeddings', {
+      await runJob({ kind: 'embeddings', model, dataset, files }, signal, status => setProgress({ done: status.done, total: status.total }));
+      const data = await postJson('/inferences/embeddings', {
         model,
         dataset,
         files,

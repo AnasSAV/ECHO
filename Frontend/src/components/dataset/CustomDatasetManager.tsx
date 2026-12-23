@@ -26,33 +26,11 @@ import {
   CheckCircle,
   X
 } from "lucide-react";
-import { API_BASE, errorMessage } from '@/lib/api';
+import { deleteJson, getJson, postForm, type Schema } from "@/lib/api";
 
-interface CustomDataset {
-  dataset_name: string;
-  formatted_name: string;
-  created_at: string;
-  session_id: string;
-  files: Array<{
-    filename: string;
-    original_filename: string;
-    duration: number;
-    sample_rate: number;
-    size: number;
-    uploaded_at: string;
-  }>;
-  total_files: number;
-}
+type CustomDataset = Schema["DatasetInfo"];
 
-/** POST /upload/dataset/{name}/labels */
-interface LabelResult {
-  dataset: string;
-  labelled_files: number;
-  total_files: number;
-  columns: string[];
-  /** Names in the CSV that no file of the dataset has (the first 20) */
-  unmatched_rows: string[];
-}
+type LabelResult = Schema["LabelResult"] & { dataset: string };
 
 interface CustomDatasetManagerProps {
   onDatasetCreated?: (datasetName: string) => void;
@@ -89,16 +67,7 @@ export const CustomDatasetManager: React.FC<CustomDatasetManagerProps> = ({
     setLoading(true);
     setError(null);
     try {
-      const response = await fetch(`${API_BASE}/upload/dataset/list`, {
-        credentials: 'include'
-      });
-      
-      if (!response.ok) {
-        throw new Error(`Failed to fetch datasets: ${response.status}`);
-      }
-      
-      const data = await response.json();
-      setDatasets(data.datasets || []);
+      setDatasets((await getJson("/upload/dataset/list")).datasets);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to fetch datasets');
       console.error('Error fetching datasets:', err);
@@ -120,18 +89,7 @@ export const CustomDatasetManager: React.FC<CustomDatasetManagerProps> = ({
       const formData = new FormData();
       formData.append('dataset_name', newDatasetName.trim());
       
-      const response = await fetch(`${API_BASE}/upload/dataset/create`, {
-        method: 'POST',
-        credentials: 'include',
-        body: formData
-      });
-      
-      if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.detail || `Failed to create dataset: ${response.status}`);
-      }
-      
-      const data = await response.json();
+      const data = await postForm("/upload/dataset/create", formData);
       setNewDatasetName("");
       await fetchDatasets(); // Refresh the list
       setActiveTab("list"); // Switch to list tab
@@ -170,29 +128,18 @@ export const CustomDatasetManager: React.FC<CustomDatasetManagerProps> = ({
         formData.append('files', file);
       });
       
-      const response = await fetch(`${API_BASE}/upload/dataset/${selectedDataset}/files`, {
-        method: 'POST',
-        credentials: 'include',
-        body: formData
-      });
-      
-      if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.detail || `Failed to upload files: ${response.status}`);
-      }
-      
-      const data = await response.json();
+      const data = await postForm("/upload/dataset/{dataset_name}/files", formData, { dataset_name: selectedDataset });
       setUploadProgress(100);
       
       // Update upload status based on response
       const updatedStatus = initialStatus.map(item => {
-        const uploadedFile = data.uploaded_files?.find((f: { original_filename: string }) => f.original_filename === item.file);
-        const hasError = data.errors?.some((error: string) => error.includes(item.file));
+        const uploadedFile = data.uploaded_files.find(f => f.original_filename === item.file);
+        const hasError = data.errors.some(error => error.includes(item.file));
         
         return {
           ...item,
           status: hasError ? 'error' as const : uploadedFile ? 'success' as const : 'error' as const,
-          error: hasError ? data.errors?.find((error: string) => error.includes(item.file)) : undefined
+          error: hasError ? data.errors.find(error => error.includes(item.file)) : undefined
         };
       });
       setUploadStatus(updatedStatus);
@@ -228,13 +175,8 @@ export const CustomDatasetManager: React.FC<CustomDatasetManagerProps> = ({
     try {
       const formData = new FormData();
       formData.append('file', file);
-      const response = await fetch(`${API_BASE}/upload/dataset/${encodeURIComponent(dataset.dataset_name)}/labels`, {
-        method: 'POST',
-        credentials: 'include',
-        body: formData
-      });
-      if (!response.ok) throw new Error(await errorMessage(response));
-      setLabelResult({ dataset: dataset.dataset_name, ...await response.json() });
+      const result = await postForm("/upload/dataset/{dataset_name}/labels", formData, { dataset_name: dataset.dataset_name });
+      setLabelResult({ dataset: dataset.dataset_name, ...result });
       onDatasetChanged?.(dataset.formatted_name);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to add the labels');
@@ -248,16 +190,7 @@ export const CustomDatasetManager: React.FC<CustomDatasetManagerProps> = ({
     }
 
     try {
-      const response = await fetch(`${API_BASE}/upload/dataset/${datasetName}`, {
-        method: 'DELETE',
-        credentials: 'include'
-      });
-      
-      if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.detail || `Failed to delete dataset: ${response.status}`);
-      }
-      
+      await deleteJson("/upload/dataset/{dataset_name}", { dataset_name: datasetName });
       await fetchDatasets(); // Refresh the list
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to delete dataset');

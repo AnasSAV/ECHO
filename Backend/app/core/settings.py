@@ -8,6 +8,10 @@ class Settings(BaseSettings):
     COOKIE_SAMESITE: str = "lax"  # use "none" on cross-site + https
     COOKIE_DOMAIN: str | None = None
 
+    # Results, custom datasets and unfinished jobs. Never inside UPLOAD_DIR, whose files are served
+    DATABASE_PATH: str = "storage/echo.db"
+    MAX_RESULTS_MB: int = 2048        # the least recently used results go first
+
     # Uploads (relative to the backend's working directory)
     UPLOAD_DIR: str = "uploads"
     MAX_UPLOAD_MB: int = 100          # per audio file

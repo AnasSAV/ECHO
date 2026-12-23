@@ -40,7 +40,7 @@ export function useSaliency(
     setIsLoading(true);
     const no_cache = skipCache.current;
     skipCache.current = false;
-    postJson<SaliencyData>("/saliency/generate", { model, method, word_index: wordIndex ?? undefined, no_cache, ...reference }, signal)
+    postJson("/saliency/generate", { model, method, word_index: wordIndex ?? undefined, no_cache, ...reference }, signal)
       .then(result => { if (!signal.aborted) setData(result); })
       .catch(err => {
         if (signal.aborted) return;

@@ -1,17 +1,17 @@
 """Wav2Vec2 emotion predictions: batch and detailed."""
-import asyncio
 import logging
+from collections import Counter
 
-from fastapi import APIRouter, Body, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Request
 
-from app.api.common import audio_path_or_404, batch_or_400, get_session_id, model_or_400
-from app.api.routes.inferences import cached_prediction
-from app.core.security import UPLOAD_DIR, resolve_upload_path
+from app.api.common import audio_path_or_404, batch_file, batch_or_400, failures_as_http, get_session_id, model_or_400
+from app.api.schemas import DetailedEmotionRequest, EmotionBatch, EmotionBatchRequest, EmotionPrediction
 from app.core.settings import settings
-from app.services.dataset_service import resolve_file
+from app.core.work import model_lane
 from app.services.ground_truth import ground_truth
 from app.services.model_loader_service import predict_emotion_wave2vec_with_attention
 from app.services.model_registry import EMOTION, ModelSpec, emotion_name
+from app.services.predictions import prediction
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -32,111 +32,52 @@ def _with_ground_truth(spec: ModelSpec, result: dict, dataset, dataset_file, ses
     }
 
 
-@router.post("/inferences/wav2vec2-batch")
-async def batch_wav2vec2_prediction(request: Request):
-    """
-    Get batch wav2vec2 predictions for multiple files and calculate aggregated probabilities.
-    Uses cached results when available, only runs model for uncached files.
-    """
-    try:
-        body = await request.json()
-        filenames = batch_or_400(body.get("filenames"))
-        dataset = body.get("dataset")
-        
-        session_id = get_session_id(request)
-        
-        model = model_or_400(body.get("model", "wav2vec2"), EMOTION).id
+@router.post("/inferences/wav2vec2-batch", response_model=EmotionBatch)
+async def batch_wav2vec2_prediction(http_request: Request, request: EmotionBatchRequest):
+    """Emotions of several files, and how often each was predicted"""
+    model = model_or_400(request.model, EMOTION).id
+    session_id = get_session_id(http_request)
+    individual_predictions = []
+    for filename in batch_or_400(request.filenames):
+        try:
+            result = (await prediction(model, batch_file(request.dataset, filename, session_id)))["details"]
+        except Exception:
+            logger.exception("Could not predict a file of the batch")
+            continue
+        individual_predictions.append({
+            "filename": filename,
+            "predicted_emotion": result["predicted_emotion"],
+            "probabilities": result["probabilities"],
+            "confidence": result["confidence"],
+        })
+    if not individual_predictions:
+        raise HTTPException(status_code=404, detail="No valid files could be processed")
 
-        # Process each file
-        individual_predictions = []
-        predicted_emotions = []  # Store just the predicted emotions for distribution
-        
-        for filename in filenames:
-            try:
-                # Resolve file path
-                if dataset:
-                    file_path = resolve_file(dataset, filename, session_id)
-                else:
-                    try:
-                        # Only files directly inside uploads/ (no absolute paths or ../)
-                        file_path = resolve_upload_path(str(UPLOAD_DIR / str(filename)))
-                    except FileNotFoundError:
-                        logger.warning("Upload not found: %s", filename)
-                        continue
-                
-                result = (await cached_prediction(model, file_path))["details"]
-                individual_predictions.append({
-                    "filename": filename,
-                    "predicted_emotion": result["predicted_emotion"],
-                    "probabilities": result["probabilities"], 
-                    "confidence": result["confidence"]
-                })
-                
-                # Store the predicted emotion for distribution calculation
-                predicted_emotions.append(result["predicted_emotion"])
-                    
-            except Exception:
-                logger.exception(f"Error processing {filename}")
-                continue
-        
-        if not individual_predictions:
-            raise HTTPException(status_code=404, detail="No valid files could be processed")
-        
-        # Calculate emotion distribution (percentage of files predicted as each emotion)
-        emotion_counts = {}
-        for emotion in predicted_emotions:
-            emotion_counts[emotion] = emotion_counts.get(emotion, 0) + 1
-        
-        total_files = len(predicted_emotions)
-        emotion_distribution = {}
-        for emotion, count in emotion_counts.items():
-            emotion_distribution[emotion] = count / total_files
-        
-        # Find dominant emotion (most frequent prediction)
-        dominant_emotion = max(emotion_counts.items(), key=lambda x: x[1])
-        
-        return {
-            "emotion_distribution": emotion_distribution,  # Percentage of files predicted as each emotion
-            "emotion_counts": emotion_counts,  # Raw counts
-            "individual_predictions": individual_predictions,
-            "summary": {
-                "total_files": total_files,
-                "dominant_emotion": dominant_emotion[0],
-                "dominant_count": dominant_emotion[1],
-                "dominant_percentage": dominant_emotion[1] / total_files
-            }
-        }
-        
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.exception("Error in batch wav2vec2 prediction")
-        raise HTTPException(status_code=500, detail=f"Batch prediction failed: {str(e)}")
+    counts = Counter(p["predicted_emotion"] for p in individual_predictions)
+    total = len(individual_predictions)
+    dominant, dominant_count = counts.most_common(1)[0]
+    return {
+        "emotion_distribution": {emotion: count / total for emotion, count in counts.items()},
+        "emotion_counts": counts,
+        "individual_predictions": individual_predictions,
+        "summary": {
+            "total_files": total,
+            "dominant_emotion": dominant,
+            "dominant_count": dominant_count,
+            "dominant_percentage": dominant_count / total,
+        },
+    }
 
 
-@router.post("/inferences/wav2vec2-detailed")
-async def get_wav2vec2_detailed_prediction(
-    http_request: Request,
-    request: dict = Body(..., examples=[{
-        "model": "wav2vec2",
-        "file_path": "/path/to/audio.wav",
-        "dataset": "common-voice", 
-        "dataset_file": "sample-001.mp3",
-        "include_attention": True
-    }])
-):
-    """Get detailed wav2vec2 prediction with probabilities for all emotions and ground truth if available"""
-    dataset, dataset_file = request.get("dataset"), request.get("dataset_file")
-    spec = model_or_400(request.get("model", "wav2vec2"), EMOTION)
-    path = audio_path_or_404(http_request, request.get("file_path"), dataset, dataset_file)
-
-    try:
-        if request.get("include_attention", True):
-            # The weights are far too large for the cache
-            result = await asyncio.to_thread(predict_emotion_wave2vec_with_attention, str(path), spec.id)
+@router.post("/inferences/wav2vec2-detailed", response_model=EmotionPrediction)
+async def get_wav2vec2_detailed_prediction(http_request: Request, request: DetailedEmotionRequest):
+    """An emotion model's probabilities for a file, and the dataset's own label if there is one"""
+    spec = model_or_400(request.model, EMOTION)
+    path = audio_path_or_404(http_request, request.file_path, request.dataset, request.dataset_file)
+    with failures_as_http("Emotion prediction failed", value_error=500):
+        if request.include_attention:
+            # The weights are too large to keep
+            result = await model_lane(spec.id).run(predict_emotion_wave2vec_with_attention, str(path), spec.id)
         else:
-            result = {**(await cached_prediction(spec.id, path))["details"], "attention": None}
-    except Exception as e:
-        logger.exception("Error getting detailed emotion prediction")
-        raise HTTPException(status_code=500, detail=f"Emotion prediction failed: {e}")
-    return _with_ground_truth(spec, result, dataset, dataset_file, get_session_id(http_request))
+            result = {**(await prediction(spec.id, path))["details"], "attention": None}
+    return _with_ground_truth(spec, result, request.dataset, request.dataset_file, get_session_id(http_request))

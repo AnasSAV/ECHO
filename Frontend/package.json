@@ -10,6 +10,7 @@
     "lint": "eslint .",
     "typecheck": "tsc -b --noEmit",
     "test": "vitest run",
+    "types": "openapi-typescript ../Backend/openapi.json -o src/types/schema.d.ts --alphabetize --default-non-nullable=false",
     "preview": "vite preview"
   },
   "dependencies": {
@@ -80,6 +81,7 @@
     "eslint-plugin-react-refresh": "^0.4.9",
     "globals": "^15.9.0",
     "jsdom": "^31.3.0",
+    "openapi-typescript": "^7.13.0",
     "postcss": "^8.4.47",
     "tailwindcss": "^3.4.11",
     "typescript": "^5.5.3",

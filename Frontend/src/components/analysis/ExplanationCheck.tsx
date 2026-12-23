@@ -4,29 +4,14 @@ import { Button } from "@/components/ui/button";
 import { JobStatus } from "@/components/common/JobStatus";
 import { LineChart } from "@/components/charts/LineChart";
 import { TranscriptDiff } from "@/components/predictions/TranscriptDiff";
-import { postJson } from "@/lib/api";
+import { postJson, type Schema } from "@/lib/api";
 import type { AudioReference } from "@/lib/audioFiles";
 import { useChartColors } from "@/lib/chartColors";
 import { percent } from "@/lib/evaluation";
 import { isTranscription } from "@/lib/models";
 import { diffWords } from "@/lib/wordDiff";
 
-/** POST /saliency/check */
-export interface ExplanationCheckResult {
-  /** Shares of the clip that were silenced */
-  removed: number[];
-  important: number[];
-  random: number[];
-  random_low: number[];
-  random_high: number[];
-  shown_at: number;
-  important_drop: number;
-  random_drop: number;
-  verdict: "holds" | "weak" | "fails" | "unclear";
-  target: string;
-  before: string;
-  after: string;
-}
+export type ExplanationCheckResult = Schema["ExplanationCheck"];
 
 interface ExplanationCheckProps {
   model: string;
@@ -56,7 +41,7 @@ export const ExplanationCheck = ({ model, method, wordIndex, reference }: Explan
     setIsRunning(true);
     setError(null);
     try {
-      const data = await postJson<ExplanationCheckResult>(
+      const data = await postJson(
         "/saliency/check", { model, method, word_index: wordIndex ?? undefined, ...reference }, signal);
       if (!signal.aborted) setResult(data);
     } catch (err) {

@@ -1,38 +1,20 @@
+"""Saliency: which parts of a clip an output is based on, and whether that explanation holds."""
 from fastapi import APIRouter, HTTPException, Request
-import asyncio
-import logging
-from typing import Optional
-from pydantic import BaseModel
-from app.api.common import AudioRequest, audio_path_or_404, model_or_400
-from app.services.explanation_check import check_explanation
-from app.services.saliency_service import generate_saliency, methods_for
-from app.services.whisper_analysis import NoSpeechError
-from app.services.model_registry import EMOTION
-from app.core.redis import get_result, cache_result
-from app.core.security import UPLOAD_DIR, resolve_upload_path
+
+from app.api.common import audio_path_or_404, failures_as_http, model_or_400
+from app.api.schemas import ExplanationCheck, Saliency, SaliencyRequest
 from app.core.cache_keys import file_fingerprint
+from app.core.security import UPLOAD_DIR, resolve_upload_path
+from app.core.work import model_lane
+from app.services import results
+from app.services.explanation_check import check_explanation
+from app.services.model_registry import EMOTION
+from app.services.saliency_service import generate_saliency, methods_for
 
 router = APIRouter()
-logger = logging.getLogger(__name__)
 
-SALIENCY_SCHEMA_VERSION = "v3"  # bump to bust stale caches after logic changes
+SALIENCY_SCHEMA_VERSION = "v3"  # raise it when the results change
 
-class SaliencyRequest(AudioRequest):
-    method: Optional[str] = None      # default: the first one the model offers
-    word_index: Optional[int] = None  # Whisper: explain one word instead of the whole transcript
-    no_cache: Optional[bool] = False
-
-class SaliencyResponse(BaseModel):
-    model: str
-    method: str
-    segments: list
-    total_duration: float
-    analysed_duration: float          # less than total_duration if the clip was too long
-    target: str                       # what the scores explain, in words
-    emotion: Optional[str] = None
-    words: Optional[list] = None      # Whisper's transcript, to choose word_index from
-    word_index: Optional[int] = None
-    series: Optional[list] = None
 
 def _method_or_400(request: SaliencyRequest) -> str:
     """The method to use, once the model is known to have it."""
@@ -46,74 +28,40 @@ def _method_or_400(request: SaliencyRequest) -> str:
     return method
 
 
-@router.post("/saliency/generate", response_model=SaliencyResponse)
+@router.post("/saliency/generate", response_model=Saliency)
 async def generate_saliency_endpoint(http_request: Request, request: SaliencyRequest):
     method = _method_or_400(request)
-    resolved_path = audio_path_or_404(http_request, request.file_path, request.dataset, request.dataset_file)
-
-    # Same content fingerprint the inference routes use, so cached predictions are reused
-    file_content_hash = file_fingerprint(resolved_path)
-    cache_key = f"saliency_{SALIENCY_SCHEMA_VERSION}_{request.model}_{method}_{file_content_hash}"
+    path = audio_path_or_404(http_request, request.file_path, request.dataset, request.dataset_file)
+    key = f"saliency_{SALIENCY_SCHEMA_VERSION}_{request.model}_{method}_{file_fingerprint(path)}"
     if request.word_index is not None:
-        cache_key += f"_w{request.word_index}"
-    
-    if not request.no_cache:
-        cached_result = await get_result("saliency", cache_key)
-        if cached_result is not None:
-            logger.info(f"Returning cached saliency for {resolved_path}")
-            return SaliencyResponse(**cached_result)
-    
-    try:
-        result = await asyncio.to_thread(
-            generate_saliency, str(resolved_path), request.model, method, request.word_index
-        )
-        
-        await cache_result("saliency", cache_key, result, ttl=6*60*60)
-        logger.info(f"Cached saliency for {resolved_path}")
-        
-        return SaliencyResponse(**result)
-        
-    except NoSpeechError as e:
-        raise HTTPException(status_code=422, detail=str(e))
-    except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
-    except Exception as e:
-        logger.exception("Error generating saliency")
-        raise HTTPException(status_code=500, detail=f"Saliency generation failed: {str(e)}")
+        key += f"_w{request.word_index}"
+    with failures_as_http("Saliency generation failed"):
+        return await results.get_or_compute(
+            model_lane(request.model), "saliency", key, path,
+            generate_saliency, str(path), request.model, method, request.word_index, fresh=request.no_cache)
 
-@router.post("/saliency/check")
+
+@router.post("/saliency/check", response_model=ExplanationCheck)
 async def check_explanation_endpoint(http_request: Request, request: SaliencyRequest):
     """Test an explanation: silence what it calls important, and compare with silencing at random"""
     method = _method_or_400(request)
     path = audio_path_or_404(http_request, request.file_path, request.dataset, request.dataset_file)
-    cache_key = f"check_v1_{request.model}_{method}_{request.word_index}_{file_fingerprint(path)}"
-    result = await get_result("saliency", cache_key)
-    if result is None:
-        try:
-            result = await asyncio.to_thread(check_explanation, str(path), request.model, method, request.word_index)
-        except NoSpeechError as e:
-            raise HTTPException(status_code=422, detail=str(e))
-        except ValueError as e:
-            raise HTTPException(status_code=400, detail=str(e))
-        except Exception as e:
-            logger.exception("Explanation check failed")
-            raise HTTPException(status_code=500, detail=f"The check failed: {e}")
-        await cache_result("saliency", cache_key, result, ttl=6*60*60)
-    return result
+    key = f"check_v1_{request.model}_{method}_{request.word_index}_{file_fingerprint(path)}"
+    with failures_as_http("The check failed"):
+        return await results.get_or_compute(
+            model_lane(request.model), "saliency", key, path,
+            check_explanation, str(path), request.model, method, request.word_index)
 
 
-@router.get("/saliency/{method}/{model}/{file_id}")
+@router.get("/saliency/{method}/{model}/{file_id}", response_model=Saliency)
 async def get_saliency(method: str, model: str, file_id: str):
-    """Return a previously generated saliency result for an uploaded file, if cached."""
+    """The saliency of an uploaded file, if it was generated before."""
     try:
-        resolved_path = resolve_upload_path(str(UPLOAD_DIR / file_id))
+        path = resolve_upload_path(str(UPLOAD_DIR / file_id))
     except FileNotFoundError:
         raise HTTPException(status_code=404, detail="Audio file not found")
     # Must match the key built by /saliency/generate
-    cache_key = f"saliency_{SALIENCY_SCHEMA_VERSION}_{model}_{method}_{file_fingerprint(resolved_path)}"
-    
-    cached_result = await get_result("saliency", cache_key)
-    if cached_result is None:
+    stored = results.get("saliency", f"saliency_{SALIENCY_SCHEMA_VERSION}_{model}_{method}_{file_fingerprint(path)}")
+    if stored is None:
         raise HTTPException(status_code=404, detail="Saliency not found")
-    
-    return SaliencyResponse(**cached_result)
+    return stored

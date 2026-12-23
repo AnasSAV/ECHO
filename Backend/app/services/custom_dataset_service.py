@@ -1,14 +1,17 @@
 import csv
 import io
+import itertools
 import json
 import logging
 from pathlib import Path
 from typing import Dict, List, Optional
 from datetime import datetime, timezone
-import librosa
 import shutil
+import sqlite3
 
+from app.core.database import database
 from app.core.security import is_valid_sid, validate_dataset_name, safe_filename, safe_join
+from app.services.audio_info import audio_info
 
 # Metadata columns that hold a reference to compare predictions with
 TRANSCRIPT_COLUMNS = ("text", "transcript", "sentence", "statement")
@@ -57,157 +60,116 @@ def parse_labels(table: bytes) -> Dict[str, Dict[str, str]]:
     return labels
 
 
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
 class CustomDatasetManager:
-    """Manages session-based custom datasets"""
-    
+    """The datasets of one session: records in the database, audio in uploads/sessions/<session>/datasets"""
+
     def __init__(self, session_id: str):
         if not is_valid_sid(session_id):
             raise ValueError("Invalid session")
         self.session_id = session_id
-        self.session_dir = SESSIONS_BASE_DIR / session_id
-        self.datasets_dir = self.session_dir / "datasets"
-        
-        # Ensure directories exist
-        self.datasets_dir.mkdir(parents=True, exist_ok=True)
+        self.datasets_dir = SESSIONS_BASE_DIR / session_id / "datasets"
 
     def _dataset_dir(self, dataset_name: str) -> Path:
         """Validated directory for a dataset; never resolves outside this session."""
         return safe_join(self.datasets_dir, validate_dataset_name(dataset_name))
-    
+
+    def _dataset_id(self, dataset_name: str) -> Optional[int]:
+        rows = database().query("SELECT id FROM datasets WHERE sid = ? AND name = ?",
+                                (self.session_id, validate_dataset_name(dataset_name)))
+        return rows[0]["id"] if rows else None
+
+    def _files(self, dataset_id: int) -> List[Dict]:
+        rows = database().query("SELECT * FROM dataset_files WHERE dataset_id = ? ORDER BY id", (dataset_id,))
+        return [{
+            **{column: row[column] for column in
+               ("filename", "original_filename", "duration", "sample_rate", "size", "uploaded_at")},
+            "labels": json.loads(row["labels"]),
+        } for row in rows]
+
     def create_dataset(self, dataset_name: str) -> Dict:
         """Create a new custom dataset"""
         dataset_dir = self._dataset_dir(dataset_name)
-        
-        if dataset_dir.exists():
+        try:
+            database().execute("INSERT INTO datasets (sid, name, created_at) VALUES (?, ?, ?)",
+                               (self.session_id, dataset_name, _now()))
+        except sqlite3.IntegrityError:
             raise ValueError(f"Dataset '{dataset_name}' already exists in this session")
-        
         dataset_dir.mkdir(parents=True, exist_ok=True)
-        
-        # Create metadata file
-        metadata = {
-            "dataset_name": dataset_name,
-            "created_at": datetime.now(timezone.utc).isoformat(),
-            "files": [],
-            "total_files": 0
-        }
-        
-        metadata_file = dataset_dir / "dataset_metadata.json"
-        with metadata_file.open("w") as f:
-            json.dump(metadata, f, indent=2)
-        
         logger.info(f"Created custom dataset '{dataset_name}'")
-        return metadata
-    
+        return self.get_dataset_metadata(dataset_name)
+
     def add_file_to_dataset(self, dataset_name: str, filename: str, file_data: bytes) -> Dict:
         """Add a file to an existing custom dataset"""
         dataset_dir = self._dataset_dir(dataset_name)
-        metadata_file = dataset_dir / "dataset_metadata.json"
-        
-        if not dataset_dir.exists() or not metadata_file.exists():
+        dataset_id = self._dataset_id(dataset_name)
+        if dataset_id is None:
             raise ValueError(f"Dataset '{dataset_name}' does not exist")
-        
-        # Load existing metadata
-        with metadata_file.open("r") as f:
-            metadata = json.load(f)
-        
+
         # Keep only a safe base name, then make it unique within the dataset
-        original_filename = filename
-        filename = safe_filename(filename)
-        file_path = dataset_dir / filename
-        counter = 1
-        name, ext = Path(filename).stem, Path(filename).suffix
-        
-        while file_path.exists():
-            filename = f"{name}_{counter}{ext}"
-            file_path = dataset_dir / filename
-            counter += 1
-        
-        # Save the file
-        with file_path.open("wb") as f:
-            f.write(file_data)
-        
-        # Calculate audio metadata
-        try:
-            duration = librosa.get_duration(path=str(file_path))
-            audio_data, sample_rate = librosa.load(file_path, sr=None)
-        except Exception as e:
-            logger.warning(f"Could not extract audio metadata for {filename}: {e}")
-            duration = 0.0
-            sample_rate = 0
-        
-        # Add file metadata
-        file_metadata = {
-            "filename": filename,
-            "original_filename": original_filename,
+        safe_name = safe_filename(filename)
+        dataset_dir.mkdir(parents=True, exist_ok=True)
+        for counter in itertools.count():
+            name = f"{Path(safe_name).stem}_{counter}{Path(safe_name).suffix}" if counter else safe_name
+            path = dataset_dir / name
+            try:
+                # Fails if the file exists, also when two uploads run at the same time
+                with path.open("xb") as f:
+                    f.write(file_data)
+                break
+            except FileExistsError:
+                continue
+
+        duration, sample_rate = audio_info(path)
+        info = {
+            "filename": name,
+            "original_filename": filename,
             "duration": round(duration, 2),
             "sample_rate": sample_rate,
-            "size": file_path.stat().st_size,
-            "uploaded_at": datetime.now(timezone.utc).isoformat()
+            "size": len(file_data),
+            "uploaded_at": _now(),
+            "labels": {},
         }
-        
-        metadata["files"].append(file_metadata)
-        metadata["total_files"] = len(metadata["files"])
-        
-        # Save updated metadata
-        with metadata_file.open("w") as f:
-            json.dump(metadata, f, indent=2)
-        
-        logger.info(f"Added file '{filename}' to dataset '{dataset_name}'")
-        return file_metadata
-    
+        try:
+            _insert_file(database(), dataset_id, info)
+        except sqlite3.IntegrityError:
+            path.unlink(missing_ok=True)
+            raise ValueError(f"Dataset '{dataset_name}' was deleted")
+        logger.info(f"Added file '{name}' to dataset '{dataset_name}'")
+        return info
+
     def list_datasets(self) -> List[Dict]:
         """List all custom datasets in the session"""
-        if not self.datasets_dir.exists():
-            return []
-        
-        datasets = []
-        for dataset_dir in self.datasets_dir.iterdir():
-            if dataset_dir.is_dir():
-                metadata_file = dataset_dir / "dataset_metadata.json"
-                if metadata_file.exists():
-                    try:
-                        with metadata_file.open("r") as f:
-                            metadata = json.load(f)
-                            metadata.pop("session_id", None)  # never expose the session token
-                            datasets.append(metadata)
-                    except Exception as e:
-                        logger.warning(f"Could not read metadata for dataset {dataset_dir.name}: {e}")
-        
-        return datasets
-    
+        rows = database().query("SELECT name FROM datasets WHERE sid = ? ORDER BY id", (self.session_id,))
+        return [info for row in rows if (info := self.get_dataset_metadata(row["name"]))]
+
     def get_dataset_metadata(self, dataset_name: str) -> Optional[Dict]:
-        """Get metadata for a specific dataset"""
-        dataset_dir = self._dataset_dir(dataset_name)
-        metadata_file = dataset_dir / "dataset_metadata.json"
-        
-        if not metadata_file.exists():
+        """A dataset and its files, or None if there is no such dataset"""
+        rows = database().query("SELECT * FROM datasets WHERE sid = ? AND name = ?",
+                                (self.session_id, validate_dataset_name(dataset_name)))
+        if not rows:
             return None
-        
-        try:
-            with metadata_file.open("r") as f:
-                metadata = json.load(f)
-            metadata.pop("session_id", None)  # never expose the session token
-            return metadata
-        except Exception as e:
-            logger.error(f"Could not read metadata for dataset {dataset_name}: {e}")
-            return None
-    
+        files = self._files(rows[0]["id"])
+        return {
+            "dataset_name": dataset_name,
+            "formatted_name": format_custom_dataset_name(dataset_name),
+            "created_at": rows[0]["created_at"],
+            "files": files,
+            "total_files": len(files),
+        }
+
     def delete_dataset(self, dataset_name: str) -> bool:
         """Delete a custom dataset and all its files"""
         dataset_dir = self._dataset_dir(dataset_name)
-        
-        if not dataset_dir.exists():
+        if not database().execute("DELETE FROM datasets WHERE sid = ? AND name = ?", (self.session_id, dataset_name)):
             return False
-        
-        # Remove all files in the dataset
-        try:
-            shutil.rmtree(dataset_dir)
-            logger.info(f"Deleted custom dataset '{dataset_name}'")
-            return True
-        except Exception as e:
-            logger.error(f"Could not delete dataset {dataset_name}: {e}")
-            return False
-    
+        shutil.rmtree(dataset_dir, ignore_errors=True)
+        logger.info(f"Deleted custom dataset '{dataset_name}'")
+        return True
+
     def resolve_file_path(self, dataset_name: str, filename: str) -> Path:
         """Resolve the full path to a file in a custom dataset"""
         dataset_dir = self._dataset_dir(dataset_name)
@@ -226,48 +188,75 @@ class CustomDatasetManager:
         Attach the columns of a CSV file (transcripts, emotions, speakers, ...) to the dataset's
         files. Rows are matched by file name, as uploaded; new labels replace all earlier ones.
         """
-        metadata_file = self._dataset_dir(dataset_name) / "dataset_metadata.json"
-        if not metadata_file.exists():
+        dataset_id = self._dataset_id(dataset_name)
+        if dataset_id is None:
             raise FileNotFoundError(f"Dataset '{dataset_name}' does not exist")
         labels = parse_labels(table)
-        with metadata_file.open("r") as f:
-            metadata = json.load(f)
         unused = set(labels)
-        labelled = 0
-        for info in metadata["files"]:
-            names = [Path(n).name.lower() for n in (info["original_filename"], info["filename"])]
-            key = next((k for name in names for k in (name, Path(name).stem) if k in labels), None)
-            info["labels"] = labels[key] if key else {}
-            unused.discard(key)
-            labelled += key is not None
-        with metadata_file.open("w") as f:
-            json.dump(metadata, f, indent=2)
+        unlabelled, labelled = [], 0
+        with database().transaction() as db:
+            files = db.execute("SELECT id, filename, original_filename FROM dataset_files WHERE dataset_id = ? ORDER BY id",
+                               (dataset_id,)).fetchall()
+            for file in files:
+                names = [Path(n).name.lower() for n in (file["original_filename"], file["filename"])]
+                key = next((k for name in names for k in (name, Path(name).stem) if k in labels), None)
+                found = labels[key] if key else {}
+                db.execute("UPDATE dataset_files SET labels = ? WHERE id = ?", (json.dumps(found), file["id"]))
+                unused.discard(key)
+                labelled += key is not None
+                if not found:
+                    unlabelled.append(file["filename"])
         return {
             "labelled_files": labelled,
-            "total_files": len(metadata["files"]),
+            "total_files": len(files),
             "columns": sorted({column for row in labels.values() for column in row}),
-            "unlabelled": [i["filename"] for i in metadata["files"] if not i["labels"]][:20],
+            "unlabelled": unlabelled[:20],
             "unmatched_rows": sorted(unused)[:20],
         }
 
     def get_dataset_files_as_csv_format(self, dataset_name: str) -> List[Dict[str, str]]:
         """Get dataset files in the same format as global datasets (for compatibility)"""
-        metadata = self.get_dataset_metadata(dataset_name)
-        if not metadata:
+        dataset_id = self._dataset_id(dataset_name)
+        if dataset_id is None:
             return []
-        
-        csv_format_files = []
-        for file_info in metadata["files"]:
-            csv_format_files.append({
-                **file_info.get("labels", {}),
-                "filename": file_info["filename"],
-                "duration": str(file_info["duration"]),
-                "sample_rate": str(file_info.get("sample_rate", 0)),
-                "size": str(file_info["size"]),
-                "uploaded_at": file_info["uploaded_at"]
-            })
-        
-        return csv_format_files
+        return [{
+            **file["labels"],
+            "filename": file["filename"],
+            "duration": str(file["duration"]),
+            "sample_rate": str(file["sample_rate"]),
+            "size": str(file["size"]),
+            "uploaded_at": file["uploaded_at"],
+        } for file in self._files(dataset_id)]
+
+
+def _insert_file(db, dataset_id: int, info: Dict) -> None:
+    db.execute(
+        """INSERT INTO dataset_files
+           (dataset_id, filename, original_filename, duration, sample_rate, size, uploaded_at, labels)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+        (dataset_id, info["filename"], info["original_filename"], info["duration"], info["sample_rate"],
+         info["size"], info["uploaded_at"], json.dumps(info["labels"])))
+
+
+def import_json_datasets() -> int:
+    """Takes over datasets of earlier versions, which described each one in a JSON file."""
+    imported = 0
+    for path in SESSIONS_BASE_DIR.glob("*/datasets/*/dataset_metadata.json"):
+        sid = path.parents[2].name
+        if not is_valid_sid(sid):
+            continue
+        try:
+            old = json.loads(path.read_text())
+            with database().transaction() as db:
+                dataset_id = db.execute("INSERT INTO datasets (sid, name, created_at) VALUES (?, ?, ?)",
+                                        (sid, path.parent.name, old["created_at"])).lastrowid
+                for info in old["files"]:
+                    _insert_file(db, dataset_id, {"sample_rate": 0, "labels": {}, **info})
+            path.unlink()
+            imported += 1
+        except (OSError, ValueError, KeyError, TypeError, sqlite3.IntegrityError) as e:
+            logger.warning("Could not take over a dataset of an earlier version: %s", e)
+    return imported
 
 
 def get_custom_dataset_manager(session_id: str) -> CustomDatasetManager:
@@ -275,20 +264,23 @@ def get_custom_dataset_manager(session_id: str) -> CustomDatasetManager:
     return CustomDatasetManager(session_id)
 
 
+def forget_session_datasets(session_id: str) -> None:
+    """Removes the records of a session's datasets, whose files are deleted separately."""
+    database().execute("DELETE FROM datasets WHERE sid = ?", (session_id,))
+
+
 def cleanup_session_datasets(session_id: str) -> bool:
-    """Clean up all datasets for a session (called when session expires)"""
+    """Deletes all datasets of a session"""
     if not is_valid_sid(session_id):
         return False
+    forget_session_datasets(session_id)
     session_dir = SESSIONS_BASE_DIR / session_id
-    
     if not session_dir.exists():
         return True
-    
     try:
         shutil.rmtree(session_dir)
-        logger.info("Cleaned up session datasets")
         return True
-    except Exception as e:
+    except OSError as e:
         logger.error(f"Could not clean up session datasets: {e}")
         return False
 

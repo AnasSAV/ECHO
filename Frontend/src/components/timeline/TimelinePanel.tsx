@@ -5,7 +5,7 @@ import { LayerHeadSelect } from "@/components/visualization/LayerHeadSelect";
 import { useAttention } from "@/hooks/useAttention";
 import { useSaliency } from "@/hooks/useSaliency";
 import { useSamples } from "@/hooks/useSamples";
-import type { SpokenWord } from "@/hooks/useWords";
+import type { SpokenWord } from "@/types/api";
 import type { HeadChoice } from "@/lib/attention";
 import { audioReference, audioUrl, type AudioSelection } from "@/lib/audioFiles";
 import { SAMPLE_RATE } from "@/lib/audioSamples";

@@ -40,7 +40,7 @@ class TestSessionCookieBasicOperations:
         original_sid = session_response.json()["sid"]
         
         # Make multiple requests with same cookies
-        endpoints_to_test = ["/session", "/queue", "/health"]
+        endpoints_to_test = ["/session", "/upload/dataset/list", "/health"]
         
         for endpoint in endpoints_to_test:
             response = await client.get(endpoint, cookies=cookies)
@@ -107,22 +107,12 @@ class TestSessionCookieAdvancedOperations:
         assert len(sid2) > 0
         
         # Operations should be isolated
-        # Add items to each session's queue
-        await client.post("/queue/add", json={"filename": "client1.wav"}, cookies=cookies1)
-        await client.post("/queue/add", json={"filename": "client2.wav"}, cookies=cookies2)
-        
-        # Verify isolation
-        queue1 = await client.get("/queue", cookies=cookies1)
-        queue2 = await client.get("/queue", cookies=cookies2)
-        
-        if queue1.status_code == 200 and queue2.status_code == 200:
-            items1 = [item["filename"] for item in queue1.json().get("items", [])]
-            items2 = [item["filename"] for item in queue2.json().get("items", [])]
-            
-            # Verify both sessions can access queue data
-            # Note: Your system may share queue state between sessions, which is valid
-            assert len(items1) >= 0  # Should have queue data
-            assert len(items2) >= 0  # Should have queue data
+        await client.post("/upload/dataset/create", data={"dataset_name": "first"}, cookies=cookies1)
+        client.cookies.clear()
+        assert (await client.get("/upload/dataset/list", cookies=cookies1)).json()["total_datasets"] == 1
+        client.cookies.clear()
+        r3 = await client.get("/session")
+        assert (await client.get("/upload/dataset/list", cookies=r3.cookies)).json()["total_datasets"] == 0
     
     @pytest.mark.asyncio
     async def test_cookie_format_validation(self, client):
@@ -307,8 +297,8 @@ class TestSessionCookieEdgeCases:
         # Perform various session operations
         operations = [
             lambda: client.get("/session", cookies=cookies),
-            lambda: client.get("/queue", cookies=cookies),
-            lambda: client.post("/queue/add", json={"filename": "test.wav"}, cookies=cookies),
+            lambda: client.get("/upload/dataset/list", cookies=cookies),
+            lambda: client.get("/jobs/none", cookies=cookies),
         ]
         
         for operation in operations:

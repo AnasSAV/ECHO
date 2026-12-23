@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -10,10 +10,11 @@ import { Progress } from "@/components/ui/progress";
 import { UploadButton } from "../audio/UploadButton";
 import { AudioDataTable, type InferenceStatus } from "../audio/AudioDataTable";
 import { toast } from "sonner";
-import { API_BASE, errorMessage, postJson } from "@/lib/api";
+import { getJson, postJson } from "@/lib/api";
 import { predictionToText } from "@/lib/audioFiles";
 import { referenceColumns, rowFilename, rowId, rowValue, type DatasetRow } from "@/lib/datasetRows";
 import { downloadCsv } from "@/lib/exports";
+import { startJob, type JobHandle, type JobStatus as Job } from "@/lib/jobs";
 import { isTranscription } from "@/lib/models";
 import { MicrophoneRecorder } from "../audio/MicrophoneRecorder";
 import type { UploadedFile } from "@/types/api";
@@ -38,22 +39,10 @@ interface AudioDatasetPanelProps {
   reloadKey?: number;
 }
 
-interface BatchCheckResponse {
-  cached_results: Record<string, unknown>;
-  missing_files: string[];
-}
-
 const NO_ROWS: DatasetRow[] = [];
 const NO_UPLOADS: UploadedFile[] = [];
 const NO_PREDICTIONS: Record<string, string> = {};
 const NO_ERRORS: Record<string, number> = {};
-
-async function fetchMetadata(dataset: string, signal?: AbortSignal): Promise<DatasetRow[]> {
-  const response = await fetch(`${API_BASE}/${encodeURIComponent(dataset)}/metadata`, { signal, credentials: 'include' });
-  if (!response.ok) throw new Error(await errorMessage(response));
-  const rows = await response.json();
-  return Array.isArray(rows) ? rows : [];
-}
 
 export const AudioDatasetPanel = ({
   model,
@@ -82,11 +71,12 @@ export const AudioDatasetPanel = ({
   const datasetMetadata = metadata.dataset === dataset ? metadata.rows : NO_ROWS;
   const [inferenceStatus, setInferenceStatus] = useState<Record<string, InferenceStatus>>({});
 
-  // Batch inference state
-  const [currentInferenceIndex, setCurrentInferenceIndex] = useState(0);
-  const [batchInferenceQueue, setBatchInferenceQueue] = useState<DatasetRow[]>([]);
-  const [isPaused, setIsPaused] = useState(false);
+  // The backend predicts the files that have no stored prediction yet, as a job
+  const jobHandle = useRef<JobHandle | null>(null);
+  const [job, setJob] = useState<Pick<Job, "state" | "done" | "total"> | null>(null);
   const [isInferenceComplete, setIsInferenceComplete] = useState(false);
+  // Raising this looks again for files without a prediction
+  const [attempt, setAttempt] = useState(0);
 
   // Follow selections made elsewhere (e.g. in the embedding plot)
   useEffect(() => {
@@ -121,7 +111,7 @@ export const AudioDatasetPanel = ({
   }, [datasetMetadata, uploadedFiles, onFileSelect]);
 
   const loadMetadata = useCallback(async (signal?: AbortSignal) => {
-    const rows = await fetchMetadata(dataset, signal);
+    const rows = await getJson("/{dataset}/metadata", { params: { dataset }, signal });
     if (signal?.aborted) return;
     setMetadata({ dataset, rows });
     onRowsChange?.(rows, dataset);
@@ -149,96 +139,70 @@ export const AudioDatasetPanel = ({
     }
   };
 
-  // For a new model or dataset, show what is cached and queue the rest
+  // For a new model or dataset, show what is known and have the rest predicted
   useEffect(() => {
     setIsInferenceComplete(false);
-    setCurrentInferenceIndex(0);
-    setIsPaused(false);
-    setBatchInferenceQueue([]);
+    setJob(null);
     setInferenceStatus({});
     if (!model || datasetMetadata.length === 0) return;
 
     const controller = new AbortController();
     const { signal } = controller;
-
-    const queueMissingFiles = async () => {
-      let missing = datasetMetadata;
-      try {
-        const { cached_results } = await postJson<BatchCheckResponse>("/inferences/batch-check", {
-          model,
-          dataset,
-          files: datasetMetadata.map(rowFilename),
-        }, signal);
-        if (signal.aborted) return;
-
-        const isCached = (row: DatasetRow) => rowFilename(row) in cached_results;
-        const cached = datasetMetadata.filter(isCached);
-        missing = datasetMetadata.filter(row => !isCached(row));
-        cached.forEach(row => onPredictionUpdate?.(rowId(row), predictionToText(cached_results[rowFilename(row)])));
-        setInferenceStatus(Object.fromEntries(cached.map(row => [rowId(row), 'done' as const])));
-      } catch (error) {
-        if (signal.aborted) return;
-        // Without the cache check, run every file: cached ones come back quickly anyway
-        console.error('Failed to check cached results:', error);
-      }
-
-      if (missing.length === 0) {
-        setIsInferenceComplete(true);
-        onBatchInferenceComplete?.();
-        return;
-      }
-      setBatchInferenceQueue(missing);
-      onBatchInferenceStart?.();
-    };
-    queueMissingFiles();
-
-    return () => controller.abort();
-  }, [model, dataset, datasetMetadata, onPredictionUpdate, onBatchInferenceStart, onBatchInferenceComplete]);
-
-  // Work through the queue one file at a time
-  useEffect(() => {
-    if (batchInferenceQueue.length === 0 || isPaused) return;
-    if (currentInferenceIndex >= batchInferenceQueue.length) {
+    const ids = new Map(datasetMetadata.map(row => [rowFilename(row), rowId(row)]));
+    const complete = () => {
+      setJob(null);
       setIsInferenceComplete(true);
       onBatchInferenceComplete?.();
-      return;
-    }
+    };
 
-    const row = batchInferenceQueue[currentInferenceIndex];
-    const id = rowId(row);
-    const controller = new AbortController();
-    const { signal } = controller;
-
-    const runInference = async () => {
-      setInferenceStatus(prev => ({ ...prev, [id]: 'loading' }));
+    const predictMissing = async () => {
+      let missing = [...ids.keys()];
       try {
-        const prediction = await postJson("/inferences/run", { model, dataset, dataset_file: rowFilename(row) }, signal);
+        const { cached_results } = await postJson("/inferences/batch-check", { model, dataset, files: missing }, signal);
         if (signal.aborted) return;
-        onPredictionUpdate?.(id, predictionToText(prediction));
-        setInferenceStatus(prev => ({ ...prev, [id]: 'done' }));
+        missing = missing.filter(name => !(name in cached_results));
+        for (const [name, prediction] of Object.entries(cached_results)) onPredictionUpdate?.(ids.get(name)!, prediction);
+        setInferenceStatus(Object.fromEntries(Object.keys(cached_results).map(name => [ids.get(name)!, 'done' as const])));
       } catch (error) {
         if (signal.aborted) return;
-        console.error(`Inference failed for ${id}:`, error);
-        setInferenceStatus(prev => ({ ...prev, [id]: 'error' }));
+        // Without the check, ask for every file: known ones are done in no time
+        console.error('Failed to look up the predictions:', error);
       }
-      setCurrentInferenceIndex(prev => prev + 1);
-    };
+      if (missing.length === 0) {
+        complete();
+        return;
+      }
 
-    // The delay leaves room for the user's own requests between files
-    const timeoutId = setTimeout(runInference, 100);
+      onBatchInferenceStart?.();
+      jobHandle.current = startJob({ kind: "predictions", model, dataset, files: missing }, status => {
+        const news: Record<string, InferenceStatus> = {};
+        for (const { filename, prediction, error } of status.outcomes) {
+          const id = ids.get(filename);
+          if (id === undefined) continue;
+          news[id] = error === null ? 'done' : 'error';
+          if (error === null) onPredictionUpdate?.(id, prediction ?? "");
+          else console.error(`Prediction failed for ${filename}: ${error}`);
+        }
+        setInferenceStatus(before => ({ ...before, ...news }));
+        if (status.state === "done") complete();
+        else setJob({ state: status.state, done: status.done, total: status.total });
+      }, error => {
+        console.error("Predicting the dataset failed:", error);
+        toast.error(`Predicting the files failed: ${error.message}`);
+        setJob(before => ({ done: 0, total: missing.length, ...before, state: "cancelled" }));
+      });
+    };
+    predictMissing();
+
     return () => {
-      clearTimeout(timeoutId);
       controller.abort();
+      jobHandle.current?.stop();
+      jobHandle.current = null;
     };
-  }, [batchInferenceQueue, currentInferenceIndex, isPaused, model, dataset, onPredictionUpdate, onBatchInferenceComplete]);
+  }, [model, dataset, datasetMetadata, attempt, onPredictionUpdate, onBatchInferenceStart, onBatchInferenceComplete]);
 
-  const pause = () => {
-    setIsPaused(true);
-    // The file that was being worked on starts again when it continues
-    const current = batchInferenceQueue[currentInferenceIndex];
-    if (current) setInferenceStatus(prev => ({ ...prev, [rowId(current)]: 'idle' }));
-  };
-  const isBatchUnfinished = currentInferenceIndex < batchInferenceQueue.length;
+  // A job that another window cancelled can be started again
+  const proceed = () => (job?.state === "cancelled" ? setAttempt(count => count + 1) : jobHandle.current?.resume());
 
   const exportTable = () => {
     const forModel = model ?? "";
@@ -270,7 +234,7 @@ export const AudioDatasetPanel = ({
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
             {uploadedFiles.length > 0 && <Badge variant="outline" className="bg-muted">{uploadedFiles.length} uploaded</Badge>}
-            {!isBatchUnfinished && (batchInferenceStatus === 'done' || isInferenceComplete) && (
+            {!job && (batchInferenceStatus === 'done' || isInferenceComplete) && (
               <Badge variant="outline"><Check className="mr-1 h-3 w-3" />Every file predicted</Badge>
             )}
             <UploadButton model={model ?? "whisper-base"} onUploaded={onUploadSuccess} />
@@ -285,16 +249,16 @@ export const AudioDatasetPanel = ({
           </div>
         </div>
 
-        {isBatchUnfinished && (
+        {job && (
           <div className="px-3 pt-2">
-            {isPaused ? (
+            {job.state !== "running" ? (
               <div className="flex items-center gap-2 rounded border border-border bg-muted/40 p-2 text-xs">
-                <span className="whitespace-nowrap">Paused at {currentInferenceIndex} of {batchInferenceQueue.length} files</span>
-                <Progress value={(currentInferenceIndex / batchInferenceQueue.length) * 100} className="h-1.5 flex-1" aria-label="Files predicted" />
-                <Button size="sm" variant="outline" className="h-6" onClick={() => setIsPaused(false)}><Play className="h-3 w-3" />Continue</Button>
+                <span className="whitespace-nowrap">Paused at {job.done} of {job.total} files</span>
+                <Progress value={(job.done / job.total) * 100} className="h-1.5 flex-1" aria-label="Files predicted" />
+                <Button size="sm" variant="outline" className="h-6" onClick={proceed}><Play className="h-3 w-3" />Continue</Button>
               </div>
             ) : (
-              <JobStatus key={`${model} ${dataset}`} label="Predicting the files" done={currentInferenceIndex} total={batchInferenceQueue.length} cancelLabel="Pause" onCancel={pause} />
+              <JobStatus key={`${model} ${dataset}`} label="Predicting the files" done={job.done} total={job.total} cancelLabel="Pause" onCancel={() => jobHandle.current?.pause()} />
             )}
           </div>
         )}

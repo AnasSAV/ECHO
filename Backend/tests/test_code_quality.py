@@ -30,7 +30,7 @@ def test_app_logs_are_emitted():
 
 
 async def test_session_id_is_not_logged(client, monkeypatch):
-    from app.api.routes import inferences
+    from app.services import predictions
 
     records = []
 
@@ -43,7 +43,7 @@ async def test_session_id_is_not_logged(client, monkeypatch):
     old_level = app_logger.level
     app_logger.addHandler(handler)
     app_logger.setLevel(logging.DEBUG)
-    monkeypatch.setitem(inferences.MODEL_FUNCTIONS, "wav2vec2", lambda path: {"predicted_emotion": "neutral"})
+    monkeypatch.setitem(predictions.MODEL_FUNCTIONS, "wav2vec2", lambda path: {"predicted_emotion": "neutral"})
     try:
         sid = (await client.get("/session")).json()["sid"]
         await client.post("/inferences/run", json={
@@ -132,6 +132,7 @@ def test_sweeper_starts_and_stops_with_the_app(monkeypatch):
 async def test_embedding_vectors_are_sent_only_on_request(client, tmp_path, monkeypatch):
     import numpy as np
     from app.api.routes import embeddings
+    from app.services import predictions
     for name in ("a.wav", "b.wav"):
         (tmp_path / name).write_bytes(name.encode())
     monkeypatch.setattr(embeddings, "resolve_file", lambda dataset, name, sid=None: tmp_path / name)
@@ -139,11 +140,11 @@ async def test_embedding_vectors_are_sent_only_on_request(client, tmp_path, monk
     async def fake(model, path):
         return np.arange(8.0) * len(path.name) + (path.name == "a.wav")
 
-    monkeypatch.setattr(embeddings, "get_or_compute_embedding", fake)
+    monkeypatch.setattr(predictions, "embedding", fake)
     body = {"model": "wav2vec2", "dataset": "ravdess", "files": ["a.wav", "b.wav"], "n_components": 2}
     plain = (await client.post("/inferences/embeddings", json=body)).json()
     assert len(plain["reduced_embeddings"]) == 2
-    assert all("embedding" not in e for e in plain["embeddings"])
+    assert all(e["embedding"] is None for e in plain["embeddings"])
     full = (await client.post("/inferences/embeddings", json={**body, "include_vectors": True})).json()
     assert len(full["embeddings"][0]["embedding"]) == 8
 

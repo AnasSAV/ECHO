@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { getJson } from "@/lib/api";
-import { evaluationPath, type Evaluation } from "@/lib/evaluation";
+import type { Evaluation } from "@/lib/evaluation";
 
 /** Results of a model on a dataset; asked for again whenever `version` changes. */
 export function useEvaluation(model: string | null, dataset: string, version: unknown = 0) {
@@ -11,7 +11,7 @@ export function useEvaluation(model: string | null, dataset: string, version: un
   useEffect(() => {
     if (!model || dataset === "custom") return;
     const controller = new AbortController();
-    getJson<Evaluation>(evaluationPath(model, dataset), controller.signal)
+    getJson("/evaluation", { query: { model, dataset }, signal: controller.signal })
       .then(evaluation => {
         if (!controller.signal.aborted) setState({ key, evaluation, error: null });
       })

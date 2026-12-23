@@ -20,7 +20,7 @@ from app.main import app
 from app.core import redis as redis_module
 from app.core.limits import BodySizeLimitMiddleware
 from app.core.security import UPLOAD_DIR, is_valid_sid, safe_filename, resolve_upload_path
-from app.services import custom_dataset_service
+from app.services import custom_dataset_service, results
 from app.services.custom_dataset_service import CustomDatasetManager
 
 
@@ -102,7 +102,7 @@ def test_dataset_dir_cannot_escape_session():
             with pytest.raises(ValueError):
                 manager._dataset_dir(bad)
     finally:
-        shutil.rmtree(manager.session_dir, ignore_errors=True)
+        shutil.rmtree(manager.datasets_dir.parent, ignore_errors=True)
 
 
 async def test_delete_dataset_dotdot_does_not_delete_session(client, cleanup_paths):
@@ -113,7 +113,8 @@ async def test_delete_dataset_dotdot_does_not_delete_session(client, cleanup_pat
 
     r = await client.delete("/upload/dataset/%2E%2E")
     assert r.status_code == 404
-    assert (session_dir / "datasets" / "keep" / "dataset_metadata.json").exists()
+    assert (session_dir / "datasets" / "keep").is_dir()
+    assert (await client.get("/upload/dataset/keep/metadata")).status_code == 200
 
 
 async def test_uploaded_filename_is_confined_to_dataset(client, cleanup_paths, tmp_path):
@@ -225,7 +226,7 @@ async def test_results_endpoint_cannot_poison_model_cache(client, other_client):
     key = "whisper-base_0123456789abcdef0123456789abcdef"
     assert (await client.post(f"/results/whisper-base/{key}", json={"prediction": "POISON"})).status_code == 200
 
-    assert await redis_module.get_result("whisper-base", key) is None
+    assert results.get("whisper-base", key) is None
     assert (await client.get(f"/results/whisper-base/{key}")).json()["cached"] is True
     assert (await other_client.get(f"/results/whisper-base/{key}")).json()["cached"] is False
 

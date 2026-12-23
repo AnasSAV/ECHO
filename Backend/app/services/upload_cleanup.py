@@ -1,5 +1,5 @@
 """
-Deletes uploads that no live session owns.
+Deletes uploads that no live session owns, and results that are no longer needed.
 
 Ownership lives in Redis with the session's TTL; the files themselves don't expire.
 Without this sweep every upload and every custom dataset stays on disk forever.
@@ -13,7 +13,8 @@ from pathlib import Path
 from ..core import redis as r
 from ..core.security import UPLOAD_DIR, is_valid_sid
 from ..core.settings import settings
-from .custom_dataset_service import SESSIONS_BASE_DIR
+from . import results
+from .custom_dataset_service import SESSIONS_BASE_DIR, forget_session_datasets
 
 logger = logging.getLogger(__name__)
 
@@ -57,6 +58,7 @@ async def sweep_uploads(upload_dir: Path = UPLOAD_DIR, sessions_dir: Path = SESS
         if not session_dir.is_dir() or not is_valid_sid(session_dir.name):
             continue
         if not await _session_alive(session_dir.name) and _old_enough(session_dir, now):
+            forget_session_datasets(session_dir.name)
             await asyncio.to_thread(shutil.rmtree, session_dir, True)
             removed_sessions += 1
 
@@ -69,6 +71,7 @@ async def sweep_periodically(interval_seconds: int) -> None:
     while True:
         try:
             await sweep_uploads()
+            await asyncio.to_thread(results.prune)
         except Exception:
             logger.exception("Upload sweep failed")
         await asyncio.sleep(interval_seconds)

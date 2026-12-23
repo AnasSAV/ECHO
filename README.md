@@ -54,7 +54,7 @@ ECHO extends the interpretability paradigm to audio models, providing researcher
 * **Audio Processing**: Web Audio API
 * **Backend**: FastAPI + Python 3.11+
 * **Models**: Transformer-based audio models (Whisper, Wav2Vec2)
-* **Storage**: Redis for caching predictions and results
+* **Storage**: SQLite for results, datasets and jobs; Redis for sessions
 
 ## Prerequisites
 
@@ -151,7 +151,7 @@ docker compose up --build              # CPU
 docker compose -f compose.yml -f compose.gpu.yml up --build   # NVIDIA GPU (needs the NVIDIA Container Toolkit)
 ```
 
-nginx serves the page and forwards `/api` to the backend, so everything is on one origin and no CORS setup is needed. Uploads and model weights are kept in Docker volumes.
+nginx serves the page and forwards `/api` to the backend, so everything is on one origin and no CORS setup is needed. Uploads, the database and model weights are kept in Docker volumes.
 
 **Behind HTTPS:** put a TLS-terminating reverse proxy in front of port 8080 and set `COOKIE_SECURE=true`, so the session cookie is only sent over HTTPS. ECHO has no user accounts: anyone who can open the page can use it, so restrict access at the proxy if it shouldn't be public.
 
@@ -159,11 +159,13 @@ nginx serves the page and forwards `/api` to the backend, so everything is on on
 
 ## Configuration
 
-The backend reads these environment variables. With Docker Compose, `COOKIE_SECURE`, `PRELOAD_MODELS`, `EXTRA_MODELS`, `WHISPER_LANGUAGE`, `LOG_LEVEL` and `ECHO_PORT` (default `8080`) can be set in a `.env` file next to `compose.yml`; add others under `environment:` there.
+The backend reads these environment variables. With Docker Compose, `COOKIE_SECURE`, `PRELOAD_MODELS`, `EXTRA_MODELS`, `WHISPER_LANGUAGE`, `LOG_LEVEL`, `MAX_RESULTS_MB` and `ECHO_PORT` (default `8080`) can be set in a `.env` file next to `compose.yml`; add others under `environment:` there.
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `REDIS_URL` | `redis://localhost:6379/0` | Redis used for sessions and cached results |
+| `REDIS_URL` | `redis://localhost:6379/0` | Redis used for sessions and who owns which upload |
+| `DATABASE_PATH` | `storage/echo.db` | SQLite file with results, datasets and jobs; created when missing |
+| `MAX_RESULTS_MB` | `2048` | Size of the stored results above which those unused for longest are deleted |
 | `EXTRA_MODELS` | empty | More models from Hugging Face, see below |
 | `WHISPER_LANGUAGE` | `en` | Language Whisper transcribes in; empty detects it per clip |
 | `EMOTION_TEMPERATURE` | `4.75` | Divides the emotion scores before they become percentages, so confidence matches how often the model is right on new speech; `1` turns it off |
@@ -186,6 +188,33 @@ EXTRA_MODELS="transcription:openai/whisper-small,emotion:superb/hubert-base-supe
 
 A model's id is its repository name without the owner, such as `whisper-small`. Weights are downloaded on first use. Only add models from sources you trust.
 
+## How It Works
+
+**One line of work per model.** Each model computes one thing at a time, in a thread of its own, so the server keeps answering while models work. What someone waits for in front of the screen goes before work on whole datasets. Identical requests that come in together are computed once, and work nobody waits for any more is dropped before it starts.
+
+**Jobs.** Work on many files (predictions, embeddings or audio features of a dataset) is a job of the backend. It goes on when the page is closed or reloaded, can be paused, and is picked up again after a restart:
+
+| Request | Purpose |
+| --- | --- |
+| `POST /jobs` | Start a job with `kind`, `model`, `dataset` and `files`; the same job is joined, not started twice |
+| `GET /jobs/{id}?after=N` | Progress, and the outcomes after the first N |
+| `POST /jobs/{id}/pause`, `/resume` | Hold and continue it |
+| `DELETE /jobs/{id}` | Cancel it |
+
+**Storage.** Results, custom datasets and jobs are in one SQLite file (`DATABASE_PATH`). Results on the built-in datasets stay until `MAX_RESULTS_MB` is reached; those on your own files are deleted 24 hours after they were last used. The file can be deleted while the backend is stopped: results are computed again, but custom datasets are lost.
+
+Run one backend process: the lines of work and the jobs live in it, and each process would load its own copy of the models.
+
+### Types of the API
+
+`Backend/app/api/schemas.py` describes every request and response. The interface's TypeScript types are generated from it, so a change on one side that the other side doesn't know is a type error. After changing a route or a schema:
+
+```bash
+cd Backend && python scripts/export_openapi.py     # writes openapi.json
+cd ../Frontend && npm run types                    # writes src/types/schema.d.ts
+```
+
+CI fails if either file is out of date. While the backend runs, the API can be read and tried at [http://localhost:8000/docs](http://localhost:8000/docs).
 
 ## Project Structure
 
@@ -198,18 +227,20 @@ ECHO/
 │   │   ├── hooks/           # Custom React hooks
 │   │   ├── lib/             # API access and helpers
 │   │   ├── pages/           # Page components
-│   │   └── types/           # Types of the API's responses
+│   │   └── types/           # Types of the API, generated from Backend/openapi.json
 │   ├── Dockerfile
 │   └── nginx.conf           # Serves the build and forwards /api
 │
 ├── Backend/                 # FastAPI backend application
 │   ├── app/
 │   │   ├── api/routes/      # Endpoints, one module per feature
-│   │   ├── core/            # Settings, sessions, security, caching
-│   │   └── services/        # Models, datasets, perturbations, upload cleanup
+│   │   ├── core/            # Settings, sessions, security, database, lines of work
+│   │   └── services/        # Models, results, jobs, datasets, perturbations, upload cleanup
 │   ├── data/                # Sample datasets (not tracked; see scripts/get_datasets.sh)
 │   ├── tests/               # Backend tests
 │   ├── uploads/             # User-uploaded audio files (not tracked)
+│   ├── storage/             # The database (not tracked)
+│   ├── openapi.json         # Description of the API, generated
 │   ├── docker-compose.yml   # Redis only, for development
 │   └── Dockerfile
 │
@@ -226,12 +257,14 @@ ECHO/
 - `npm run build` - Build for production
 - `npm run lint` - Run ESLint
 - `npm run typecheck` - Type-check (TypeScript strict mode)
+- `npm run types` - Generate the API types from `Backend/openapi.json`
 - `npm test` - Run the Vitest component and helper tests
 - `npm run preview` - Preview production build
 
 ### Backend
 - `pytest` - Run backend tests (`pytest -m "not models"` skips the tests that need model weights)
 - `uvicorn app.main:app --reload` - Start the API server in development mode
+- `python scripts/export_openapi.py` - Write the description of the API to `openapi.json`
 
 ## Usage
 

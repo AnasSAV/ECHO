@@ -8,9 +8,12 @@ const file = (filename: string, reference: string, predicted: string) =>
 const evaluation: EmotionEvaluation = {
   model: "wav2vec2", dataset: "crema-d", task: "emotion", dataset_in_training: false,
   total_files: 4, labelled_files: 4, predicted_files: 3,
-  accuracy: 1 / 3, balanced_accuracy: 0.5, mean_confidence: 0.5, most_common_share: 2 / 3, unknown_labels: 0,
-  labels: ["happy", "sad"], confusion: [[1, 1], [1, 0]],
-  per_class: [{ label: "happy", files: 2, recall: 0.5, precision: 0.5 }, { label: "sad", files: 1, recall: 0, precision: 0 }],
+  unknown_labels: 0,
+  scores: {
+    accuracy: 1 / 3, balanced_accuracy: 0.5, mean_confidence: 0.5, most_common_share: 2 / 3,
+    labels: ["happy", "sad"], confusion: [[1, 1], [1, 0]],
+    per_class: [{ label: "happy", files: 2, recall: 0.5, precision: 0.5 }, { label: "sad", files: 1, recall: 0, precision: 0 }],
+  },
   files: [file("a.wav", "happy", "sad"), file("b.wav", "sad", "happy"), file("c.wav", "happy", "happy")],
 };
 const props = { model: "wav2vec2", dataset: "crema-d", evaluation, error: null, onFileSelect: vi.fn() };

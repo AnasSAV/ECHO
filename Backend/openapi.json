@@ -1,0 +1,4277 @@
+{
+ "components": {
+  "schemas": {
+   "AppliedPerturbation": {
+    "properties": {
+     "error": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "params": {
+      "additionalProperties": true,
+      "type": "object"
+     },
+     "status": {
+      "type": "string"
+     },
+     "type": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "type",
+     "params",
+     "status",
+     "error"
+    ],
+    "type": "object"
+   },
+   "AttentionMoment": {
+    "properties": {
+     "attention": {
+      "type": "number"
+     },
+     "time": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "time",
+     "attention"
+    ],
+    "type": "object"
+   },
+   "AttentionPair": {
+    "properties": {
+     "attention_weight": {
+      "type": "number"
+     },
+     "from_index": {
+      "type": "integer"
+     },
+     "from_time": {
+      "maxItems": 2,
+      "minItems": 2,
+      "prefixItems": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "number"
+       }
+      ],
+      "type": "array"
+     },
+     "from_word": {
+      "type": "string"
+     },
+     "to_index": {
+      "type": "integer"
+     },
+     "to_time": {
+      "maxItems": 2,
+      "minItems": 2,
+      "prefixItems": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "number"
+       }
+      ],
+      "type": "array"
+     },
+     "to_word": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "from_word",
+     "to_word",
+     "from_time",
+     "to_time",
+     "attention_weight",
+     "from_index",
+     "to_index"
+    ],
+    "type": "object"
+   },
+   "AudioFeaturesBatch": {
+    "properties": {
+     "aggregate_statistics": {
+      "additionalProperties": {
+       "$ref": "#/components/schemas/FeatureStatistics"
+      },
+      "type": "object"
+     },
+     "feature_categories": {
+      "additionalProperties": {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      "type": "object"
+     },
+     "feature_distributions": {
+      "additionalProperties": {
+       "$ref": "#/components/schemas/FeatureDistribution"
+      },
+      "type": "object"
+     },
+     "individual_analyses": {
+      "items": {
+       "$ref": "#/components/schemas/FileFeatures"
+      },
+      "type": "array"
+     },
+     "model_context": {
+      "type": "string"
+     },
+     "most_common_features": {
+      "items": {
+       "$ref": "#/components/schemas/CommonFeature"
+      },
+      "type": "array"
+     },
+     "summary": {
+      "$ref": "#/components/schemas/AudioFeaturesSummary"
+     }
+    },
+    "required": [
+     "model_context",
+     "individual_analyses",
+     "aggregate_statistics",
+     "feature_distributions",
+     "most_common_features",
+     "feature_categories",
+     "summary"
+    ],
+    "type": "object"
+   },
+   "AudioFeaturesSummary": {
+    "properties": {
+     "avg_duration": {
+      "type": "number"
+     },
+     "avg_tempo": {
+      "type": "number"
+     },
+     "total_features_extracted": {
+      "type": "integer"
+     },
+     "total_files": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "total_files",
+     "total_features_extracted",
+     "avg_duration",
+     "avg_tempo"
+    ],
+    "type": "object"
+   },
+   "AudioRequest": {
+    "description": "A model and the audio it is asked about: an upload, or a file of a dataset.",
+    "properties": {
+     "dataset": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "dataset_file": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "file_path": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "model": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "model"
+    ],
+    "type": "object"
+   },
+   "Body_create_custom_dataset_upload_dataset_create_post": {
+    "properties": {
+     "dataset_name": {
+      "description": "Name for the custom dataset",
+      "type": "string"
+     }
+    },
+    "required": [
+     "dataset_name"
+    ],
+    "type": "object"
+   },
+   "Body_upload_audio_file_upload_post": {
+    "properties": {
+     "file": {
+      "contentMediaType": "application/octet-stream",
+      "format": "binary",
+      "type": "string"
+     },
+     "model": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "file",
+     "model"
+    ],
+    "type": "object"
+   },
+   "Body_upload_files_to_dataset_upload_dataset__dataset_name__files_post": {
+    "properties": {
+     "files": {
+      "description": "Audio files to upload to the dataset",
+      "items": {
+       "contentMediaType": "application/octet-stream",
+       "format": "binary",
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "files"
+    ],
+    "type": "object"
+   },
+   "Body_upload_labels_upload_dataset__dataset_name__labels_post": {
+    "properties": {
+     "file": {
+      "contentMediaType": "application/octet-stream",
+      "description": "CSV with a filename column, and text (transcripts) or emotion",
+      "format": "binary",
+      "type": "string"
+     }
+    },
+    "required": [
+     "file"
+    ],
+    "type": "object"
+   },
+   "ClassResult": {
+    "properties": {
+     "files": {
+      "type": "integer"
+     },
+     "label": {
+      "type": "string"
+     },
+     "precision": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "recall": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "label",
+     "files",
+     "recall",
+     "precision"
+    ],
+    "type": "object"
+   },
+   "CommonFeature": {
+    "properties": {
+     "feature": {
+      "type": "string"
+     },
+     "mean": {
+      "type": "number"
+     },
+     "normalized_mean": {
+      "type": "number"
+     },
+     "prevalence_score": {
+      "type": "number"
+     },
+     "stability_score": {
+      "type": "number"
+     },
+     "std": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "feature",
+     "normalized_mean",
+     "stability_score",
+     "prevalence_score",
+     "mean",
+     "std"
+    ],
+    "type": "object"
+   },
+   "DatasetCreated": {
+    "properties": {
+     "dataset_name": {
+      "type": "string"
+     },
+     "message": {
+      "type": "string"
+     },
+     "metadata": {
+      "$ref": "#/components/schemas/DatasetInfo"
+     },
+     "original_name": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "message",
+     "dataset_name",
+     "original_name",
+     "metadata"
+    ],
+    "type": "object"
+   },
+   "DatasetDeleted": {
+    "properties": {
+     "dataset_name": {
+      "type": "string"
+     },
+     "message": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "message",
+     "dataset_name"
+    ],
+    "type": "object"
+   },
+   "DatasetFile": {
+    "properties": {
+     "duration": {
+      "type": "number"
+     },
+     "filename": {
+      "type": "string"
+     },
+     "labels": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "type": "object"
+     },
+     "original_filename": {
+      "type": "string"
+     },
+     "sample_rate": {
+      "type": "integer"
+     },
+     "size": {
+      "type": "integer"
+     },
+     "uploaded_at": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "filename",
+     "original_filename",
+     "duration",
+     "sample_rate",
+     "size",
+     "uploaded_at",
+     "labels"
+    ],
+    "type": "object"
+   },
+   "DatasetFiles": {
+    "properties": {
+     "dataset_name": {
+      "type": "string"
+     },
+     "files": {
+      "items": {
+       "$ref": "#/components/schemas/DatasetFile"
+      },
+      "type": "array"
+     },
+     "original_name": {
+      "type": "string"
+     },
+     "total_files": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "dataset_name",
+     "original_name",
+     "files",
+     "total_files"
+    ],
+    "type": "object"
+   },
+   "DatasetInfo": {
+    "description": "A dataset of the session.",
+    "properties": {
+     "created_at": {
+      "type": "string"
+     },
+     "dataset_name": {
+      "type": "string"
+     },
+     "files": {
+      "items": {
+       "$ref": "#/components/schemas/DatasetFile"
+      },
+      "type": "array"
+     },
+     "formatted_name": {
+      "description": "What other requests call it: custom:<name>",
+      "type": "string"
+     },
+     "total_files": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "dataset_name",
+     "formatted_name",
+     "created_at",
+     "files",
+     "total_files"
+    ],
+    "type": "object"
+   },
+   "DatasetList": {
+    "properties": {
+     "datasets": {
+      "items": {
+       "$ref": "#/components/schemas/DatasetInfo"
+      },
+      "type": "array"
+     },
+     "total_datasets": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "datasets",
+     "total_datasets"
+    ],
+    "type": "object"
+   },
+   "DatasetUpload": {
+    "properties": {
+     "dataset_metadata": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/DatasetInfo"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "dataset_name": {
+      "type": "string"
+     },
+     "errors": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "message": {
+      "type": "string"
+     },
+     "total_files": {
+      "type": "integer"
+     },
+     "uploaded_files": {
+      "items": {
+       "$ref": "#/components/schemas/DatasetFile"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "message",
+     "dataset_name",
+     "uploaded_files",
+     "total_files",
+     "dataset_metadata",
+     "errors"
+    ],
+    "type": "object"
+   },
+   "DetailedEmotionRequest": {
+    "properties": {
+     "dataset": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "dataset_file": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "file_path": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "include_attention": {
+      "default": true,
+      "type": "boolean"
+     },
+     "model": {
+      "default": "wav2vec2",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "DiffStep": {
+    "properties": {
+     "kind": {
+      "enum": [
+       "equal",
+       "wrong",
+       "missing",
+       "extra"
+      ],
+      "type": "string"
+     },
+     "predicted": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "reference": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "kind",
+     "reference",
+     "predicted"
+    ],
+    "type": "object"
+   },
+   "EmbeddingPoint": {
+    "properties": {
+     "coordinates": {
+      "items": {
+       "type": "number"
+      },
+      "type": "array"
+     },
+     "filename": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "filename",
+     "coordinates"
+    ],
+    "type": "object"
+   },
+   "Embeddings": {
+    "properties": {
+     "dataset": {
+      "type": "string"
+     },
+     "embeddings": {
+      "items": {
+       "$ref": "#/components/schemas/FileEmbedding"
+      },
+      "type": "array"
+     },
+     "length_removed": {
+      "description": "Differences explained by clip length were taken out before reducing",
+      "type": "boolean"
+     },
+     "model": {
+      "type": "string"
+     },
+     "n_components": {
+      "type": "integer"
+     },
+     "original_dimension": {
+      "type": "integer"
+     },
+     "reduced_embeddings": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/components/schemas/EmbeddingPoint"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "reduction_method": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "total_files": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "model",
+     "dataset",
+     "reduction_method",
+     "n_components",
+     "length_removed",
+     "embeddings",
+     "reduced_embeddings",
+     "total_files",
+     "original_dimension"
+    ],
+    "type": "object"
+   },
+   "EmbeddingsRequest": {
+    "properties": {
+     "dataset": {
+      "type": "string"
+     },
+     "files": {
+      "items": {
+       "type": "string"
+      },
+      "minItems": 1,
+      "type": "array"
+     },
+     "include_vectors": {
+      "default": false,
+      "type": "boolean"
+     },
+     "model": {
+      "type": "string"
+     },
+     "n_components": {
+      "default": 3,
+      "maximum": 3.0,
+      "minimum": 1.0,
+      "type": "integer"
+     },
+     "reduction_method": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": "pca",
+      "description": "pca, tsne or umap; null for none"
+     }
+    },
+    "required": [
+     "model",
+     "dataset",
+     "files"
+    ],
+    "type": "object"
+   },
+   "EmotionAttention": {
+    "properties": {
+     "analysed_duration": {
+      "type": "number"
+     },
+     "head": {
+      "type": "integer"
+     },
+     "heads": {
+      "type": "integer"
+     },
+     "layer": {
+      "type": "integer"
+     },
+     "layers": {
+      "type": "integer"
+     },
+     "matrix": {
+      "description": "Rows: the moment that attends; columns: the moment attended to. Rows add up to 1",
+      "items": {
+       "items": {
+        "type": "number"
+       },
+       "type": "array"
+      },
+      "type": "array"
+     },
+     "model": {
+      "type": "string"
+     },
+     "received": {
+      "description": "Average share of the attention that each moment gets",
+      "items": {
+       "type": "number"
+      },
+      "type": "array"
+     },
+     "times": {
+      "description": "Edges of the moments, in seconds: one more than there are moments",
+      "items": {
+       "type": "number"
+      },
+      "type": "array"
+     },
+     "total_duration": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "model",
+     "layer",
+     "head",
+     "layers",
+     "heads",
+     "times",
+     "matrix",
+     "received",
+     "total_duration",
+     "analysed_duration"
+    ],
+    "type": "object"
+   },
+   "EmotionBatch": {
+    "properties": {
+     "emotion_counts": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "type": "object"
+     },
+     "emotion_distribution": {
+      "additionalProperties": {
+       "type": "number"
+      },
+      "description": "Share of the files predicted as each emotion",
+      "type": "object"
+     },
+     "individual_predictions": {
+      "items": {
+       "$ref": "#/components/schemas/FileEmotion"
+      },
+      "type": "array"
+     },
+     "summary": {
+      "$ref": "#/components/schemas/EmotionBatchSummary"
+     }
+    },
+    "required": [
+     "emotion_distribution",
+     "emotion_counts",
+     "individual_predictions",
+     "summary"
+    ],
+    "type": "object"
+   },
+   "EmotionBatchRequest": {
+    "properties": {
+     "dataset": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "filenames": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "model": {
+      "default": "wav2vec2",
+      "type": "string"
+     }
+    },
+    "required": [
+     "filenames"
+    ],
+    "type": "object"
+   },
+   "EmotionBatchSummary": {
+    "properties": {
+     "dominant_count": {
+      "type": "integer"
+     },
+     "dominant_emotion": {
+      "type": "string"
+     },
+     "dominant_percentage": {
+      "type": "number"
+     },
+     "total_files": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "total_files",
+     "dominant_emotion",
+     "dominant_count",
+     "dominant_percentage"
+    ],
+    "type": "object"
+   },
+   "EmotionEvaluation": {
+    "properties": {
+     "dataset": {
+      "type": "string"
+     },
+     "dataset_in_training": {
+      "type": "boolean"
+     },
+     "files": {
+      "items": {
+       "$ref": "#/components/schemas/EmotionResult"
+      },
+      "type": "array"
+     },
+     "labelled_files": {
+      "description": "Files that have a reference to compare with",
+      "type": "integer"
+     },
+     "model": {
+      "type": "string"
+     },
+     "predicted_files": {
+      "description": "Those of them that the model has already predicted",
+      "type": "integer"
+     },
+     "scores": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/EmotionScores"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Null until a file with a reference is predicted"
+     },
+     "task": {
+      "const": "emotion",
+      "type": "string"
+     },
+     "total_files": {
+      "type": "integer"
+     },
+     "unknown_labels": {
+      "description": "Files whose label the model has no class for",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "model",
+     "dataset",
+     "dataset_in_training",
+     "total_files",
+     "labelled_files",
+     "predicted_files",
+     "task",
+     "unknown_labels",
+     "scores",
+     "files"
+    ],
+    "type": "object"
+   },
+   "EmotionPrediction": {
+    "properties": {
+     "attention": {
+      "anyOf": [
+       {
+        "items": {},
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Per layer and head; only if asked for"
+     },
+     "calibrated": {
+      "description": "Probabilities match how often the model is right on new speech",
+      "type": "boolean"
+     },
+     "confidence": {
+      "type": "number"
+     },
+     "dataset_in_training": {
+      "description": "The model was trained on this dataset",
+      "type": "boolean"
+     },
+     "ground_truth_emotion": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The dataset's own label"
+     },
+     "ground_truth_known_to_model": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "False for labels the model has no class for, such as \"calm\""
+     },
+     "is_correct": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "predicted_emotion": {
+      "type": "string"
+     },
+     "probabilities": {
+      "additionalProperties": {
+       "type": "number"
+      },
+      "type": "object"
+     }
+    },
+    "required": [
+     "predicted_emotion",
+     "probabilities",
+     "confidence",
+     "attention",
+     "ground_truth_emotion",
+     "ground_truth_known_to_model",
+     "is_correct",
+     "dataset_in_training",
+     "calibrated"
+    ],
+    "type": "object"
+   },
+   "EmotionResult": {
+    "properties": {
+     "confidence": {
+      "type": "number"
+     },
+     "correct": {
+      "type": "boolean"
+     },
+     "filename": {
+      "type": "string"
+     },
+     "label_probability": {
+      "type": "number"
+     },
+     "predicted": {
+      "type": "string"
+     },
+     "reference": {
+      "description": "The dataset's label, under the model's name for it",
+      "type": "string"
+     }
+    },
+    "required": [
+     "filename",
+     "reference",
+     "predicted",
+     "correct",
+     "confidence",
+     "label_probability"
+    ],
+    "type": "object"
+   },
+   "EmotionScores": {
+    "properties": {
+     "accuracy": {
+      "type": "number"
+     },
+     "balanced_accuracy": {
+      "type": "number"
+     },
+     "confusion": {
+      "description": "Files per label (rows) and prediction (columns)",
+      "items": {
+       "items": {
+        "type": "integer"
+       },
+       "type": "array"
+      },
+      "type": "array"
+     },
+     "labels": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "mean_confidence": {
+      "type": "number"
+     },
+     "most_common_share": {
+      "type": "number"
+     },
+     "per_class": {
+      "items": {
+       "$ref": "#/components/schemas/ClassResult"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "accuracy",
+     "balanced_accuracy",
+     "mean_confidence",
+     "most_common_share",
+     "labels",
+     "confusion",
+     "per_class"
+    ],
+    "type": "object"
+   },
+   "ExplanationCheck": {
+    "properties": {
+     "after": {
+      "type": "string"
+     },
+     "before": {
+      "type": "string"
+     },
+     "important": {
+      "items": {
+       "type": "number"
+      },
+      "type": "array"
+     },
+     "important_drop": {
+      "type": "number"
+     },
+     "method": {
+      "type": "string"
+     },
+     "model": {
+      "type": "string"
+     },
+     "random": {
+      "items": {
+       "type": "number"
+      },
+      "type": "array"
+     },
+     "random_drop": {
+      "type": "number"
+     },
+     "random_high": {
+      "items": {
+       "type": "number"
+      },
+      "type": "array"
+     },
+     "random_low": {
+      "items": {
+       "type": "number"
+      },
+      "type": "array"
+     },
+     "removed": {
+      "description": "Shares of the clip that were silenced",
+      "items": {
+       "type": "number"
+      },
+      "type": "array"
+     },
+     "shown_at": {
+      "type": "number"
+     },
+     "slice_seconds": {
+      "type": "number"
+     },
+     "target": {
+      "type": "string"
+     },
+     "top_slices": {
+      "items": {
+       "type": "integer"
+      },
+      "type": "array"
+     },
+     "verdict": {
+      "enum": [
+       "holds",
+       "weak",
+       "fails",
+       "unclear"
+      ],
+      "type": "string"
+     },
+     "word_index": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "model",
+     "method",
+     "word_index",
+     "removed",
+     "important",
+     "random",
+     "random_low",
+     "random_high",
+     "shown_at",
+     "important_drop",
+     "random_drop",
+     "verdict",
+     "top_slices",
+     "slice_seconds",
+     "target",
+     "before",
+     "after"
+    ],
+    "type": "object"
+   },
+   "FeatureDistribution": {
+    "properties": {
+     "bins": {
+      "items": {
+       "type": "number"
+      },
+      "type": "array"
+     },
+     "histogram": {
+      "items": {
+       "type": "integer"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "histogram",
+     "bins"
+    ],
+    "type": "object"
+   },
+   "FeatureStatistics": {
+    "properties": {
+     "max": {
+      "type": "number"
+     },
+     "mean": {
+      "type": "number"
+     },
+     "median": {
+      "type": "number"
+     },
+     "min": {
+      "type": "number"
+     },
+     "std": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "mean",
+     "std",
+     "min",
+     "max",
+     "median"
+    ],
+    "type": "object"
+   },
+   "FileEmbedding": {
+    "properties": {
+     "embedding": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "number"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Only with include_vectors"
+     },
+     "embedding_dim": {
+      "type": "integer"
+     },
+     "filename": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "filename",
+     "embedding_dim",
+     "embedding"
+    ],
+    "type": "object"
+   },
+   "FileEmotion": {
+    "properties": {
+     "confidence": {
+      "type": "number"
+     },
+     "filename": {
+      "type": "string"
+     },
+     "predicted_emotion": {
+      "type": "string"
+     },
+     "probabilities": {
+      "additionalProperties": {
+       "type": "number"
+      },
+      "type": "object"
+     }
+    },
+    "required": [
+     "filename",
+     "predicted_emotion",
+     "probabilities",
+     "confidence"
+    ],
+    "type": "object"
+   },
+   "FileFeatures": {
+    "properties": {
+     "features": {
+      "additionalProperties": {
+       "type": "number"
+      },
+      "type": "object"
+     },
+     "filename": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "filename",
+     "features"
+    ],
+    "type": "object"
+   },
+   "HeadRequest": {
+    "properties": {
+     "dataset": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "dataset_file": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "file_path": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "head": {
+      "default": 0,
+      "type": "integer"
+     },
+     "layer": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The middle layer unless given"
+     },
+     "model": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "model"
+    ],
+    "type": "object"
+   },
+   "JobOutcome": {
+    "properties": {
+     "error": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "filename": {
+      "type": "string"
+     },
+     "prediction": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Only for predictions"
+     }
+    },
+    "required": [
+     "filename",
+     "prediction",
+     "error"
+    ],
+    "type": "object"
+   },
+   "JobRequest": {
+    "properties": {
+     "dataset": {
+      "type": "string"
+     },
+     "files": {
+      "items": {
+       "type": "string"
+      },
+      "minItems": 1,
+      "type": "array"
+     },
+     "kind": {
+      "enum": [
+       "predictions",
+       "embeddings",
+       "audio-features"
+      ],
+      "type": "string"
+     },
+     "model": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "kind",
+     "model",
+     "dataset",
+     "files"
+    ],
+    "type": "object"
+   },
+   "JobStatus": {
+    "properties": {
+     "dataset": {
+      "type": "string"
+     },
+     "done": {
+      "description": "Files that are finished, including the failed ones",
+      "type": "integer"
+     },
+     "failed": {
+      "type": "integer"
+     },
+     "id": {
+      "type": "string"
+     },
+     "kind": {
+      "enum": [
+       "predictions",
+       "embeddings",
+       "audio-features"
+      ],
+      "type": "string"
+     },
+     "model": {
+      "type": "string"
+     },
+     "outcomes": {
+      "description": "The finished files, without the first `after`",
+      "items": {
+       "$ref": "#/components/schemas/JobOutcome"
+      },
+      "type": "array"
+     },
+     "state": {
+      "enum": [
+       "running",
+       "paused",
+       "done",
+       "cancelled"
+      ],
+      "type": "string"
+     },
+     "total": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "id",
+     "kind",
+     "model",
+     "dataset",
+     "state",
+     "total",
+     "done",
+     "failed",
+     "outcomes"
+    ],
+    "type": "object"
+   },
+   "LabelResult": {
+    "properties": {
+     "columns": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "labelled_files": {
+      "type": "integer"
+     },
+     "total_files": {
+      "type": "integer"
+     },
+     "unlabelled": {
+      "description": "Files that got no label (the first 20)",
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "unmatched_rows": {
+      "description": "Names in the CSV that no file of the dataset has (the first 20)",
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "labelled_files",
+     "total_files",
+     "columns",
+     "unlabelled",
+     "unmatched_rows"
+    ],
+    "type": "object"
+   },
+   "ModelInfo": {
+    "properties": {
+     "built_in": {
+      "type": "boolean"
+     },
+     "id": {
+      "type": "string"
+     },
+     "label": {
+      "type": "string"
+     },
+     "source": {
+      "type": "string"
+     },
+     "task": {
+      "enum": [
+       "transcription",
+       "emotion"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "label",
+     "task",
+     "source",
+     "built_in"
+    ],
+    "type": "object"
+   },
+   "PerturbRequest": {
+    "properties": {
+     "dataset": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "file_path": {
+      "type": "string"
+     },
+     "perturbations": {
+      "items": {
+       "$ref": "#/components/schemas/Perturbation"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "file_path",
+     "perturbations"
+    ],
+    "type": "object"
+   },
+   "PerturbResult": {
+    "properties": {
+     "applied_perturbations": {
+      "items": {
+       "$ref": "#/components/schemas/AppliedPerturbation"
+      },
+      "type": "array"
+     },
+     "duration_ms": {
+      "type": "integer"
+     },
+     "error": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "filename": {
+      "type": "string"
+     },
+     "perturbed_file": {
+      "type": "string"
+     },
+     "sample_rate": {
+      "type": "integer"
+     },
+     "success": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "perturbed_file",
+     "filename",
+     "duration_ms",
+     "sample_rate",
+     "applied_perturbations",
+     "success",
+     "error"
+    ],
+    "type": "object"
+   },
+   "Perturbation": {
+    "properties": {
+     "params": {
+      "additionalProperties": true,
+      "default": {},
+      "type": "object"
+     },
+     "type": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "type"
+    ],
+    "type": "object"
+   },
+   "Robustness": {
+    "properties": {
+     "kind": {
+      "enum": [
+       "noise",
+       "pitch",
+       "speed"
+      ],
+      "type": "string"
+     },
+     "model": {
+      "type": "string"
+     },
+     "points": {
+      "items": {
+       "$ref": "#/components/schemas/RobustnessPoint"
+      },
+      "type": "array"
+     },
+     "reference": {
+      "type": "string"
+     },
+     "reference_is_label": {
+      "description": "False when the clip has no label, so its own prediction for the unchanged clip is the reference",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "model",
+     "kind",
+     "reference",
+     "reference_is_label",
+     "points"
+    ],
+    "type": "object"
+   },
+   "RobustnessPoint": {
+    "properties": {
+     "correct": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "errors": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "level": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Null is the unchanged clip"
+     },
+     "prediction": {
+      "type": "string"
+     },
+     "probability": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "word_error_rate": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "words": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "level",
+     "prediction",
+     "errors",
+     "words",
+     "word_error_rate",
+     "correct",
+     "probability"
+    ],
+    "type": "object"
+   },
+   "RobustnessRequest": {
+    "properties": {
+     "dataset": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "dataset_file": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "file_path": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "kind": {
+      "enum": [
+       "noise",
+       "pitch",
+       "speed"
+      ],
+      "type": "string"
+     },
+     "model": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "model",
+     "kind"
+    ],
+    "type": "object"
+   },
+   "Saliency": {
+    "properties": {
+     "analysed_duration": {
+      "description": "Less than total_duration when the clip is too long to explain whole",
+      "type": "number"
+     },
+     "emotion": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "method": {
+      "type": "string"
+     },
+     "model": {
+      "type": "string"
+     },
+     "segments": {
+      "items": {
+       "$ref": "#/components/schemas/SaliencySegment"
+      },
+      "type": "array"
+     },
+     "series": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "number"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "target": {
+      "description": "What the scores explain, e.g. \"the transcript\"",
+      "type": "string"
+     },
+     "total_duration": {
+      "type": "number"
+     },
+     "word_index": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "words": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/components/schemas/Word"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Whisper's transcript, to choose word_index from"
+     }
+    },
+    "required": [
+     "model",
+     "method",
+     "segments",
+     "total_duration",
+     "analysed_duration",
+     "target",
+     "emotion",
+     "words",
+     "word_index",
+     "series"
+    ],
+    "type": "object"
+   },
+   "SaliencyRequest": {
+    "properties": {
+     "dataset": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "dataset_file": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "file_path": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "method": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The first one the model offers unless given"
+     },
+     "model": {
+      "type": "string"
+     },
+     "no_cache": {
+      "default": false,
+      "description": "Compute it again even if it is known",
+      "type": "boolean"
+     },
+     "word_index": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Whisper: explain one word instead of the whole transcript"
+     }
+    },
+    "required": [
+     "model"
+    ],
+    "type": "object"
+   },
+   "SaliencySegment": {
+    "properties": {
+     "end_time": {
+      "type": "number"
+     },
+     "intensity": {
+      "description": "0 to 1, relative to the strongest segment",
+      "type": "number"
+     },
+     "saliency": {
+      "description": "Below 0: works against the output",
+      "type": "number"
+     },
+     "start_time": {
+      "type": "number"
+     },
+     "word": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "start_time",
+     "end_time",
+     "saliency",
+     "intensity",
+     "word"
+    ],
+    "type": "object"
+   },
+   "SingleEmbedding": {
+    "properties": {
+     "embedding": {
+      "items": {
+       "type": "number"
+      },
+      "type": "array"
+     },
+     "embedding_dim": {
+      "type": "integer"
+     },
+     "file_path": {
+      "type": "string"
+     },
+     "model": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "model",
+     "file_path",
+     "embedding",
+     "embedding_dim"
+    ],
+    "type": "object"
+   },
+   "StoredPredictions": {
+    "properties": {
+     "cache_hit_rate": {
+      "type": "number"
+     },
+     "cached_results": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "type": "object"
+     },
+     "missing_files": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "cached_results",
+     "missing_files",
+     "cache_hit_rate"
+    ],
+    "type": "object"
+   },
+   "StoredPredictionsRequest": {
+    "properties": {
+     "dataset": {
+      "type": "string"
+     },
+     "files": {
+      "default": [],
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "model": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "model",
+     "dataset"
+    ],
+    "type": "object"
+   },
+   "Term": {
+    "properties": {
+     "count": {
+      "type": "integer"
+     },
+     "percentage": {
+      "type": "number"
+     },
+     "term": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "term",
+     "count",
+     "percentage"
+    ],
+    "type": "object"
+   },
+   "Transcript": {
+    "properties": {
+     "filename": {
+      "type": "string"
+     },
+     "transcript": {
+      "type": "string"
+     },
+     "word_count": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "filename",
+     "transcript",
+     "word_count"
+    ],
+    "type": "object"
+   },
+   "TranscriptBatch": {
+    "properties": {
+     "common_terms": {
+      "items": {
+       "$ref": "#/components/schemas/Term"
+      },
+      "type": "array"
+     },
+     "individual_transcripts": {
+      "items": {
+       "$ref": "#/components/schemas/Transcript"
+      },
+      "type": "array"
+     },
+     "summary": {
+      "$ref": "#/components/schemas/TranscriptBatchSummary"
+     }
+    },
+    "required": [
+     "common_terms",
+     "individual_transcripts",
+     "summary"
+    ],
+    "type": "object"
+   },
+   "TranscriptBatchRequest": {
+    "properties": {
+     "dataset": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "filenames": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "model": {
+      "default": "whisper-base",
+      "type": "string"
+     }
+    },
+    "required": [
+     "filenames"
+    ],
+    "type": "object"
+   },
+   "TranscriptBatchSummary": {
+    "properties": {
+     "avg_words_per_file": {
+      "type": "number"
+     },
+     "total_files": {
+      "type": "integer"
+     },
+     "total_words": {
+      "type": "integer"
+     },
+     "unique_words": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "total_files",
+     "total_words",
+     "unique_words",
+     "avg_words_per_file"
+    ],
+    "type": "object"
+   },
+   "TranscriptEvaluation": {
+    "properties": {
+     "dataset": {
+      "type": "string"
+     },
+     "dataset_in_training": {
+      "type": "boolean"
+     },
+     "files": {
+      "items": {
+       "$ref": "#/components/schemas/TranscriptResult"
+      },
+      "type": "array"
+     },
+     "labelled_files": {
+      "description": "Files that have a reference to compare with",
+      "type": "integer"
+     },
+     "model": {
+      "type": "string"
+     },
+     "predicted_files": {
+      "description": "Those of them that the model has already predicted",
+      "type": "integer"
+     },
+     "scores": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/TranscriptScores"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Null until a file with a reference is predicted"
+     },
+     "task": {
+      "const": "transcription",
+      "type": "string"
+     },
+     "total_files": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "model",
+     "dataset",
+     "dataset_in_training",
+     "total_files",
+     "labelled_files",
+     "predicted_files",
+     "task",
+     "scores",
+     "files"
+    ],
+    "type": "object"
+   },
+   "TranscriptPrediction": {
+    "description": "The measures are null when there is no reference transcript to compare with.",
+    "properties": {
+     "accuracy_percentage": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "character_error_rate": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "character_similarity": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "diff": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/components/schemas/DiffStep"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Word by word comparison with the reference"
+     },
+     "exact_match": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "extra_words": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "ground_truth": {
+      "type": "string"
+     },
+     "levenshtein_distance": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "missing_words": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "predicted_transcript": {
+      "type": "string"
+     },
+     "word_count_predicted": {
+      "type": "integer"
+     },
+     "word_count_truth": {
+      "type": "integer"
+     },
+     "word_error_rate": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "wrong_words": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "predicted_transcript",
+     "ground_truth",
+     "accuracy_percentage",
+     "word_error_rate",
+     "character_error_rate",
+     "levenshtein_distance",
+     "exact_match",
+     "character_similarity",
+     "word_count_predicted",
+     "word_count_truth",
+     "wrong_words",
+     "missing_words",
+     "extra_words",
+     "diff"
+    ],
+    "type": "object"
+   },
+   "TranscriptResult": {
+    "properties": {
+     "extra_words": {
+      "type": "integer"
+     },
+     "filename": {
+      "type": "string"
+     },
+     "missing_words": {
+      "type": "integer"
+     },
+     "predicted": {
+      "type": "string"
+     },
+     "reference": {
+      "type": "string"
+     },
+     "word_error_rate": {
+      "type": "number"
+     },
+     "words": {
+      "type": "integer"
+     },
+     "wrong_words": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "filename",
+     "reference",
+     "predicted",
+     "word_error_rate",
+     "words",
+     "wrong_words",
+     "missing_words",
+     "extra_words"
+    ],
+    "type": "object"
+   },
+   "TranscriptScores": {
+    "properties": {
+     "exact_match_rate": {
+      "type": "number"
+     },
+     "extra_words": {
+      "type": "integer"
+     },
+     "median_word_error_rate": {
+      "type": "number"
+     },
+     "missing_words": {
+      "type": "integer"
+     },
+     "word_error_rate": {
+      "type": "number"
+     },
+     "words": {
+      "type": "integer"
+     },
+     "wrong_words": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "word_error_rate",
+     "median_word_error_rate",
+     "exact_match_rate",
+     "words",
+     "wrong_words",
+     "missing_words",
+     "extra_words"
+    ],
+    "type": "object"
+   },
+   "TranscriptWords": {
+    "properties": {
+     "analysed_duration": {
+      "type": "number"
+     },
+     "text": {
+      "type": "string"
+     },
+     "total_duration": {
+      "type": "number"
+     },
+     "words": {
+      "items": {
+       "$ref": "#/components/schemas/Word"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "text",
+     "words",
+     "total_duration",
+     "analysed_duration"
+    ],
+    "type": "object"
+   },
+   "UploadResult": {
+    "properties": {
+     "duration": {
+      "type": "number"
+     },
+     "file_id": {
+      "type": "string"
+     },
+     "file_path": {
+      "type": "string"
+     },
+     "filename": {
+      "type": "string"
+     },
+     "message": {
+      "type": "string"
+     },
+     "prediction": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Null if the model failed on it"
+     },
+     "sample_rate": {
+      "type": "integer"
+     },
+     "size": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "message",
+     "filename",
+     "file_path",
+     "file_id",
+     "duration",
+     "sample_rate",
+     "size",
+     "prediction"
+    ],
+    "type": "object"
+   },
+   "WhisperAttention": {
+    "properties": {
+     "analysed_duration": {
+      "description": "Less than total_duration when the clip is longer than Whisper's 30 s window",
+      "type": "number"
+     },
+     "attention_in_clip": {
+      "description": "Share of the attention that falls inside the clip, not on padding",
+      "type": "number"
+     },
+     "attention_pairs": {
+      "items": {
+       "$ref": "#/components/schemas/AttentionPair"
+      },
+      "type": "array"
+     },
+     "head": {
+      "type": "integer"
+     },
+     "heads": {
+      "type": "integer"
+     },
+     "layer": {
+      "type": "integer"
+     },
+     "layers": {
+      "description": "Size of the model's decoder",
+      "type": "integer"
+     },
+     "model": {
+      "type": "string"
+     },
+     "sequence_length": {
+      "type": "integer"
+     },
+     "start_token_attention": {
+      "description": "Per word, the share of its attention that goes to the start tokens instead of to words",
+      "items": {
+       "type": "number"
+      },
+      "type": "array"
+     },
+     "text": {
+      "type": "string"
+     },
+     "timestamp_attention": {
+      "description": "Where in the audio the head listens",
+      "items": {
+       "$ref": "#/components/schemas/AttentionMoment"
+      },
+      "type": "array"
+     },
+     "total_duration": {
+      "type": "number"
+     },
+     "word_chunks": {
+      "items": {
+       "$ref": "#/components/schemas/Word"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "model",
+     "layer",
+     "head",
+     "layers",
+     "heads",
+     "text",
+     "attention_pairs",
+     "start_token_attention",
+     "timestamp_attention",
+     "attention_in_clip",
+     "total_duration",
+     "analysed_duration",
+     "sequence_length",
+     "word_chunks"
+    ],
+    "type": "object"
+   },
+   "Word": {
+    "properties": {
+     "text": {
+      "type": "string"
+     },
+     "timestamp": {
+      "maxItems": 2,
+      "minItems": 2,
+      "prefixItems": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "number"
+       }
+      ],
+      "type": "array"
+     }
+    },
+    "required": [
+     "text",
+     "timestamp"
+    ],
+    "type": "object"
+   }
+  }
+ },
+ "info": {
+  "title": "ECHO API",
+  "version": "0.1.0"
+ },
+ "openapi": "3.1.0",
+ "paths": {
+  "/evaluation": {
+   "get": {
+    "description": "Results of a model on a dataset, from the predictions made so far (`predicted_files` of\n`labelled_files`). Nothing is predicted here: the file table works through the dataset.",
+    "operationId": "evaluate_dataset_evaluation_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "model",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "dataset",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "discriminator": {
+          "mapping": {
+           "emotion": "#/components/schemas/EmotionEvaluation",
+           "transcription": "#/components/schemas/TranscriptEvaluation"
+          },
+          "propertyName": "task"
+         },
+         "oneOf": [
+          {
+           "$ref": "#/components/schemas/TranscriptEvaluation"
+          },
+          {
+           "$ref": "#/components/schemas/EmotionEvaluation"
+          }
+         ]
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Evaluate Dataset",
+    "tags": [
+     "Evaluation"
+    ]
+   }
+  },
+  "/health": {
+   "get": {
+    "operationId": "health_health_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Health",
+    "tags": [
+     "Health"
+    ]
+   }
+  },
+  "/inferences/attention-pairs": {
+   "post": {
+    "description": "Attention of one decoder head: between words, and over the audio",
+    "operationId": "extract_attention_pairs_inferences_attention_pairs_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/HeadRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/WhisperAttention"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Extract Attention Pairs",
+    "tags": [
+     "Inferences"
+    ]
+   }
+  },
+  "/inferences/audio-frequency-batch": {
+   "post": {
+    "description": "Spectral, energy and tempo features of several files, and which of them stand out",
+    "operationId": "batch_audio_frequency_analysis_inferences_audio_frequency_batch_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TranscriptBatchRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AudioFeaturesBatch"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Batch Audio Frequency Analysis",
+    "tags": [
+     "Inferences"
+    ]
+   }
+  },
+  "/inferences/batch-check": {
+   "post": {
+    "description": "The predictions of a dataset's files that are already known",
+    "operationId": "check_stored_predictions_inferences_batch_check_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/StoredPredictionsRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/StoredPredictions"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Check Stored Predictions",
+    "tags": [
+     "Inferences"
+    ]
+   }
+  },
+  "/inferences/embeddings": {
+   "post": {
+    "description": "Embeddings of several files, reduced to a few dimensions unless reduction_method is null",
+    "operationId": "extract_embeddings_endpoint_inferences_embeddings_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/EmbeddingsRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Embeddings"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Extract Embeddings Endpoint",
+    "tags": [
+     "Inferences"
+    ]
+   }
+  },
+  "/inferences/embeddings/single": {
+   "post": {
+    "description": "The embedding of one file",
+    "operationId": "extract_single_embedding_endpoint_inferences_embeddings_single_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AudioRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SingleEmbedding"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Extract Single Embedding Endpoint",
+    "tags": [
+     "Inferences"
+    ]
+   }
+  },
+  "/inferences/emotion-attention": {
+   "post": {
+    "description": "Attention of one head of an emotion model between the moments of a clip",
+    "operationId": "get_emotion_attention_inferences_emotion_attention_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/HeadRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/EmotionAttention"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Get Emotion Attention",
+    "tags": [
+     "Inferences"
+    ]
+   }
+  },
+  "/inferences/run": {
+   "post": {
+    "description": "The transcript or the emotion of one file",
+    "operationId": "run_inference_endpoint_inferences_run_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AudioRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Run Inference Endpoint",
+    "tags": [
+     "Inferences"
+    ]
+   }
+  },
+  "/inferences/wav2vec2-batch": {
+   "post": {
+    "description": "Emotions of several files, and how often each was predicted",
+    "operationId": "batch_wav2vec2_prediction_inferences_wav2vec2_batch_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/EmotionBatchRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/EmotionBatch"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Batch Wav2Vec2 Prediction",
+    "tags": [
+     "Inferences"
+    ]
+   }
+  },
+  "/inferences/wav2vec2-detailed": {
+   "post": {
+    "description": "An emotion model's probabilities for a file, and the dataset's own label if there is one",
+    "operationId": "get_wav2vec2_detailed_prediction_inferences_wav2vec2_detailed_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DetailedEmotionRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/EmotionPrediction"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Get Wav2Vec2 Detailed Prediction",
+    "tags": [
+     "Inferences"
+    ]
+   }
+  },
+  "/inferences/whisper-accuracy": {
+   "post": {
+    "description": "Transcript of a file, compared with the dataset's own when there is one",
+    "operationId": "get_whisper_accuracy_inferences_whisper_accuracy_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AudioRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TranscriptPrediction"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Get Whisper Accuracy",
+    "tags": [
+     "Inferences"
+    ]
+   }
+  },
+  "/inferences/whisper-attention": {
+   "post": {
+    "description": "Whisper transcript, word times, and decoder self-attention of every layer and head",
+    "operationId": "get_whisper_with_attention_inferences_whisper_attention_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AudioRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Get Whisper With Attention",
+    "tags": [
+     "Inferences"
+    ]
+   }
+  },
+  "/inferences/whisper-batch": {
+   "post": {
+    "description": "Transcripts of several files, and the words that are most common in them",
+    "operationId": "batch_whisper_analysis_inferences_whisper_batch_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TranscriptBatchRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TranscriptBatch"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Batch Whisper Analysis",
+    "tags": [
+     "Inferences"
+    ]
+   }
+  },
+  "/inferences/whisper-words": {
+   "post": {
+    "description": "The words of Whisper's transcript, and when each was spoken",
+    "operationId": "whisper_words_inferences_whisper_words_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AudioRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TranscriptWords"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Whisper Words",
+    "tags": [
+     "Inferences"
+    ]
+   }
+  },
+  "/jobs": {
+   "post": {
+    "description": "Works through files of a dataset and stores the results. If the session has an unfinished job\nfor the same files, the answer is that one.",
+    "operationId": "start_job_jobs_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/JobRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/JobStatus"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Start Job",
+    "tags": [
+     "Jobs"
+    ]
+   }
+  },
+  "/jobs/{job_id}": {
+   "delete": {
+    "description": "Stops a job. What it has done is kept.",
+    "operationId": "cancel_job_jobs__job_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "job_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/JobStatus"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Cancel Job",
+    "tags": [
+     "Jobs"
+    ]
+   },
+   "get": {
+    "description": "How far a job is. `after`: how many outcomes the caller already has.",
+    "operationId": "job_status_jobs__job_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "job_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "after",
+      "required": false,
+      "schema": {
+       "default": 0,
+       "minimum": 0,
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/JobStatus"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Job Status",
+    "tags": [
+     "Jobs"
+    ]
+   }
+  },
+  "/jobs/{job_id}/pause": {
+   "post": {
+    "operationId": "pause_job_jobs__job_id__pause_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "job_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/JobStatus"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Pause Job",
+    "tags": [
+     "Jobs"
+    ]
+   }
+  },
+  "/jobs/{job_id}/resume": {
+   "post": {
+    "operationId": "resume_job_jobs__job_id__resume_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "job_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/JobStatus"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Resume Job",
+    "tags": [
+     "Jobs"
+    ]
+   }
+  },
+  "/models": {
+   "get": {
+    "description": "The models that can be chosen, and what each of them does",
+    "operationId": "list_models_models_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/ModelInfo"
+         },
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "List Models",
+    "tags": [
+     "Inferences"
+    ]
+   }
+  },
+  "/perturb": {
+   "post": {
+    "description": "Apply multiple perturbations to the given audio file and save the result.",
+    "operationId": "apply_perturbations_perturb_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PerturbRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PerturbResult"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Apply Perturbations",
+    "tags": [
+     "Perturbations"
+    ]
+   }
+  },
+  "/results/{model}/{h}": {
+   "get": {
+    "operationId": "results_get_results__model___h__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "model",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "h",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Results Get",
+    "tags": [
+     "Results"
+    ]
+   },
+   "post": {
+    "operationId": "results_put_results__model___h__post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "model",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "h",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "additionalProperties": true,
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Results Put",
+    "tags": [
+     "Results"
+    ]
+   }
+  },
+  "/robustness": {
+   "post": {
+    "description": "Predictions for a file as noise, pitch or speed changes step by step",
+    "operationId": "robustness_curve_robustness_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RobustnessRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Robustness"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Robustness Curve",
+    "tags": [
+     "Evaluation"
+    ]
+   }
+  },
+  "/saliency/check": {
+   "post": {
+    "description": "Test an explanation: silence what it calls important, and compare with silencing at random",
+    "operationId": "check_explanation_endpoint_saliency_check_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SaliencyRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ExplanationCheck"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Check Explanation Endpoint",
+    "tags": [
+     "Saliency"
+    ]
+   }
+  },
+  "/saliency/generate": {
+   "post": {
+    "operationId": "generate_saliency_endpoint_saliency_generate_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SaliencyRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Saliency"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Generate Saliency Endpoint",
+    "tags": [
+     "Saliency"
+    ]
+   }
+  },
+  "/saliency/{method}/{model}/{file_id}": {
+   "get": {
+    "description": "The saliency of an uploaded file, if it was generated before.",
+    "operationId": "get_saliency_saliency__method___model___file_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "method",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "model",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "file_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Saliency"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Get Saliency",
+    "tags": [
+     "Saliency"
+    ]
+   }
+  },
+  "/session": {
+   "get": {
+    "operationId": "session_info_session_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Session Info",
+    "tags": [
+     "Session"
+    ]
+   }
+  },
+  "/upload": {
+   "post": {
+    "description": "Upload an audio file and return the file path for processing",
+    "operationId": "upload_audio_file_upload_post",
+    "requestBody": {
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_upload_audio_file_upload_post"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/UploadResult"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Upload Audio File",
+    "tags": [
+     "Upload"
+    ]
+   }
+  },
+  "/upload/dataset/cleanup": {
+   "post": {
+    "description": "Clean up all datasets for the current session (for testing/debugging)",
+    "operationId": "cleanup_session_upload_dataset_cleanup_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Cleanup Session",
+    "tags": [
+     "Dataset Management"
+    ]
+   }
+  },
+  "/upload/dataset/create": {
+   "post": {
+    "description": "Create a new custom dataset in the current session",
+    "operationId": "create_custom_dataset_upload_dataset_create_post",
+    "requestBody": {
+     "content": {
+      "application/x-www-form-urlencoded": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_create_custom_dataset_upload_dataset_create_post"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DatasetCreated"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Create Custom Dataset",
+    "tags": [
+     "Dataset Management"
+    ]
+   }
+  },
+  "/upload/dataset/list": {
+   "get": {
+    "description": "List all custom datasets in the current session",
+    "operationId": "list_custom_datasets_upload_dataset_list_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DatasetList"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "List Custom Datasets",
+    "tags": [
+     "Dataset Management"
+    ]
+   }
+  },
+  "/upload/dataset/{dataset_name}": {
+   "delete": {
+    "description": "Delete a custom dataset and all its files",
+    "operationId": "delete_custom_dataset_upload_dataset__dataset_name__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "dataset_name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DatasetDeleted"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Delete Custom Dataset",
+    "tags": [
+     "Dataset Management"
+    ]
+   }
+  },
+  "/upload/dataset/{dataset_name}/files": {
+   "get": {
+    "description": "List all files in a specific custom dataset",
+    "operationId": "list_dataset_files_upload_dataset__dataset_name__files_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "dataset_name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DatasetFiles"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "List Dataset Files",
+    "tags": [
+     "Dataset Management"
+    ]
+   },
+   "post": {
+    "description": "Upload multiple audio files to an existing custom dataset",
+    "operationId": "upload_files_to_dataset_upload_dataset__dataset_name__files_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "dataset_name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_upload_files_to_dataset_upload_dataset__dataset_name__files_post"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DatasetUpload"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Upload Files To Dataset",
+    "tags": [
+     "Dataset Management"
+    ]
+   }
+  },
+  "/upload/dataset/{dataset_name}/files/{filename}": {
+   "get": {
+    "description": "Serve an audio file from a custom dataset",
+    "operationId": "serve_dataset_file_upload_dataset__dataset_name__files__filename__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "dataset_name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "filename",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Serve Dataset File",
+    "tags": [
+     "Dataset Management"
+    ]
+   },
+   "head": {
+    "description": "Serve an audio file from a custom dataset",
+    "operationId": "serve_dataset_file_upload_dataset__dataset_name__files__filename__head",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "dataset_name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "filename",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Serve Dataset File",
+    "tags": [
+     "Dataset Management"
+    ]
+   }
+  },
+  "/upload/dataset/{dataset_name}/labels": {
+   "post": {
+    "description": "Add transcripts or emotions to a custom dataset, so that predictions can be scored",
+    "operationId": "upload_labels_upload_dataset__dataset_name__labels_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "dataset_name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_upload_labels_upload_dataset__dataset_name__labels_post"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LabelResult"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Upload Labels",
+    "tags": [
+     "Dataset Management"
+    ]
+   }
+  },
+  "/upload/dataset/{dataset_name}/metadata": {
+   "get": {
+    "description": "Get metadata for a specific custom dataset",
+    "operationId": "get_dataset_metadata_upload_dataset__dataset_name__metadata_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "dataset_name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DatasetInfo"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Get Dataset Metadata",
+    "tags": [
+     "Dataset Management"
+    ]
+   }
+  },
+  "/upload/file/{file_id}": {
+   "get": {
+    "description": "Serve an uploaded audio file for playback (supports Range requests for seeking)",
+    "operationId": "serve_audio_file_upload_file__file_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "file_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Serve Audio File",
+    "tags": [
+     "Upload"
+    ]
+   },
+   "head": {
+    "description": "Serve an uploaded audio file for playback (supports Range requests for seeking)",
+    "operationId": "serve_audio_file_upload_file__file_id__head",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "file_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Serve Audio File",
+    "tags": [
+     "Upload"
+    ]
+   }
+  },
+  "/upload/list": {
+   "get": {
+    "description": "List the files uploaded by the current session",
+    "operationId": "list_uploaded_files_upload_list_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "List Uploaded Files",
+    "tags": [
+     "Upload"
+    ]
+   }
+  },
+  "/upload/metadata/{file_id}": {
+   "get": {
+    "description": "Get metadata for an uploaded audio file",
+    "operationId": "get_audio_metadata_upload_metadata__file_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "file_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Get Audio Metadata",
+    "tags": [
+     "Upload"
+    ]
+   }
+  },
+  "/upload/test": {
+   "get": {
+    "description": "Test endpoint to verify upload service is working",
+    "operationId": "test_upload_endpoint_upload_test_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Test Upload Endpoint",
+    "tags": [
+     "Upload"
+    ]
+   }
+  },
+  "/upload/{file_id}": {
+   "delete": {
+    "description": "Delete an uploaded file (only the session that uploaded it may delete it)",
+    "operationId": "delete_uploaded_file_upload__file_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "file_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Delete Uploaded File",
+    "tags": [
+     "Upload"
+    ]
+   }
+  },
+  "/{dataset}/file/{file_path}": {
+   "get": {
+    "operationId": "serve_dataset_file__dataset__file__file_path__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "dataset",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "file_path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Serve Dataset File",
+    "tags": [
+     "Datasets"
+    ]
+   },
+   "head": {
+    "operationId": "serve_dataset_file__dataset__file__file_path__head",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "dataset",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "file_path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Serve Dataset File",
+    "tags": [
+     "Datasets"
+    ]
+   }
+  },
+  "/{dataset}/metadata": {
+   "get": {
+    "operationId": "get_dataset_metadata__dataset__metadata_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "dataset",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "additionalProperties": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ]
+          },
+          "type": "object"
+         },
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Get Dataset Metadata",
+    "tags": [
+     "Datasets"
+    ]
+   }
+  }
+ }
+}

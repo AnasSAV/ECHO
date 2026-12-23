@@ -1,68 +1,11 @@
 import { downloadCsv } from "./exports";
-import type { ModelTask } from "./models";
+import type { Schema } from "./api";
 
-export interface TranscriptResult {
-  filename: string;
-  reference: string;
-  predicted: string;
-  word_error_rate: number;
-  words: number;
-  wrong_words: number;
-  missing_words: number;
-  extra_words: number;
-}
-
-export interface EmotionResult {
-  filename: string;
-  /** The dataset's label, under the model's name for it */
-  reference: string;
-  predicted: string;
-  correct: boolean;
-  confidence: number;
-  label_probability: number;
-}
-
-interface EvaluationBase {
-  model: string;
-  dataset: string;
-  dataset_in_training: boolean;
-  total_files: number;
-  /** Files that have a reference to compare with */
-  labelled_files: number;
-  /** Those of them that the model has already predicted */
-  predicted_files: number;
-}
-
-export interface TranscriptEvaluation extends EvaluationBase {
-  task: Extract<ModelTask, "transcription">;
-  files: TranscriptResult[];
-  word_error_rate: number;
-  median_word_error_rate: number;
-  exact_match_rate: number;
-  words: number;
-  wrong_words: number;
-  missing_words: number;
-  extra_words: number;
-}
-
-export interface EmotionEvaluation extends EvaluationBase {
-  task: Extract<ModelTask, "emotion">;
-  files: EmotionResult[];
-  accuracy: number;
-  balanced_accuracy: number;
-  mean_confidence: number;
-  most_common_share: number;
-  unknown_labels: number;
-  labels: string[];
-  confusion: number[][];
-  per_class: { label: string; files: number; recall: number | null; precision: number | null }[];
-}
-
-/** GET /evaluation. Without any scored file, only the counts are there. */
+export type TranscriptResult = Schema["TranscriptResult"];
+export type EmotionResult = Schema["EmotionResult"];
+export type TranscriptEvaluation = Schema["TranscriptEvaluation"];
+export type EmotionEvaluation = Schema["EmotionEvaluation"];
 export type Evaluation = TranscriptEvaluation | EmotionEvaluation;
-
-export const evaluationPath = (model: string, dataset: string) =>
-  `/evaluation?${new URLSearchParams({ model, dataset })}`;
 
 /** Per file name: how wrong the prediction is (0 = right). A word error rate, or 0/1 for emotions. */
 export function errorsByFile(evaluation: Evaluation | null): Record<string, number> {

@@ -1,13 +1,8 @@
-import { getJson } from "./api";
+import { getJson, type Schema } from "./api";
 
-export type ModelTask = "transcription" | "emotion";
-
-/** GET /models */
-export interface ModelInfo {
-  id: string;
-  label: string;
-  task: ModelTask;
-}
+export type ModelTask = Schema["ModelInfo"]["task"];
+/** What the interface needs to know of a model */
+export type ModelInfo = Pick<Schema["ModelInfo"], "id" | "label" | "task">;
 
 // Always there; the server may add more (EXTRA_MODELS)
 let models: ModelInfo[] = [
@@ -18,7 +13,7 @@ let models: ModelInfo[] = [
 
 /** Asks the server which models it has. Done once, before the first render. */
 export async function loadModels(): Promise<void> {
-  const listed = await getJson<ModelInfo[]>("/models");
+  const listed = await getJson("/models");
   if (listed.length > 0) models = listed;
 }
 

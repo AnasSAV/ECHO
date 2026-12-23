@@ -11,12 +11,11 @@ import pytest
 import soundfile as sf
 import torch
 
-from app.core import redis as redis_module
 from app.core.cache_keys import file_fingerprint
 from app.core.file_responses import _parse_range
 from app.core.security import UPLOAD_DIR
 from app.api.routes.saliency import SALIENCY_SCHEMA_VERSION
-from app.services import pertubation_service as ps
+from app.services import pertubation_service as ps, results
 
 SR = 16000
 DATA_DIR = Path(__file__).resolve().parents[1] / "data"
@@ -157,7 +156,7 @@ async def test_saliency_get_finds_results_stored_by_generate(client, uploads):
     payload = {"model": "wav2vec2", "method": "gradcam", "segments": [], "total_duration": 1.0,
                "analysed_duration": 1.0, "target": "the emotion \"happy\""}
     key = f"saliency_{SALIENCY_SCHEMA_VERSION}_wav2vec2_gradcam_{file_fingerprint(src)}"
-    await redis_module.cache_result("saliency", key, payload)
+    results.put("saliency", key, payload, src)
 
     r = await client.get(f"/saliency/gradcam/wav2vec2/{src.name}")
     assert r.status_code == 200 and r.json()["total_duration"] == 1.0

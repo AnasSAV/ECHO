@@ -22,9 +22,12 @@ export const JobStatus = ({ label, done, total, onCancel, cancelLabel = "Cancel"
     const timer = setInterval(() => setSeconds((Date.now() - started) / 1000), 500);
     return () => clearInterval(timer);
   }, []);
-  const [doneBefore] = useState(done ?? 0);
+  // Judged from the first step on: before it, the model may have to be loaded
+  const [atStart] = useState(done ?? 0);
+  const [first, setFirst] = useState<{ done: number; seconds: number } | null>(null);
+  if (first === null && done !== undefined && done > atStart) setFirst({ done, seconds });
   const hasSteps = done !== undefined && total !== undefined && total > 0;
-  const left = hasSteps ? timeLeft(done, total, seconds, doneBefore) : null;
+  const left = hasSteps && first ? timeLeft(done, total, seconds - first.seconds, first.done) : null;
 
   return (
     <div className={`space-y-1.5 rounded border border-border bg-muted/40 p-2 text-xs ${className}`}>

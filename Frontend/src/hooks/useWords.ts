@@ -2,12 +2,7 @@ import { useEffect, useState } from "react";
 import { postJson } from "@/lib/api";
 import { audioReference, type AudioSelection } from "@/lib/audioFiles";
 import { isTranscription } from "@/lib/models";
-
-export interface SpokenWord {
-  text: string;
-  /** Start and end in the clip, in seconds */
-  timestamp: [number, number];
-}
+import type { SpokenWord } from "@/types/api";
 
 /** The words of a transcript with their place in the clip; null until they are known. */
 export function useWords(selection: AudioSelection, model: string, dataset: string): SpokenWord[] | null {
@@ -17,7 +12,7 @@ export function useWords(selection: AudioSelection, model: string, dataset: stri
     const reference = audioReference(selection, dataset);
     if (!reference || !isTranscription(model)) return;
     const controller = new AbortController();
-    postJson<{ words: SpokenWord[] }>("/inferences/whisper-words", { model, ...reference }, controller.signal)
+    postJson("/inferences/whisper-words", { model, ...reference }, controller.signal)
       .then(result => {
         if (!controller.signal.aborted) setWords(result.words);
       })
