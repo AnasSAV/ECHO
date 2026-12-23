@@ -37,7 +37,7 @@ const EmotionGroundTruth = ({ prediction }: { prediction: Wav2Vec2Prediction }) 
         <div>The model was trained on this dataset, so expect it to do worse on other recordings.</div>
       )}
       {prediction.calibrated && (
-        <div>Percentages are calibrated on speech the model wasn't trained on, where it is right about half the time.</div>
+        <div>Percentages are calibrated on speech the model wasn't trained on: of the predictions at 60%, about 60% are right there.</div>
       )}
     </div>
   );

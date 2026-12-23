@@ -5,6 +5,7 @@ from typing import Optional
 import torch
 
 from app.services.ground_truth import GroundTruth
+from app.services.languages import language_of
 from app.services.metrics import transcript_metrics
 from app.services.model_loader_service import predict_emotion_audio, transcribe_audio
 from app.services.model_registry import emotion_name, is_transcription
@@ -44,11 +45,12 @@ def robustness(path: str, model: str, kind: str, truth: GroundTruth) -> dict:
     clean = levels.index(None)
 
     if is_transcription(model):
-        texts = [text.strip() for text in transcribe_audio(model, clips)]
+        language = language_of(path)
+        texts = [text.strip() for text in transcribe_audio(model, clips, language)]
         reference = truth.transcript or texts[clean]
         points = []
         for text in texts:
-            metrics = transcript_metrics(text, reference)
+            metrics = transcript_metrics(text, reference, language)
             errors = None if metrics["word_error_rate"] is None else sum(
                 metrics[k] for k in ("wrong_words", "missing_words", "extra_words"))
             points.append({"prediction": text, "errors": errors, "words": metrics["word_count_truth"],

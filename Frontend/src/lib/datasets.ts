@@ -1,9 +1,38 @@
-/** Datasets that come with the application; `custom:<name>` ones belong to the session. */
-export const BUILT_IN_DATASETS = [
-  { id: "common-voice", label: "Common Voice", about: "read sentences, for speech recognition" },
-  { id: "ravdess", label: "RAVDESS", about: "acted emotions; the emotion model was trained on it" },
-  { id: "crema-d", label: "CREMA-D", about: "acted emotions the emotion model has never seen" },
-] as const;
+import { getJson, type Schema } from "./api";
 
-export const datasetLabel = (id: string): string =>
-  BUILT_IN_DATASETS.find(dataset => dataset.id === id)?.label ?? id.replace(/^custom:/, "");
+export type DatasetInfo = Schema["DatasetSummary"];
+
+const sample = (id: string, label: string, about: string, emotions: boolean): DatasetInfo =>
+  ({ id, label, about, emotions, language: "en", license: "", url: "", files: 0, trained_on: [] });
+
+// Until the server has told which datasets are there
+let datasets: DatasetInfo[] = [
+  sample("crema-d", "CREMA-D (sample)", "144 acted clips, 6 emotions", true),
+  sample("ravdess", "RAVDESS (sample)", "144 acted clips, 8 emotions", true),
+  sample("common-voice", "Common Voice", "100 short sentences read by volunteers", false),
+];
+
+/** Asks the server which datasets have been downloaded. Done once, before the first render. */
+export async function loadDatasets(): Promise<void> {
+  const listed = await getJson("/datasets");
+  if (listed.length > 0) datasets = listed;
+}
+
+export const builtInDatasets = (): DatasetInfo[] => datasets;
+
+export const datasetInfo = (id: string): DatasetInfo | undefined => datasets.find(dataset => dataset.id === id);
+
+export const datasetLabel = (id: string): string => datasetInfo(id)?.label ?? id.replace(/^custom:/, "");
+
+/** Datasets with more files than this are only worked through on request, or a sample of this size */
+export const SAMPLE_SIZE = 300;
+
+/** At most SAMPLE_SIZE items, evenly spread over the list and the same ones every time */
+export const evenSample = <T>(items: T[]): T[] =>
+  items.length <= SAMPLE_SIZE ? items
+    : Array.from({ length: SAMPLE_SIZE }, (_, i) => items[Math.floor((i * items.length) / SAMPLE_SIZE)]);
+
+const languageNames = new Intl.DisplayNames(["en"], { type: "language" });
+
+/** "Tamil" for "ta" */
+export const languageName = (code: string): string => languageNames.of(code) ?? code;

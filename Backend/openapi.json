@@ -500,6 +500,55 @@
     ],
     "type": "object"
    },
+   "DatasetSummary": {
+    "properties": {
+     "about": {
+      "type": "string"
+     },
+     "emotions": {
+      "description": "Labelled with emotions; otherwise it is for speech recognition",
+      "type": "boolean"
+     },
+     "files": {
+      "type": "integer"
+     },
+     "id": {
+      "type": "string"
+     },
+     "label": {
+      "type": "string"
+     },
+     "language": {
+      "description": "Language code, such as en",
+      "type": "string"
+     },
+     "license": {
+      "type": "string"
+     },
+     "trained_on": {
+      "description": "Models that were trained on it, so their results on it are too good",
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "url": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "label",
+     "about",
+     "emotions",
+     "language",
+     "license",
+     "url",
+     "files",
+     "trained_on"
+    ],
+    "type": "object"
+   },
    "DatasetUpload": {
     "properties": {
      "dataset_metadata": {
@@ -2686,6 +2735,31 @@
  },
  "openapi": "3.1.0",
  "paths": {
+  "/datasets": {
+   "get": {
+    "description": "The built-in datasets that have been downloaded",
+    "operationId": "list_datasets_datasets_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/DatasetSummary"
+         },
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "List Datasets",
+    "tags": [
+     "Datasets"
+    ]
+   }
+  },
   "/evaluation": {
    "get": {
     "description": "Results of a model on a dataset, from the predictions made so far (`predicted_files` of\n`labelled_files`). Nothing is predicted here: the file table works through the dataset.",
@@ -3174,6 +3248,29 @@
    }
   },
   "/jobs": {
+   "get": {
+    "description": "The session's jobs that are running or paused, without their outcomes",
+    "operationId": "unfinished_jobs_jobs_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/JobStatus"
+         },
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Unfinished Jobs",
+    "tags": [
+     "Jobs"
+    ]
+   },
    "post": {
     "description": "Works through files of a dataset and stores the results. If the session has an unfinished job\nfor the same files, the answer is that one.",
     "operationId": "start_job_jobs_post",

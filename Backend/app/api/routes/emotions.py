@@ -28,7 +28,7 @@ def _with_ground_truth(spec: ModelSpec, result: dict, dataset, dataset_file, ses
         "ground_truth_known_to_model": known,
         "is_correct": result["predicted_emotion"] == emotion_name(label) if known else None,
         "dataset_in_training": dataset in spec.trained_on,
-        "calibrated": spec.calibrated and settings.EMOTION_TEMPERATURE != 1,
+        "calibrated": spec.temperature is not None and settings.EMOTION_TEMPERATURE != 1,
     }
 
 

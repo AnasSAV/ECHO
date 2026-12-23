@@ -13,17 +13,20 @@ export interface JobHandle {
   resume: () => void;
   /** Cancels the job, and reports nothing any more. */
   stop: () => void;
+  /** Reports nothing any more, but lets the job go on. */
+  leave: () => void;
 }
 
 /**
  * Starts work on many files, which goes on in the backend even if the page is closed; if it is
- * already going on, this follows it. `onUpdate` gets the state of the job, with only those
+ * already going on, this follows it. So does the id of a job instead of a request. `onUpdate` gets the state of the job, with only those
  * outcomes that are new since the last time.
  */
-export function startJob(request: JobRequest, onUpdate: (status: JobStatus) => void, onError: (error: Error) => void): JobHandle {
-  let id: string | null = null;
+export function startJob(request: JobRequest | string, onUpdate: (status: JobStatus) => void, onError: (error: Error) => void): JobHandle {
+  let id = typeof request === "string" ? request : null;
   let seen = 0;
   let stopped = false;
+  let isCancelled = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let wait = FIRST_LOOK;
   let silentSince: number | null = null;
@@ -45,7 +48,7 @@ export function startJob(request: JobRequest, onUpdate: (status: JobStatus) => v
   const fail = (error: unknown) => {
     if (stopped) return;
     const status = error instanceof ApiError ? error.status : null;
-    if (status === 404 && id !== null) {
+    if (status === 404 && id !== null && typeof request !== "string") {
       // The backend lost it; what was done is stored, so starting again costs little
       id = null;
       begin();
@@ -65,11 +68,15 @@ export function startJob(request: JobRequest, onUpdate: (status: JobStatus) => v
     getJson("/jobs/{job_id}", { params: { job_id: id! }, query: { after } }).then(status => receive(status, after)).catch(fail);
   };
   const begin = () => {
+    if (typeof request === "string") {
+      look();
+      return;
+    }
     postJson("/jobs", request).then(status => {
       id = status.id;
       seen = 0;
       // Stopped before there was anything to cancel
-      if (stopped) cancel();
+      if (isCancelled) cancel();
       else receive(status, 0);
     }).catch(fail);
   };
@@ -88,8 +95,13 @@ export function startJob(request: JobRequest, onUpdate: (status: JobStatus) => v
     resume: () => tell("/jobs/{job_id}/resume"),
     stop: () => {
       stopped = true;
+      isCancelled = true;
       clearTimeout(timer);
       cancel();
+    },
+    leave: () => {
+      stopped = true;
+      clearTimeout(timer);
     },
   };
 }

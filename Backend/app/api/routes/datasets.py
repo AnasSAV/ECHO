@@ -6,11 +6,15 @@ from urllib.parse import unquote
 from fastapi import APIRouter, HTTPException, Request
 from app.core.file_responses import ranged_file_response
 from typing import Dict, List, Optional
+from app.api.schemas import DatasetSummary
 from app.services.dataset_service import (
+    installed_datasets,
     load_metadata,
     resolve_file,
     media_type_for,
 )
+from app.services.model_registry import all_models
+
 router = APIRouter()
 logger = logging.getLogger(__name__)
 
@@ -18,6 +22,13 @@ logger = logging.getLogger(__name__)
 def get_session_id(request: Request) -> str:
     """Extract session ID from request (optional for backwards compatibility)"""
     return getattr(request.state, 'sid', None)
+
+
+@router.get("/datasets", response_model=List[DatasetSummary])
+async def list_datasets():
+    """The built-in datasets that have been downloaded"""
+    return [{**dataset, "trained_on": [m.id for m in all_models().values() if dataset["id"] in m.trained_on]}
+            for dataset in await asyncio.to_thread(installed_datasets)]
 
 
 @router.get("/{dataset}/metadata", response_model=List[Dict[str, Optional[str]]])

@@ -8,6 +8,7 @@ from app.api.common import audio_path_or_404, failures_as_http, get_session_id, 
 from app.api.schemas import EmotionScores, Evaluation, Robustness, RobustnessRequest, TranscriptScores
 from app.core.work import model_lane
 from app.services import results
+from app.services.dataset_catalog import DATASETS
 from app.services.dataset_service import resolve_file
 from app.services.evaluation import evaluate
 from app.services.ground_truth import ground_truth, ground_truths
@@ -40,7 +41,8 @@ async def evaluate_dataset(http_request: Request, model: str, dataset: str):
             except (FileNotFoundError, ValueError):
                 logger.warning("Listed in the dataset but missing: %s", name)
         known = dict(zip(keys, results.get_many(model, list(keys.values()))))
-        return evaluate(spec.task == TRANSCRIPTION, known, truths)
+        language = DATASETS[dataset].language if dataset in DATASETS else None
+        return evaluate(spec.task == TRANSCRIPTION, known, truths, language)
 
     result = await asyncio.to_thread(score)
     fields = (TranscriptScores if spec.task == TRANSCRIPTION else EmotionScores).model_fields

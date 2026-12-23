@@ -102,6 +102,18 @@ class ModelInfo(BaseModel):
     built_in: bool
 
 
+class DatasetSummary(BaseModel):
+    id: str
+    label: str
+    about: str
+    emotions: bool = Field(description="Labelled with emotions; otherwise it is for speech recognition")
+    language: str = Field(description="Language code, such as en")
+    license: str
+    url: str
+    files: int
+    trained_on: list[str] = Field(description="Models that were trained on it, so their results on it are too good")
+
+
 class Word(BaseModel):
     text: str
     timestamp: Seconds

@@ -18,6 +18,8 @@ from torch import nn
 from transformers.modeling_outputs import SequenceClassifierOutput
 from sklearn.decomposition import PCA
 from app.core.settings import settings
+from app.services.languages import language_of
+from app.services import wavlm_emotion
 from app.services.model_registry import EMOTION, TRANSCRIPTION, all_models, emotion_name, get_model
 from sklearn.manifold import TSNE
 import umap
@@ -71,14 +73,13 @@ class WhisperBundle:
         """English-only models have no language or task to choose."""
         return bool(getattr(self.model.generation_config, "is_multilingual", True))
 
-    @property
-    def generate_kwargs(self) -> dict:
-        """Language and task for decoding; with no language set, Whisper detects it per clip."""
+    def generate_kwargs(self, language: str) -> dict:
+        """Language and task for decoding; with no language, Whisper detects it per clip."""
         if not self.multilingual:
             return {}
         kwargs = {"task": "transcribe"}
-        if settings.WHISPER_LANGUAGE:
-            kwargs["language"] = settings.WHISPER_LANGUAGE
+        if language:
+            kwargs["language"] = language
         return kwargs
 
     def features(self, audio: np.ndarray, sample_rate: int = 16000) -> torch.Tensor:
@@ -113,17 +114,17 @@ def whisper_for(model: str) -> WhisperBundle:
     return get_whisper(get_model(model, TRANSCRIPTION).source)
 
 
-def transcribe_audio(model: str, clips: list, batch_size: int = 8) -> list:
-    """Transcripts of 16 kHz clips of any length. Word times and attention: see whisper_analysis."""
+def transcribe_audio(model: str, clips: list, language: str, batch_size: int = 8) -> list:
+    """Transcripts of 16 kHz clips of any length in one language (empty: detected). Word times and attention: see whisper_analysis."""
     bundle = whisper_for(model)
     with bundle.lock:
         results = bundle.pipe([clip.astype(np.float32) for clip in clips], return_timestamps=False,
-                              chunk_length_s=30, batch_size=batch_size, generate_kwargs=bundle.generate_kwargs)
+                              chunk_length_s=30, batch_size=batch_size, generate_kwargs=bundle.generate_kwargs(language))
     return [result["text"] for result in results]
 
 
 def transcribe_whisper(model: str, audio_file) -> str:
-    return transcribe_audio(model, [librosa.load(audio_file, sr=16000)[0]])[0]
+    return transcribe_audio(model, [librosa.load(audio_file, sr=16000)[0]], language_of(audio_file))[0]
 
 
 def predict_emotion_wave2vec_with_attention(audio_path, model="wav2vec2"):
@@ -223,6 +224,8 @@ class EmotionBundle:
         self.device = _DEVICE
         if model_id == EMOTION_MODEL_ID:
             model = _load_emotion_model(model_id)
+        elif model_id == wavlm_emotion.BASE:
+            model = wavlm_emotion.load_wavlm_emotion()
         else:
             model = AutoModelForAudioClassification.from_pretrained(model_id, attn_implementation="eager").eval()
             encoder = getattr(getattr(model, model.base_model_prefix, None), "encoder", None)
@@ -242,6 +245,15 @@ class EmotionBundle:
     @property
     def layers(self):
         return self.base.encoder.layers
+
+    def embed(self, input_values, attention_mask) -> torch.Tensor:
+        """One vector per clip: the average over time of what the classifier is given."""
+        weighted = getattr(self.model.config, "use_weighted_layer_sum", False)
+        outputs = self.base(input_values=input_values, attention_mask=attention_mask, output_hidden_states=weighted)
+        if not weighted:
+            return outputs.last_hidden_state.mean(dim=1)
+        weights = self.model.layer_weights.softmax(dim=-1)
+        return sum(w * layer.mean(dim=1) for w, layer in zip(weights, outputs.hidden_states))
 
     def inputs(self, audio: np.ndarray, sample_rate: int = 16000):
         """(input_values, attention_mask) on the model's device."""
@@ -283,8 +295,9 @@ _MAX_ATTENTION_FRAMES = 100  # frames kept per axis, to bound response size
 
 
 def temperature_of(model: str) -> float:
-    """Divides the emotion scores; fitted for the built-in model only."""
-    return settings.EMOTION_TEMPERATURE if get_model(model).calibrated else 1.0
+    """Divides the scores of an emotion model; 1 for models it isn't known for."""
+    known = get_model(model).temperature
+    return 1.0 if known is None else settings.EMOTION_TEMPERATURE or known
 
 
 def predict_emotion_wave2vec(audio_path, return_attention=False, model="wav2vec2"):
@@ -310,7 +323,7 @@ def predict_emotion_audio(audio: np.ndarray, return_attention=False, model="wav2
             output_attentions=return_attention,
         )
 
-    # Calibrated: see EMOTION_TEMPERATURE. The predicted emotion doesn't depend on it.
+    # The predicted emotion doesn't depend on the temperature
     probs = torch.nn.functional.softmax(outputs.logits.float() / temperature_of(model), dim=-1)[0]
     label_idx = int(torch.argmax(probs).item())
     result = {
@@ -372,8 +385,8 @@ def extract_whisper_embeddings(audio_file_path: str, model: str = "whisper-base"
 
 def extract_wav2vec2_embeddings(audio_file_path: str, model: str = "wav2vec2") -> np.ndarray:
     """
-    Extract Wav2Vec2 embeddings from audio file.
-    Returns pooled hidden states from the last layer.
+    Extract an emotion model's embeddings from an audio file: the hidden states its
+    classifier uses, averaged over time.
     
     Args:
         audio_file_path: Path to audio file
@@ -389,16 +402,7 @@ def extract_wav2vec2_embeddings(audio_file_path: str, model: str = "wav2vec2") -
     input_values, attention_mask = emo.inputs(audio, rate)
     
     with emo.lock, torch.no_grad():
-        # Get hidden states (before classification head)
-        outputs = emo.base(input_values=input_values, attention_mask=attention_mask)
-        # outputs.last_hidden_state shape: [batch, time_frames, hidden_size]
-        hidden_states = outputs.last_hidden_state
-        
-        # Mean pooling across time dimension
-        pooled_embeddings = torch.mean(hidden_states, dim=1)  # [batch, hidden_size]
-        
-        # Convert to numpy
-        embeddings = pooled_embeddings.cpu().numpy().squeeze()  # [hidden_size]
+        embeddings = emo.embed(input_values, attention_mask).cpu().numpy().squeeze()  # [hidden_size]
     
     return embeddings
 

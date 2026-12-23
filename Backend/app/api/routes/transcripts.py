@@ -7,6 +7,7 @@ from fastapi import APIRouter, HTTPException, Request
 from app.api.common import audio_path_or_404, batch_file, batch_or_400, failures_as_http, get_session_id, model_or_400
 from app.api.schemas import AudioRequest, TranscriptBatch, TranscriptBatchRequest, TranscriptPrediction
 from app.services.ground_truth import ground_truth
+from app.services.languages import language_of
 from app.services.metrics import align_transcript, transcript_metrics
 from app.services.model_registry import TRANSCRIPTION
 from app.services.predictions import prediction
@@ -67,9 +68,10 @@ async def get_whisper_accuracy(http_request: Request, request: AudioRequest):
     with failures_as_http("Accuracy calculation failed", value_error=500):
         predicted = (await prediction(model, path))["prediction"]
         truth = ground_truth(request.dataset, request.dataset_file, get_session_id(http_request)).transcript or ""
+        language = language_of(path)
         return {
             "predicted_transcript": predicted,
             "ground_truth": truth,
-            **transcript_metrics(predicted, truth),
-            "diff": align_transcript(predicted, truth) if truth else None,
+            **transcript_metrics(predicted, truth, language),
+            "diff": align_transcript(predicted, truth, language) if truth else None,
         }

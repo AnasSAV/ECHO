@@ -182,3 +182,23 @@ it("estimates the time left from the steps made so far", () => {
   // Continued at 90: only the 5 steps since then took these 10 seconds
   expect(timeLeft(95, 100, 10, 90)).toBe("about 10 s left");
 });
+
+it("follows a job by its id, and leaves it alone when told to", async () => {
+  backend.started = 1;
+  backend.done = 2;
+  const seen: string[] = [];
+  const onError = vi.fn();
+  const job = startJob("job1", status => seen.push(...status.outcomes.map(outcome => outcome.filename)), onError);
+  await pass();
+  job.leave();
+  backend.done = 4;
+  await pass(5000);
+  expect(seen).toEqual(["a", "b"]);
+  expect(backend.calls.some(call => /^(POST|DELETE)/.test(call))).toBe(false);
+
+  // One that is gone can't be started again without knowing what it did
+  backend.failWith = 404;
+  startJob("job1", () => {}, onError);
+  await pass();
+  expect(onError).toHaveBeenCalledTimes(1);
+});

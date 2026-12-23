@@ -5,7 +5,7 @@ import { AudioDatasetPanel } from "../panels/AudioDatasetPanel";
 import { DatapointEditorPanel } from "../panels/DatapointEditorPanel";
 import { PredictionPanel } from "../panels/PredictionPanel";
 import { EmbeddingProvider } from "../../contexts/EmbeddingContext";
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useEvaluation } from "@/hooks/useEvaluation";
 import { usePredictions } from "@/hooks/usePredictions";
 import { useWords } from "@/hooks/useWords";
@@ -13,7 +13,7 @@ import { isUploadedFile, predictionToText } from "@/lib/audioFiles";
 import { errorsByFile } from "@/lib/evaluation";
 import { allModels } from "@/lib/models";
 import { parseView, viewQuery } from "@/lib/view";
-import { rowFilename, type DatasetRow } from "@/lib/datasetRows";
+import { rowFilename, rowId, type DatasetRow } from "@/lib/datasetRows";
 import { useIsNarrow } from "@/hooks/useMediaQuery";
 import { AudioUploader } from "../audio/AudioUploader";
 import { Tour } from "../tour/Tour";
@@ -50,6 +50,10 @@ export const MainLayout = () => {
     setPredictionMap(prev => ({ ...prev, [fileId]: prediction }));
   }, []);
 
+  const handlePredictionsUpdate = useCallback((predictions: Record<string, string>) => {
+    setPredictionMap(prev => ({ ...prev, ...predictions }));
+  }, []);
+
   const handleRowsChange = useCallback((rows: DatasetRow[], rowsDataset: string) => {
     setDatasetRows({ dataset: rowsDataset, rows });
   }, []);
@@ -72,7 +76,7 @@ export const MainLayout = () => {
   // Results are read again now and then while predictions come in, and when labels change
   const [datasetVersion, setDatasetVersion] = useState(0);
   const { evaluation, error: evaluationError } = useEvaluation(
-    model, dataset, `${batchInferenceStatus} ${Math.floor(Object.keys(predictionMap).length / 25)} ${datasetVersion}`);
+    model, dataset, `${batchInferenceStatus} ${Math.floor(Object.keys(predictionMap).length / Math.max(25, rows.length / 40))} ${datasetVersion}`);
   const errors = useMemo(() => errorsByFile(evaluation), [evaluation]);
   const selectedRow = selectedFile && rows.find(row => rowFilename(row) === selectedFile.filename);
   const selectedSampleRate = Number(selectedRow?.sample_rate) || undefined;
@@ -81,6 +85,14 @@ export const MainLayout = () => {
   useEffect(() => {
     setPerturbationResult(null);
   }, [selection]);
+
+  // The table shows the prediction as well. Files of a large dataset have none before that
+  const rowsRef = useRef(rows);
+  rowsRef.current = rows;
+  const handleSelectionPredicted = useCallback((file: string, prediction: string) => {
+    const row = rowsRef.current.find(row => rowFilename(row) === file);
+    handlePredictionUpdate(row ? rowId(row) : file, prediction);
+  }, [handlePredictionUpdate]);
 
   const {
     wav2vecPrediction,
@@ -94,7 +106,7 @@ export const MainLayout = () => {
     model,
     dataset,
     perturbation: perturbationResult,
-    onPrediction: handlePredictionUpdate,
+    onPrediction: handleSelectionPredicted,
   });
 
   const handleUploadSuccess = (uploadResponse: UploadedFile) => {
@@ -235,11 +247,10 @@ export const MainLayout = () => {
         onUploadSuccess={handleUploadSuccess}
         model={model}
         dataset={dataset}
-        batchInferenceStatus={batchInferenceStatus}
         onBatchInferenceStart={handleBatchInferenceStart}
         onBatchInferenceComplete={handleBatchInferenceComplete}
         onRowsChange={handleRowsChange}
-        onPredictionUpdate={handlePredictionUpdate}
+        onPredictionsUpdate={handlePredictionsUpdate}
         predictionMap={predictionMap}
         errors={errors}
         reloadKey={datasetVersion}

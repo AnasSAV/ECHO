@@ -15,7 +15,7 @@ logger = logging.getLogger(__name__)
 
 # Files are worked through one after another and their results kept, so clients start a job for
 # large selections first and then ask for the whole; this only stops absurd requests
-MAX_BATCH_FILES = 5000
+MAX_BATCH_FILES = 20_000
 
 
 def batch_or_400(filenames: list[str]) -> list[str]:

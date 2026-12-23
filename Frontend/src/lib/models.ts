@@ -8,6 +8,7 @@ export type ModelInfo = Pick<Schema["ModelInfo"], "id" | "label" | "task">;
 let models: ModelInfo[] = [
   { id: "whisper-base", label: "Whisper Base", task: "transcription" },
   { id: "whisper-large", label: "Whisper Large v3", task: "transcription" },
+  { id: "wavlm", label: "WavLM", task: "emotion" },
   { id: "wav2vec2", label: "Wav2Vec2", task: "emotion" },
 ];
 

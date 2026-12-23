@@ -1,3 +1,5 @@
+from typing import Optional
+
 from pydantic_settings import BaseSettings
 
 class Settings(BaseSettings):
@@ -24,15 +26,15 @@ class Settings(BaseSettings):
     # transcription:openai/whisper-small,emotion:superb/wav2vec2-base-superb-er
     EXTRA_MODELS: str = ""
     # Models to load at startup instead of on first request, comma-separated:
-    # wav2vec2, whisper-base, whisper-large, ... Empty = load on first use.
+    # wavlm, wav2vec2, whisper-base, whisper-large, ... Empty = load on first use.
     PRELOAD_MODELS: str = ""
 
     # Longest stretch of audio the emotion model is explained on (memory grows with its square)
     MAX_SALIENCY_SECONDS: int = 12
-    # Divides the emotion scores before they become probabilities. The model is far too sure of
-    # itself: on CREMA-D, which it was not trained on, it was right 47% of the time at 94%
-    # confidence. 4.75, fitted on half of its speakers, brings the other half to 51%. 1 = off.
-    EMOTION_TEMPERATURE: float = 4.75
+    # Divides the scores of the built-in emotion models before they become probabilities, in place of
+    # each model's own value (model_registry.py), which makes confidence match how often it is right
+    # on new speech. 1 = scores as they are.
+    EMOTION_TEMPERATURE: Optional[float] = None
 
     # Level for the app's own loggers (DEBUG, INFO, WARNING, ...)
     LOG_LEVEL: str = "INFO"

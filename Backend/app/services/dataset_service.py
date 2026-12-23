@@ -6,6 +6,7 @@ import logging
 
 import soundfile
 
+from .dataset_catalog import DATASETS
 from .custom_dataset_service import (
     get_custom_dataset_manager, 
     is_custom_dataset, 
@@ -15,24 +16,20 @@ from .custom_dataset_service import (
 logger = logging.getLogger(__name__)
 
 
-# Resolve paths relative to repo structure: Backend/data/
-DATA_DIR = Path(__file__).resolve().parents[2] / "data"
+# CSV metadata files and audio folders per dataset
+DATASET_PATHS: Dict[str, Path] = {spec.id: spec.directory / spec.metadata for spec in DATASETS.values()}
+DATASET_BASE_DIRS: Dict[str, Path] = {spec.id: spec.directory for spec in DATASETS.values()}
+# Its former name
+for _paths in (DATASET_PATHS, DATASET_BASE_DIRS):
+    _paths["cv-valid-dev"] = _paths["common-voice"]
 
-# CSV metadata files per dataset
-DATASET_PATHS: Dict[str, Path] = {
-    "common-voice": DATA_DIR / "common_voice_valid_dev" / "common_voice_valid_data_metadata.csv",
-    "cv-valid-dev": DATA_DIR / "common_voice_valid_dev" / "common_voice_valid_data_metadata.csv",
-    "ravdess": DATA_DIR / "ravdess_subset" / "ravdess_subset_metadata.csv",
-    "crema-d": DATA_DIR / "crema_d_subset" / "crema_d_subset_metadata.csv",
-}
 
-# Base directories for dataset audio files
-DATASET_BASE_DIRS: Dict[str, Path] = {
-    "common-voice": DATA_DIR / "common_voice_valid_dev",
-    "cv-valid-dev": DATA_DIR / "common_voice_valid_dev", 
-    "ravdess": DATA_DIR / "ravdess_subset",
-    "crema-d": DATA_DIR / "crema_d_subset",
-}
+def installed_datasets() -> List[dict]:
+    """The built-in datasets whose files are there, with their number of files."""
+    found = {id: spec for id, spec in DATASETS.items() if DATASET_PATHS[id].is_file()}
+    return [{"id": id, "label": spec.label, "about": spec.about, "emotions": spec.emotions, "language": spec.language,
+             "license": spec.license, "url": spec.url, "files": len(_rows(id))}
+            for id, spec in found.items() if spec.sample_of not in found]
 
 
 def _audio_properties(audio_path: Path) -> Dict[str, str]:
@@ -72,14 +69,18 @@ def load_metadata(dataset: str, session_id: Optional[str] = None) -> List[Dict[s
     if ds not in DATASET_PATHS:
         raise ValueError(f"Unknown dataset: {dataset}")
 
+    # Copies, so that callers can't change the rows kept in memory
+    return [dict(row) for row in _rows(ds)]
+
+
+def _rows(ds: str) -> List[Dict[str, str]]:
     csv_path = DATASET_PATHS[ds]
     if not csv_path.exists():
-        raise FileNotFoundError(f"Dataset metadata not found for: {dataset}")
-    # Copies, so that callers can't change the rows kept in memory
-    return [dict(row) for row in _read_metadata(ds, csv_path, csv_path.stat().st_mtime_ns)]
+        raise FileNotFoundError(f"Dataset metadata not found for: {ds}")
+    return _read_metadata(ds, csv_path, csv_path.stat().st_mtime_ns)
 
 
-@lru_cache(maxsize=8)
+@lru_cache(maxsize=2 * len(DATASETS))
 def _read_metadata(ds: str, csv_path: Path, _modified: int) -> List[Dict[str, str]]:
     """Rows of a built-in dataset; read again only when the file changes."""
     rows: List[Dict[str, str]] = []
@@ -88,7 +89,9 @@ def _read_metadata(ds: str, csv_path: Path, _modified: int) -> List[Dict[str, st
             # normalize keys to lowercase; strip whitespace
             normalized = {str(k).strip().lower(): (v.strip() if isinstance(v, str) else v) for k, v in row.items()}
             audio_path = DATASET_BASE_DIRS[ds] / Path(normalized.get("filename") or "").name
-            rows.append({**_audio_properties(audio_path), **normalized} if audio_path.is_file() else normalized)
+            if not normalized.get("sample_rate") and audio_path.is_file():
+                normalized = {**_audio_properties(audio_path), **normalized}
+            rows.append(normalized)
     return rows
 
 

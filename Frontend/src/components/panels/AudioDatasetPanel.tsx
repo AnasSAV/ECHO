@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -15,6 +15,7 @@ import { predictionToText } from "@/lib/audioFiles";
 import { referenceColumns, rowFilename, rowId, rowValue, type DatasetRow } from "@/lib/datasetRows";
 import { downloadCsv } from "@/lib/exports";
 import { startJob, type JobHandle, type JobStatus as Job } from "@/lib/jobs";
+import { SAMPLE_SIZE } from "@/lib/datasets";
 import { isTranscription } from "@/lib/models";
 import { MicrophoneRecorder } from "../audio/MicrophoneRecorder";
 import type { UploadedFile } from "@/types/api";
@@ -27,11 +28,11 @@ interface AudioDatasetPanelProps {
   selectedFile?: UploadedFile | null;
   onFileSelect?: (file: UploadedFile) => void;
   onUploadSuccess?: (uploadResponse: UploadedFile) => void;
-  batchInferenceStatus?: 'idle' | 'running' | 'done';
   onBatchInferenceStart?: () => void;
   onBatchInferenceComplete?: () => void;
   onRowsChange?: (rows: DatasetRow[], dataset: string) => void;
-  onPredictionUpdate?: (fileId: string, prediction: string) => void;
+  /** New predictions by row id */
+  onPredictionsUpdate?: (predictions: Record<string, string>) => void;
   predictionMap?: Record<string, string>;
   /** Per file name, how wrong the prediction is (0 = right) */
   errors?: Record<string, number>;
@@ -44,6 +45,15 @@ const NO_UPLOADS: UploadedFile[] = [];
 const NO_PREDICTIONS: Record<string, string> = {};
 const NO_ERRORS: Record<string, number> = {};
 
+function randomSample<T>(items: T[], size: number): T[] {
+  const pool = [...items];
+  for (let i = 0; i < size; i++) {
+    const j = i + Math.floor(Math.random() * (pool.length - i));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+  return pool.slice(0, size);
+}
+
 export const AudioDatasetPanel = ({
   model,
   dataset,
@@ -51,11 +61,10 @@ export const AudioDatasetPanel = ({
   selectedFile,
   onFileSelect,
   onUploadSuccess,
-  batchInferenceStatus,
   onBatchInferenceStart,
   onBatchInferenceComplete,
   onRowsChange,
-  onPredictionUpdate,
+  onPredictionsUpdate,
   predictionMap = NO_PREDICTIONS,
   errors = NO_ERRORS,
   reloadKey = 0,
@@ -75,6 +84,14 @@ export const AudioDatasetPanel = ({
   const jobHandle = useRef<JobHandle | null>(null);
   const [job, setJob] = useState<Pick<Job, "state" | "done" | "total"> | null>(null);
   const [isInferenceComplete, setIsInferenceComplete] = useState(false);
+  // Files of a large dataset without a prediction. It is up to the user how many to predict
+  const [unpredicted, setUnpredicted] = useState<string[]>([]);
+  const waiting = useMemo(() => {
+    // A file that was selected has been predicted by itself
+    const known = new Set(datasetMetadata.filter(row => rowId(row) in predictionMap).map(rowFilename));
+    return unpredicted.filter(name => !known.has(name));
+  }, [unpredicted, datasetMetadata, predictionMap]);
+  const startRef = useRef<(files: string[]) => void>(() => {});
   // Raising this looks again for files without a prediction
   const [attempt, setAttempt] = useState(0);
 
@@ -142,6 +159,7 @@ export const AudioDatasetPanel = ({
   // For a new model or dataset, show what is known and have the rest predicted
   useEffect(() => {
     setIsInferenceComplete(false);
+    setUnpredicted([]);
     setJob(null);
     setInferenceStatus({});
     if (!model || datasetMetadata.length === 0) return;
@@ -149,6 +167,9 @@ export const AudioDatasetPanel = ({
     const controller = new AbortController();
     const { signal } = controller;
     const ids = new Map(datasetMetadata.map(row => [rowFilename(row), rowId(row)]));
+    const remaining = new Set(ids.keys());
+    // Work on a large dataset was asked for, so it goes on when another one is looked at
+    let isAskedFor = false;
     const complete = () => {
       setJob(null);
       setIsInferenceComplete(true);
@@ -161,7 +182,8 @@ export const AudioDatasetPanel = ({
         const { cached_results } = await postJson("/inferences/batch-check", { model, dataset, files: missing }, signal);
         if (signal.aborted) return;
         missing = missing.filter(name => !(name in cached_results));
-        for (const [name, prediction] of Object.entries(cached_results)) onPredictionUpdate?.(ids.get(name)!, prediction);
+        Object.keys(cached_results).forEach(name => remaining.delete(name));
+        onPredictionsUpdate?.(Object.fromEntries(Object.entries(cached_results).map(([name, prediction]) => [ids.get(name)!, prediction])));
         setInferenceStatus(Object.fromEntries(Object.keys(cached_results).map(name => [ids.get(name)!, 'done' as const])));
       } catch (error) {
         if (signal.aborted) return;
@@ -173,33 +195,57 @@ export const AudioDatasetPanel = ({
         return;
       }
 
+      if (missing.length <= SAMPLE_SIZE) {
+        start(missing);
+        return;
+      }
+      // Work that was started earlier may still be going on
+      const unfinished = await getJson("/jobs", { signal }).catch(() => []);
+      if (signal.aborted) return;
+      isAskedFor = true;
+      setUnpredicted(missing);
+      const mine = unfinished.find(job => job.kind === "predictions" && job.model === model && job.dataset === dataset);
+      if (mine) follow(mine.id, mine.total);
+    };
+
+    const start = (files: string[]) => follow({ kind: "predictions", model, dataset, files }, files.length);
+    startRef.current = start;
+
+    const follow = (work: Parameters<typeof startJob>[0], total: number) => {
       onBatchInferenceStart?.();
-      jobHandle.current = startJob({ kind: "predictions", model, dataset, files: missing }, status => {
+      jobHandle.current = startJob(work, status => {
         const news: Record<string, InferenceStatus> = {};
+        const predictions: Record<string, string> = {};
         for (const { filename, prediction, error } of status.outcomes) {
           const id = ids.get(filename);
           if (id === undefined) continue;
+          remaining.delete(filename);
           news[id] = error === null ? 'done' : 'error';
-          if (error === null) onPredictionUpdate?.(id, prediction ?? "");
+          if (error === null) predictions[id] = prediction ?? "";
           else console.error(`Prediction failed for ${filename}: ${error}`);
         }
-        setInferenceStatus(before => ({ ...before, ...news }));
+        if (status.outcomes.length > 0) {
+          onPredictionsUpdate?.(predictions);
+          setInferenceStatus(before => ({ ...before, ...news }));
+          setUnpredicted(before => before.filter(name => remaining.has(name)));
+        }
         if (status.state === "done") complete();
         else setJob({ state: status.state, done: status.done, total: status.total });
       }, error => {
         console.error("Predicting the dataset failed:", error);
         toast.error(`Predicting the files failed: ${error.message}`);
-        setJob(before => ({ done: 0, total: missing.length, ...before, state: "cancelled" }));
+        setJob(before => ({ done: 0, total, ...before, state: "cancelled" }));
       });
     };
     predictMissing();
 
     return () => {
       controller.abort();
-      jobHandle.current?.stop();
+      if (isAskedFor) jobHandle.current?.leave();
+      else jobHandle.current?.stop();
       jobHandle.current = null;
     };
-  }, [model, dataset, datasetMetadata, attempt, onPredictionUpdate, onBatchInferenceStart, onBatchInferenceComplete]);
+  }, [model, dataset, datasetMetadata, attempt, onPredictionsUpdate, onBatchInferenceStart, onBatchInferenceComplete]);
 
   // A job that another window cancelled can be started again
   const proceed = () => (job?.state === "cancelled" ? setAttempt(count => count + 1) : jobHandle.current?.resume());
@@ -227,14 +273,14 @@ export const AudioDatasetPanel = ({
           <div className="flex items-center gap-1.5">
             <h2 className="font-semibold text-foreground text-sm">Audio Dataset</h2>
             <HelpTip about="this list">
-              <p>The files of the chosen dataset, with the model's prediction for each. The model works through them by itself.</p>
+              <p>The files of the chosen dataset, with the model's prediction for each. The model works through them by itself; for a large dataset you choose whether it predicts all files or a random sample.</p>
               <p>Click a file to look at it. Click the name of a column to sort by it.</p>
               <p>Add your own files with Upload or Record, or drop them anywhere in the window.</p>
             </HelpTip>
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
             {uploadedFiles.length > 0 && <Badge variant="outline" className="bg-muted">{uploadedFiles.length} uploaded</Badge>}
-            {!job && (batchInferenceStatus === 'done' || isInferenceComplete) && (
+            {!job && isInferenceComplete && waiting.length === 0 && (
               <Badge variant="outline"><Check className="mr-1 h-3 w-3" />Every file predicted</Badge>
             )}
             <UploadButton model={model ?? "whisper-base"} onUploaded={onUploadSuccess} />
@@ -260,6 +306,22 @@ export const AudioDatasetPanel = ({
             ) : (
               <JobStatus key={`${model} ${dataset}`} label="Predicting the files" done={job.done} total={job.total} cancelLabel="Pause" onCancel={() => jobHandle.current?.pause()} />
             )}
+          </div>
+        )}
+
+        {!job && waiting.length > 0 && (
+          <div className="mx-3 mt-2 flex flex-wrap items-center gap-2 rounded border border-border bg-muted/40 p-2 text-xs">
+            <span className="flex-1 whitespace-nowrap" role="status">
+              {waiting.length.toLocaleString("en")} of {datasetMetadata.length.toLocaleString("en")} files have no prediction yet
+            </span>
+            {waiting.length > SAMPLE_SIZE && (
+              <Button size="sm" variant="outline" className="h-6" onClick={() => startRef.current(randomSample(waiting, SAMPLE_SIZE))}>
+                Predict {SAMPLE_SIZE} at random
+              </Button>
+            )}
+            <Button size="sm" variant="outline" className="h-6" onClick={() => startRef.current(waiting)}>
+              <Play className="h-3 w-3" />Predict all
+            </Button>
           </div>
         )}
 

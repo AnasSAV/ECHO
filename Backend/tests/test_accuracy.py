@@ -365,7 +365,7 @@ def test_whisper_saliency_passes_a_deletion_test(method):
     top, random = [], []
     for clip in cv_clips(24)[::3]:
         with torch.no_grad():
-            analysis = wa._analyse(bundle, wa.load_audio_16k(clip), False)
+            analysis = wa._analyse(bundle, wa.load_audio_16k(clip), "en", False)
         if not analysis.words:
             continue
         x = sal._whisper_explained(bundle, analysis, None)

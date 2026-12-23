@@ -132,7 +132,7 @@ async def test_evaluation_of_unknown_things(client, dataset, query, status):
 @pytest.fixture
 def listening_model(monkeypatch):
     """A "model" that hears its words only when the clip is about as loud and long as the original."""
-    def transcribe(model, clips):
+    def transcribe(model, clips, language):
         return [" ".join("red green blue black".split()[: 4 - int(abs(len(c) - SR) > 100)]) for c in clips]
     monkeypatch.setattr(rb, "transcribe_audio", transcribe)
 
@@ -232,9 +232,9 @@ async def test_labels_of_another_session_cannot_be_changed(client):
 def test_extra_models_are_added(monkeypatch):
     monkeypatch.setattr(settings, "EXTRA_MODELS", "transcription:openai/whisper-small, emotion:superb/hubert-base-superb-er")
     models = model_registry.all_models()
-    assert list(models)[:3] == ["whisper-base", "whisper-large", "wav2vec2"]
+    assert list(models)[:4] == ["whisper-base", "whisper-large", "wavlm", "wav2vec2"]
     assert models["whisper-small"].source == "openai/whisper-small"
-    assert not models["hubert-base-superb-er"].calibrated
+    assert models["hubert-base-superb-er"].temperature is None
     with pytest.raises(ValueError):
         model_registry.get_model("hubert-base-superb-er", "transcription")
 

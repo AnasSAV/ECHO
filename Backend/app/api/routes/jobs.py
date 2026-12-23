@@ -38,6 +38,13 @@ async def start_job(http_request: Request, request: JobRequest):
     return _status(job)
 
 
+@router.get("/jobs", response_model=list[JobStatus])
+async def unfinished_jobs(http_request: Request):
+    """The session's jobs that are running or paused, without their outcomes"""
+    sid = get_session_id(http_request)
+    return [_status(job, len(job.outcomes)) for job in jobs.unfinished(sid)] if sid else []
+
+
 @router.get("/jobs/{job_id}", response_model=JobStatus)
 async def job_status(http_request: Request, job_id: str, after: int = Query(0, ge=0)):
     """How far a job is. `after`: how many outcomes the caller already has."""

@@ -9,7 +9,7 @@ from app.core import database as db
 from app.core.settings import settings
 from app.core.work import Lane
 from app.services import results
-from app.services.dataset_service import DATA_DIR
+from app.services.dataset_catalog import DATA_DIR
 
 OURS = DATA_DIR / "ravdess_subset" / "x.wav"
 
