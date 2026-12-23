@@ -121,8 +121,12 @@ This project follows our [Code of Conduct](CODE_OF_CONDUCT.md). By participating
 - **Backend**: We use pytest for testing API endpoints and services. Run tests with:
   ```bash
   cd Backend
-  .venv/bin/python -m pytest            # add -m "not slow" to skip the model-accuracy runs
+  .venv/bin/python -m pytest
+  .venv/bin/python -m pytest -m "not slow and not models"   # fast: no model weights needed
   ```
+  Mark a new test with `@pytest.mark.models` if it needs real model weights.
+
+- **CI** runs the fast backend tests, all frontend checks and a Docker build on every pull request. The model tests don't run there, so run the full suite yourself when you change model code.
 
 ### Code Style and Linting
 
@@ -131,6 +135,7 @@ This project follows our [Code of Conduct](CODE_OF_CONDUCT.md). By participating
   cd Frontend
   npm run lint
   ```
+  CI fails on warnings too.
 
 - **Backend**: We follow PEP 8 guidelines. Consider using tools like `flake8` or `black` for formatting.
 
