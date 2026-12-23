@@ -44,9 +44,9 @@ ECHO extends the interpretability paradigm to audio models, providing researcher
 * **Frontend**: React 18 + TypeScript + Vite
 * **UI Framework**: Tailwind CSS + shadcn/ui components
 * **State Management**: TanStack Query
-* **Data Visualization**: Custom React components with Chart.js integration
+* **Data Visualization**: Plotly and custom React components
 * **Audio Processing**: Web Audio API
-* **Backend**: FastAPI + Python 3.11
+* **Backend**: FastAPI + Python 3.11+
 * **Models**: Transformer-based audio models (Whisper, Wav2Vec2)
 * **Storage**: Redis for caching predictions and results
 
@@ -124,10 +124,44 @@ pip install -r requirements.txt
 uvicorn app.main:app --reload
 ```
 
+Models are loaded (and on the first run downloaded) when they are first used. On Linux and macOS, `./start-dev.sh` in the repository root starts Redis, the backend and the frontend together once steps 1, 2 and 4 are done.
+
 ### 5. Access the Application
 Open your browser and navigate to [http://localhost:8080](http://localhost:8080)
 
-In development the frontend sends API calls to `/api`, and the Vite dev server forwards them to the backend on port 8000. Only port 8080 needs to be reachable from your browser, which matters when you work over SSH or VS Code port forwarding. To point the dev server at a backend elsewhere, set `VITE_PROXY_TARGET`. To skip the proxy and have the browser call a backend directly (for example in a production build), set `VITE_API_BASE_URL`.
+In development the frontend sends API calls to `/api`, and the Vite dev server forwards them to the backend on port 8000. Only port 8080 needs to be reachable from your browser, which matters when you work over SSH or VS Code port forwarding. To point the dev server at a backend elsewhere, set `VITE_PROXY_TARGET`. To skip the proxy and have the browser call a backend directly, set `VITE_API_BASE_URL`.
+
+## Running with Docker
+
+This runs the whole application (Redis, backend, and the built frontend behind nginx) on port 8080:
+
+```bash
+./Backend/scripts/get_datasets.sh      # once, restores the sample datasets
+docker compose up --build              # CPU
+docker compose -f compose.yml -f compose.gpu.yml up --build   # NVIDIA GPU (needs the NVIDIA Container Toolkit)
+```
+
+nginx serves the page and forwards `/api` to the backend, so everything is on one origin and no CORS setup is needed. Uploads and model weights are kept in Docker volumes.
+
+**Behind HTTPS:** put a TLS-terminating reverse proxy in front of port 8080 and set `COOKIE_SECURE=true`, so the session cookie is only sent over HTTPS. ECHO has no user accounts: anyone who can open the page can use it, so restrict access at the proxy if it shouldn't be public.
+
+**Frontend and backend on different sites:** build the frontend with `VITE_API_BASE_URL=https://your-backend`, and on the backend set `ALLOWED_ORIGINS` to the frontend's origin, `COOKIE_SAMESITE=none` and `COOKIE_SECURE=true`. Browsers that block third-party cookies will not keep a session this way, so one origin is the better choice.
+
+## Configuration
+
+The backend reads these environment variables. With Docker Compose, `COOKIE_SECURE`, `PRELOAD_MODELS`, `WHISPER_LANGUAGE`, `LOG_LEVEL` and `ECHO_PORT` (default `8080`) can be set in a `.env` file next to `compose.yml`; add others under `environment:` there.
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `REDIS_URL` | `redis://localhost:6379/0` | Redis used for sessions and cached results |
+| `WHISPER_LANGUAGE` | `en` | Language Whisper transcribes in; empty detects it per clip |
+| `PRELOAD_MODELS` | empty | Models to load at startup, comma-separated: `whisper-base`, `whisper-large`, `wav2vec2` |
+| `SESSION_TTL_SECONDS` | `86400` | How long an unused session and its uploads are kept |
+| `UPLOAD_SWEEP_INTERVAL_SECONDS` | `3600` | How often uploads of expired sessions are deleted; `0` disables it |
+| `MAX_UPLOAD_MB` / `MAX_REQUEST_MB` | `100` / `500` | Size limit per file / per request (nginx has its own limit in `Frontend/nginx.conf`) |
+| `ALLOWED_ORIGINS` | local dev origins | Origins allowed to call the API from another site, comma-separated |
+| `COOKIE_SECURE` / `COOKIE_SAMESITE` / `COOKIE_DOMAIN` | `false` / `lax` / unset | Session cookie attributes |
+| `LOG_LEVEL` | `INFO` | Detail of the backend's logs |
 
 
 ## Project Structure
@@ -135,31 +169,31 @@ In development the frontend sends API calls to `/api`, and the Vite dev server f
 ```
 ECHO/
 ├── Frontend/                # React frontend application
-│   ├── components/          # React components
-│   │   ├── analysis/        # Analysis and perturbation tools
-│   │   ├── audio/           # Audio visualization components
-│   │   ├── layout/          # Layout components
-│   │   ├── panels/          # Dashboard panels
-│   │   ├── ui/              # Reusable UI components
-│   │   └── visualization/   # Data visualization components
-│   ├── hooks/               # Custom React hooks
-│   ├── lib/                 # Utility functions
-│   └── pages/               # Page components
+│   ├── src/
+│   │   ├── components/      # analysis, audio, dataset, layout, panels, predictions, ui, visualization
+│   │   ├── contexts/        # Shared embedding state
+│   │   ├── hooks/           # Custom React hooks
+│   │   ├── lib/             # API access and helpers
+│   │   ├── pages/           # Page components
+│   │   └── types/           # Types of the API's responses
+│   ├── Dockerfile
+│   └── nginx.conf           # Serves the build and forwards /api
 │
 ├── Backend/                 # FastAPI backend application
-│   ├── app/                 # Application code
-│   │   ├── api/             # API routes and endpoints
-│   │   ├── core/            # Core functionality
-│   │   └── services/        # Business logic services
-│   ├── data/                # Sample datasets
+│   ├── app/
+│   │   ├── api/routes/      # Endpoints, one module per feature
+│   │   ├── core/            # Settings, sessions, security, caching
+│   │   └── services/        # Models, datasets, perturbations, upload cleanup
+│   ├── data/                # Sample datasets (not tracked; see scripts/get_datasets.sh)
 │   ├── tests/               # Backend tests
-│   └── uploads/             # User-uploaded audio files
+│   ├── uploads/             # User-uploaded audio files (not tracked)
+│   ├── docker-compose.yml   # Redis only, for development
+│   └── Dockerfile
 │
-├── CODE_OF_CONDUCT.md       # Community guidelines
-├── CONTRIBUTING.md          # Contribution guidelines
-├── LICENSE                  # MIT License
-├── README.md                # Project documentation
-└── SECURITY.md              # Security policy
+├── .github/workflows/ci.yml # Checks run on every pull request
+├── compose.yml              # The whole application in Docker
+├── compose.gpu.yml          # GPU support for compose.yml
+└── start-dev.sh             # Starts everything for development
 ```
 
 ## Available Scripts
@@ -173,9 +207,8 @@ ECHO/
 - `npm run preview` - Preview production build
 
 ### Backend
-- `pytest` - Run backend tests (`pytest -m "not slow"` skips the model-accuracy runs)
+- `pytest` - Run backend tests (`pytest -m "not models"` skips the tests that need model weights)
 - `uvicorn app.main:app --reload` - Start the API server in development mode
-- Set `LOG_LEVEL=DEBUG` (default `INFO`) for more detailed backend logs
 
 ## Usage
 
