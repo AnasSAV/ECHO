@@ -10,7 +10,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 import soundfile as sf
-from httpx import AsyncClient
+from httpx import ASGITransport, AsyncClient
 from starlette.applications import Starlette
 from starlette.requests import Request
 from starlette.responses import JSONResponse
@@ -20,7 +20,8 @@ from app.main import app
 from app.core import redis as redis_module
 from app.core.limits import BodySizeLimitMiddleware
 from app.core.security import UPLOAD_DIR, is_valid_sid, safe_filename, resolve_upload_path
-from app.services.custom_dataset_service import CustomDatasetManager, SESSIONS_BASE_DIR
+from app.services import custom_dataset_service
+from app.services.custom_dataset_service import CustomDatasetManager
 
 
 def _wav_bytes(seconds: float = 0.2, sr: int = 16000) -> bytes:
@@ -37,17 +38,17 @@ async def _new_session(client: AsyncClient) -> str:
 
 @pytest.fixture
 async def other_client():
-    async with AsyncClient(app=app, base_url="http://test", follow_redirects=True) as ac:
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test", follow_redirects=True) as ac:
         yield ac
 
 
 @pytest.fixture(autouse=True)
 def _remove_new_upload_entries():
     """Remove any files or session folders a test leaves in uploads/."""
-    SESSIONS_BASE_DIR.mkdir(parents=True, exist_ok=True)
-    before = set(UPLOAD_DIR.iterdir()) | set(SESSIONS_BASE_DIR.iterdir())
+    custom_dataset_service.SESSIONS_BASE_DIR.mkdir(parents=True, exist_ok=True)
+    before = set(UPLOAD_DIR.iterdir()) | set(custom_dataset_service.SESSIONS_BASE_DIR.iterdir())
     yield
-    for p in (set(UPLOAD_DIR.iterdir()) | set(SESSIONS_BASE_DIR.iterdir())) - before:
+    for p in (set(UPLOAD_DIR.iterdir()) | set(custom_dataset_service.SESSIONS_BASE_DIR.iterdir())) - before:
         shutil.rmtree(p, ignore_errors=True) if p.is_dir() else p.unlink(missing_ok=True)
 
 
@@ -106,7 +107,7 @@ def test_dataset_dir_cannot_escape_session():
 
 async def test_delete_dataset_dotdot_does_not_delete_session(client, cleanup_paths):
     sid = await _new_session(client)
-    session_dir = SESSIONS_BASE_DIR / sid
+    session_dir = custom_dataset_service.SESSIONS_BASE_DIR / sid
     cleanup_paths.append(session_dir)
     assert (await client.post("/upload/dataset/create", data={"dataset_name": "keep"})).status_code == 201
 
@@ -117,7 +118,7 @@ async def test_delete_dataset_dotdot_does_not_delete_session(client, cleanup_pat
 
 async def test_uploaded_filename_is_confined_to_dataset(client, cleanup_paths, tmp_path):
     sid = await _new_session(client)
-    cleanup_paths.append(SESSIONS_BASE_DIR / sid)
+    cleanup_paths.append(custom_dataset_service.SESSIONS_BASE_DIR / sid)
     assert (await client.post("/upload/dataset/create", data={"dataset_name": "probe"})).status_code == 201
 
     escaped = tmp_path / "escaped.wav"
@@ -130,7 +131,7 @@ async def test_uploaded_filename_is_confined_to_dataset(client, cleanup_paths, t
     assert not escaped.exists()
     stored = {f["filename"] for f in r.json()["dataset_metadata"]["files"]}
     assert all("/" not in name and not name.startswith(".") for name in stored)
-    dataset_dir = SESSIONS_BASE_DIR / sid / "datasets" / "probe"
+    dataset_dir = custom_dataset_service.SESSIONS_BASE_DIR / sid / "datasets" / "probe"
     assert all((dataset_dir / name).is_file() for name in stored)
 
 
@@ -176,7 +177,7 @@ async def test_upload_file_route_rejects_dotdot(client):
 async def test_other_session_cannot_read_custom_dataset(client, other_client, cleanup_paths):
     sid_a = await _new_session(client)
     await _new_session(other_client)
-    cleanup_paths.append(SESSIONS_BASE_DIR / sid_a)
+    cleanup_paths.append(custom_dataset_service.SESSIONS_BASE_DIR / sid_a)
     r = await client.post("/upload/dataset/create", data={"dataset_name": "mine"})
     assert r.json()["dataset_name"] == "custom:mine"
     await client.post("/upload/dataset/mine/files", files={"files": ("a.wav", _wav_bytes(), "audio/wav")})
@@ -210,7 +211,7 @@ async def test_upload_list_and_delete_are_per_session(client, other_client, clea
 
 async def test_dataset_responses_do_not_expose_session_id(client, cleanup_paths):
     sid = await _new_session(client)
-    cleanup_paths.append(SESSIONS_BASE_DIR / sid)
+    cleanup_paths.append(custom_dataset_service.SESSIONS_BASE_DIR / sid)
     r = await client.post("/upload/dataset/create", data={"dataset_name": "d1"})
     assert sid not in r.text
     assert sid not in (await client.get("/upload/dataset/list")).text
@@ -260,7 +261,7 @@ def _echo_app(max_bytes: int):
 
 
 async def test_body_size_limit_by_content_length():
-    async with AsyncClient(app=_echo_app(100), base_url="http://test") as ac:
+    async with AsyncClient(transport=ASGITransport(app=_echo_app(100)), base_url="http://test") as ac:
         assert (await ac.post("/", content=b"x" * 50)).status_code == 200
         assert (await ac.post("/", content=b"x" * 101)).status_code == 413
 
@@ -270,7 +271,7 @@ async def test_body_size_limit_for_chunked_body():
         for _ in range(5):
             yield b"x" * 40
 
-    async with AsyncClient(app=_echo_app(100), base_url="http://test") as ac:
+    async with AsyncClient(transport=ASGITransport(app=_echo_app(100)), base_url="http://test") as ac:
         assert (await ac.post("/", content=gen())).status_code == 413
 
 

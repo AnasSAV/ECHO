@@ -2,7 +2,7 @@ import json
 import logging
 from pathlib import Path
 from typing import Dict, List, Optional
-from datetime import datetime
+from datetime import datetime, timezone
 import librosa
 import hashlib
 import shutil
@@ -43,7 +43,7 @@ class CustomDatasetManager:
         # Create metadata file
         metadata = {
             "dataset_name": dataset_name,
-            "created_at": datetime.utcnow().isoformat(),
+            "created_at": datetime.now(timezone.utc).isoformat(),
             "files": [],
             "total_files": 0
         }
@@ -99,7 +99,7 @@ class CustomDatasetManager:
             "duration": round(duration, 2),
             "sample_rate": sample_rate,
             "size": file_path.stat().st_size,
-            "uploaded_at": datetime.utcnow().isoformat()
+            "uploaded_at": datetime.now(timezone.utc).isoformat()
         }
         
         metadata["files"].append(file_metadata)

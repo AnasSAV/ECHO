@@ -5,6 +5,7 @@ Whisper is loaded once per process and shared by transcription, attention, embed
 saliency; the shared models are used under a lock and never moved off their device.
 """
 import threading
+from httpx import ASGITransport
 import uuid
 from pathlib import Path
 
@@ -210,7 +211,7 @@ async def test_upload_returns_before_embeddings_and_caches_them_after(speechlike
     monkeypatch.setattr(inferences, "get_or_compute_embedding", slow_embedding)
     monkeypatch.setattr(upload, "run_inference", fake_inference)
 
-    async with AsyncClient(app=recording_app, base_url="http://test") as client:
+    async with AsyncClient(transport=ASGITransport(app=recording_app), base_url="http://test") as client:
         await client.get("/session")
         resp = await client.post(
             "/upload",

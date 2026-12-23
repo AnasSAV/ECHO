@@ -65,12 +65,12 @@ MODEL_FUNCTIONS = {
 @router.post("/inferences/run")
 async def run_inference_endpoint(
     http_request: Request,
-    request: dict = Body(..., example={
+    request: dict = Body(..., examples=[{
         "model": "whisper-base",
         "file_path": "/path/to/audio.wav",
         "dataset": "common-voice", 
         "dataset_file": "sample-001.mp3"
-    })
+    }])
 ):
     # Extract parameters from request body
     model = request.get("model")
@@ -88,11 +88,11 @@ async def run_inference_endpoint(
 @router.post("/inferences/batch-check")
 async def check_batch_cache(
     http_request: Request,
-    request: dict = Body(..., example={
+    request: dict = Body(..., examples=[{
         "model": "whisper-base",
         "dataset": "common-voice",
         "files": ["sample-001.mp3", "sample-002.mp3"]
-    })
+    }])
 ):
     """Check which files in a batch already have cached predictions"""
     model = request.get("model")
@@ -677,12 +677,12 @@ async def batch_wav2vec2_prediction(request: Request):
 @router.post("/inferences/wav2vec2-detailed")
 async def get_wav2vec2_detailed_prediction(
     http_request: Request,
-    request: dict = Body(..., example={
+    request: dict = Body(..., examples=[{
         "file_path": "/path/to/audio.wav",
         "dataset": "common-voice", 
         "dataset_file": "sample-001.mp3",
         "include_attention": True
-    })
+    }])
 ):
     """Get detailed wav2vec2 prediction with probabilities for all emotions and ground truth if available"""
     file_path = request.get("file_path")
@@ -806,13 +806,13 @@ async def get_wav2vec2_detailed_prediction(
 @router.post("/inferences/embeddings")
 async def extract_embeddings_endpoint(
     http_request: Request,
-    request: dict = Body(..., example={
+    request: dict = Body(..., examples=[{
         "model": "whisper-base",
         "dataset": "common-voice",
         "files": ["sample-001.mp3", "sample-002.mp3"],
         "reduction_method": "pca",
         "n_components": 3
-    })
+    }])
 ):
     """Extract embeddings from multiple audio files and optionally reduce dimensions"""
     model = request.get("model")
@@ -949,12 +949,12 @@ async def get_or_compute_embedding(model: str, resolved_path: Path) -> np.ndarra
 @router.post("/inferences/embeddings/single")
 async def extract_single_embedding_endpoint(
     http_request: Request,
-    request: dict = Body(..., example={
+    request: dict = Body(..., examples=[{
         "model": "whisper-base",
         "file_path": "/path/to/audio.wav",
         "dataset": "common-voice",
         "dataset_file": "sample-001.mp3"
-    })
+    }])
 ):
     """Extract embeddings from a single audio file"""
     model = request.get("model")
@@ -1163,12 +1163,12 @@ async def batch_audio_frequency_analysis(request: Request):
 @router.post("/inferences/whisper-attention")
 async def get_whisper_with_attention(
     http_request: Request,
-    request: dict = Body(..., example={
+    request: dict = Body(..., examples=[{
         "model": "whisper-base",
         "file_path": "/path/to/audio.wav",
         "dataset": "common-voice", 
         "dataset_file": "sample-001.mp3"
-    })
+    }])
 ):
     """Get Whisper transcription with attention weights"""
     model = request.get("model", "whisper-base")
@@ -1241,14 +1241,14 @@ async def get_whisper_with_attention(
 @router.post("/inferences/attention-pairs")
 async def extract_attention_pairs_endpoint(
     http_request: Request,
-    request: dict = Body(..., example={
+    request: dict = Body(..., examples=[{
         "model": "whisper-base",
         "file_path": "/path/to/audio.wav", 
         "dataset": "common-voice",
         "dataset_file": "sample-001.mp3",
         "layer": 6,
         "head": 0
-    })
+    }])
 ):
     """Extract word-to-word attention relationships and timestamp-level attention from Whisper model"""
     try:
