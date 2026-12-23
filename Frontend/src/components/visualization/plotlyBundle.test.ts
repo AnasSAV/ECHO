@@ -14,6 +14,6 @@ describe("plotlyBundle", () => {
     delete g.global;
     expect(typeof (globalThis as { global?: unknown }).global).toBe("undefined");
     const mod = await import("./plotlyBundle");
-    expect(mod.default).toBeTypeOf("function");
+    expect(mod.default).toHaveProperty("$$typeof"); // a React component
   }, 30000);
 });
