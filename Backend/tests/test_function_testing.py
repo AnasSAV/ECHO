@@ -190,27 +190,11 @@ class TestAPIEndpointIntegration:
         assert "sid" in result  # Based on actual route response
     
     @pytest.mark.asyncio
-    async def test_session_validation_endpoint(self, client):
-        """Test session queue functionality."""
-        # Test queue endpoint which validates session
-        response = await client.get("/queue")
-        
-        assert response.status_code == 200
-        # Queue should return some data structure
-        result = response.json()
-        assert result is not None
-    
-    @pytest.mark.asyncio
     async def test_results_retrieval_endpoint(self, client, fake_redis):
-        """Test queue management functionality."""
-        # Test adding item to queue
-        test_item = {"type": "transcription", "data": "test"}
-        
-        response = await client.post("/queue/add", json=test_item)
-        
-        assert response.status_code == 200
-        result = response.json()
-        assert "state" in result
+        """A client can keep a result of its own and get it back."""
+        assert (await client.get("/results/whisper-base/abc")).json() == {"cached": False, "payload": None}
+        await client.post("/results/whisper-base/abc", json={"note": "test"})
+        assert (await client.get("/results/whisper-base/abc")).json() == {"cached": True, "payload": {"note": "test"}}
     
     @pytest.mark.asyncio
     async def test_invalid_file_upload_handling(self, client):

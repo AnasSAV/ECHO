@@ -10,7 +10,7 @@ import { ResultsPanel } from "../evaluation/ResultsPanel";
 import { WordStrip } from "../predictions/WordStrip";
 import { TimelinePanel } from "../timeline/TimelinePanel";
 import { DEFAULT_HEAD, type HeadChoice } from "@/lib/attention";
-import type { SpokenWord } from "@/hooks/useWords";
+import type { SpokenWord } from "@/types/api";
 import type { DatasetRow } from "@/lib/datasetRows";
 import type { Evaluation } from "@/lib/evaluation";
 import { isTranscription } from "@/lib/models";

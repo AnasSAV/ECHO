@@ -5,6 +5,7 @@ import { JobStatus } from "@/components/common/JobStatus";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { LineChart, type Series } from "@/components/charts/LineChart";
 import { postJson } from "@/lib/api";
+import type { AudioReference } from "@/lib/audioFiles";
 import { audioReference, type AudioSelection } from "@/lib/audioFiles";
 import { rowFilename, type DatasetRow } from "@/lib/datasetRows";
 import { useChartColors } from "@/lib/chartColors";
@@ -44,7 +45,7 @@ export const RobustnessPanel = ({ selectedFile, model, dataset, rows }: Robustne
     return Array.from({ length: count }, (_, i) => rowFilename(rows[Math.floor((i * rows.length) / count)]));
   }, [rows]);
 
-  const start = async (references: object[]) => {
+  const start = async (references: AudioReference[]) => {
     controller.current?.abort();
     const { signal } = (controller.current = new AbortController());
     setResults([]);
@@ -53,7 +54,7 @@ export const RobustnessPanel = ({ selectedFile, model, dataset, rows }: Robustne
     let failed = 0;
     for (const reference of references) {
       try {
-        const result = await postJson<RobustnessResult>("/robustness", { model, kind, ...reference }, signal);
+        const result = await postJson("/robustness", { model, kind, ...reference }, signal);
         if (signal.aborted) return;
         setResults(before => [...before, result]);
       } catch (err) {

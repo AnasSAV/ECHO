@@ -13,22 +13,24 @@ const Tiles = ({ children }: { children: ReactNode }) => (
   <div className="grid grid-cols-2 md:grid-cols-4 gap-2 print:grid-cols-4">{children}</div>
 );
 
-const TranscriptSummary = ({ evaluation: e }: { evaluation: TranscriptEvaluation }) => (
+const TranscriptSummary = ({ evaluation: e, scores }: { evaluation: TranscriptEvaluation; scores: NonNullable<TranscriptEvaluation["scores"]> }) => (
   <Tiles>
-    <StatTile label="Word error rate" value={percent(e.word_error_rate)} note={`${e.wrong_words + e.missing_words + e.extra_words} errors in ${e.words} words`} />
-    <StatTile label="Transcripts without errors" value={percent(e.exact_match_rate, 0)} note={`of ${e.files.length} files`} />
-    <StatTile label="Median file" value={percent(e.median_word_error_rate)} note="word error rate" />
-    <StatTile label="Kinds of error" value={`${e.wrong_words} / ${e.missing_words} / ${e.extra_words}`} note="wrong / missing / extra words" />
+    <StatTile label="Word error rate" value={percent(scores.word_error_rate)} note={`${scores.wrong_words + scores.missing_words + scores.extra_words} errors in ${scores.words} words`} />
+    <StatTile label="Transcripts without errors" value={percent(scores.exact_match_rate, 0)} note={`of ${e.files.length} files`} />
+    <StatTile label="Median file" value={percent(scores.median_word_error_rate)} note="word error rate" />
+    <StatTile label="Kinds of error" value={`${scores.wrong_words} / ${scores.missing_words} / ${scores.extra_words}`} note="wrong / missing / extra words" />
   </Tiles>
 );
 
-const EmotionSummary = ({ evaluation: e, onCell, cell }: EvaluationSummaryProps & { evaluation: EmotionEvaluation }) => (
+type EmotionSummaryProps = EvaluationSummaryProps & { evaluation: EmotionEvaluation; scores: NonNullable<EmotionEvaluation["scores"]> };
+
+const EmotionSummary = ({ evaluation: e, scores, onCell, cell }: EmotionSummaryProps) => (
   <div className="space-y-4">
     <Tiles>
-      <StatTile label="Accuracy" value={percent(e.accuracy)} note={`${e.files.filter(f => f.correct).length} of ${e.files.length} files`} />
-      <StatTile label="Average over emotions" value={percent(e.balanced_accuracy)} note="every emotion counts the same" />
-      <StatTile label="Mean confidence" value={percent(e.mean_confidence)} note={e.mean_confidence > e.accuracy + 0.1 ? "too sure of itself" : e.mean_confidence < e.accuracy - 0.1 ? "less sure than it could be" : "close to its accuracy"} />
-      <StatTile label="Always the same answer" value={percent(e.most_common_share)} note="accuracy of guessing one emotion" />
+      <StatTile label="Accuracy" value={percent(scores.accuracy)} note={`${e.files.filter(f => f.correct).length} of ${e.files.length} files`} />
+      <StatTile label="Average over emotions" value={percent(scores.balanced_accuracy)} note="every emotion counts the same" />
+      <StatTile label="Mean confidence" value={percent(scores.mean_confidence)} note={scores.mean_confidence > scores.accuracy + 0.1 ? "too sure of itself" : scores.mean_confidence < scores.accuracy - 0.1 ? "less sure than it could be" : "close to its accuracy"} />
+      <StatTile label="Always the same answer" value={percent(scores.most_common_share)} note="accuracy of guessing one emotion" />
     </Tiles>
     {e.dataset_in_training && (
       <p className="text-xs rounded border border-amber-300 bg-amber-50 text-amber-900 p-2">
@@ -37,7 +39,7 @@ const EmotionSummary = ({ evaluation: e, onCell, cell }: EvaluationSummaryProps 
     )}
     <div className="flex flex-wrap items-start gap-6">
       <div className="min-w-0 flex-1 basis-[420px]">
-        <ConfusionMatrix labels={e.labels} counts={e.confusion} onSelect={onCell} selected={cell} filename={`confusion_${e.model}_${e.dataset}`} />
+        <ConfusionMatrix labels={scores.labels} counts={scores.confusion} onSelect={onCell} selected={cell} filename={`confusion_${e.model}_${e.dataset}`} />
       </div>
       <table className="text-xs">
         <thead>
@@ -49,7 +51,7 @@ const EmotionSummary = ({ evaluation: e, onCell, cell }: EvaluationSummaryProps 
           </tr>
         </thead>
         <tbody className="tabular-nums">
-          {e.per_class.map(c => (
+          {scores.per_class.map(c => (
             <tr key={c.label} className="border-t border-border">
               <td className="pr-4 py-1">{c.label}</td>
               <td className="pr-4 text-right">{c.files}</td>
@@ -68,7 +70,10 @@ const EmotionSummary = ({ evaluation: e, onCell, cell }: EvaluationSummaryProps 
   </div>
 );
 
-export const EvaluationSummary = ({ evaluation, onCell, cell }: EvaluationSummaryProps) =>
-  evaluation.task === "transcription"
-    ? <TranscriptSummary evaluation={evaluation} />
-    : <EmotionSummary evaluation={evaluation} onCell={onCell} cell={cell} />;
+/** The scores as a whole; nothing until the first file is scored. */
+export const EvaluationSummary = ({ evaluation, onCell, cell }: EvaluationSummaryProps) => {
+  if (evaluation.task === "transcription") {
+    return evaluation.scores && <TranscriptSummary evaluation={evaluation} scores={evaluation.scores} />;
+  }
+  return evaluation.scores && <EmotionSummary evaluation={evaluation} scores={evaluation.scores} onCell={onCell} cell={cell} />;
+};

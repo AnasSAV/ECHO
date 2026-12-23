@@ -51,7 +51,7 @@ describe("usePredictions", () => {
 
   it("scores a perturbed copy against the reference of its original", async () => {
     const calls = stubFetch();
-    const perturbation = { success: true, perturbed_file: "uploads/p.wav", filename: "p.wav", duration_ms: 1000, sample_rate: 16000, applied_perturbations: [] };
+    const perturbation = { success: true, perturbed_file: "uploads/p.wav", filename: "p.wav", duration_ms: 1000, sample_rate: 16000, applied_perturbations: [], error: null };
     renderHook(() => usePredictions({ ...base, selection: "a.mp3", perturbation }));
     expect(calls[1].body).toEqual({ model: "whisper-base", dataset: "common-voice", dataset_file: "a.mp3", file_path: "uploads/p.wav" });
   });

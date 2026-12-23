@@ -40,7 +40,7 @@ jobs:
           pip install torch --index-url https://download.pytorch.org/whl/cpu
           pip install -r requirements.txt pyflakes
       - name: Check for undefined and unused names
-        run: python -m pyflakes app
+        run: python -m pyflakes app scripts
       - name: Test
         run: python -m pytest -m "not slow and not models" -q
 
@@ -59,6 +59,8 @@ jobs:
           cache: npm
           cache-dependency-path: Frontend/package-lock.json
       - run: npm ci
+      - name: Check that the API types match Backend/openapi.json
+        run: npm run types && git diff --exit-code src/types/schema.d.ts
       - run: npm run lint -- --max-warnings 0
       - run: npm run typecheck
       - run: npm test
@@ -81,6 +83,12 @@ jobs:
           # No model name matches, so the file is stored and read without downloading weights
           curl -fsS -F 'file=@tone.m4a;type=audio/mp4' -F model=none http://localhost:8080/api/upload | tee upload.json
           grep -q '"message":"File uploaded successfully"' upload.json
+      - name: Check that a dataset survives a restart of the backend
+        run: |
+          curl -fsS -c cookies.txt -F dataset_name=kept http://localhost:8080/api/upload/dataset/create
+          docker compose restart backend
+          docker compose up --detach --wait --wait-timeout 180
+          curl -fsS -b cookies.txt http://localhost:8080/api/upload/dataset/list | grep -q '"dataset_name":"kept"'
       - name: Show logs
         if: failure()
         run: docker compose logs

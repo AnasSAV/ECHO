@@ -20,6 +20,14 @@ const whisper = {
   character_similarity: 0.8,
   word_count_predicted: 2,
   word_count_truth: 3,
+  wrong_words: 0,
+  missing_words: 1,
+  extra_words: 0,
+  diff: null,
+};
+const unlabelled = {
+  attention: null, ground_truth_emotion: null, ground_truth_known_to_model: null, is_correct: null,
+  dataset_in_training: false, calibrated: false,
 };
 
 describe("PredictionDisplay", () => {
@@ -34,6 +42,7 @@ describe("PredictionDisplay", () => {
         selectedFile={file}
         model="wav2vec2"
         wav2vecPrediction={{
+          ...unlabelled,
           predicted_emotion: "angry",
           probabilities: { happy: 0.1, angry: 0.7, sad: 0.2 },
           confidence: 0.7,
@@ -48,6 +57,7 @@ describe("PredictionDisplay", () => {
 
   it("compares an emotion with the dataset's label only when the model has that class", () => {
     const prediction = {
+      ...unlabelled,
       predicted_emotion: "fear",
       probabilities: { fear: 0.6, neutral: 0.4 },
       confidence: 0.6,

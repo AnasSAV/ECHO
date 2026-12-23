@@ -181,7 +181,8 @@ def test_shared_models_are_used_under_a_lock(speechlike_wav, monkeypatch):
 async def test_upload_returns_before_embeddings_and_caches_them_after(speechlike_wav, monkeypatch):
     from httpx import AsyncClient
     from app.main import app
-    from app.api.routes import embeddings, upload
+    from app.api.routes import upload
+    from app.services import predictions
 
     response_sent = []
     seen_by_embedding = []
@@ -197,9 +198,9 @@ async def test_upload_returns_before_embeddings_and_caches_them_after(speechlike
         seen_by_embedding.append((model, Path(path).name, bool(response_sent)))
 
     async def fake_inference(model, file_path, *args, **kwargs):
-        return {"model": model, "prediction": "ok"}
+        return "ok"
 
-    monkeypatch.setattr(embeddings, "get_or_compute_embedding", slow_embedding)
+    monkeypatch.setattr(predictions, "embedding", slow_embedding)
     monkeypatch.setattr(upload, "run_inference", fake_inference)
 
     async with AsyncClient(transport=ASGITransport(app=recording_app), base_url="http://test") as client:
@@ -213,7 +214,7 @@ async def test_upload_returns_before_embeddings_and_caches_them_after(speechlike
     assert resp.status_code == 200
     body = resp.json()
     (UPLOAD_DIR / body["file_id"]).unlink(missing_ok=True)
-    assert body["prediction"] == {"model": "wav2vec2", "prediction": "ok"}
+    assert body["prediction"] == "ok"
     assert body["duration"] == pytest.approx(1.5, abs=0.01)
     assert body["sample_rate"] == 16000
     # The embedding job ran, for the uploaded file, after the response had been sent
@@ -221,7 +222,7 @@ async def test_upload_returns_before_embeddings_and_caches_them_after(speechlike
 
 
 async def test_embedding_endpoint_and_upload_share_one_cache(client, speechlike_wav, monkeypatch):
-    from app.api.routes import embeddings
+    from app.services import predictions
 
     calls = []
 
@@ -229,8 +230,8 @@ async def test_embedding_endpoint_and_upload_share_one_cache(client, speechlike_
         calls.append(path)
         return np.ones(4, dtype=np.float32)
 
-    monkeypatch.setattr(embeddings, "extract_wav2vec2_embeddings", fake_extract)
-    await embeddings.get_or_compute_embedding("wav2vec2", speechlike_wav)  # what the upload task does
+    monkeypatch.setattr(predictions, "extract_wav2vec2_embeddings", fake_extract)
+    await predictions.embedding("wav2vec2", speechlike_wav)  # what the upload task does
 
     resp = await client.post("/inferences/embeddings/single",
                              json={"model": "wav2vec2", "file_path": str(speechlike_wav)})

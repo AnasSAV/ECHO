@@ -30,6 +30,15 @@ async def fake_redis(monkeypatch):
     await client.aclose()
 
 @pytest.fixture(autouse=True)
+def temp_database(tmp_path, monkeypatch):
+    """An empty database for each test."""
+    from app.core import database
+    db = database.Database(tmp_path / "echo-test.db")
+    monkeypatch.setattr(database, "_database", db)
+    yield db
+    db.close()
+
+@pytest.fixture(autouse=True)
 def temp_sessions_dir(tmp_path, monkeypatch):
     """Keep custom datasets created by tests out of the real uploads/sessions."""
     from app.services import custom_dataset_service

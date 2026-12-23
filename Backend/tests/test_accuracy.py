@@ -12,10 +12,11 @@ import soundfile as sf
 import torch
 
 from app.api import common
-from app.api.routes import attention, inferences, saliency
+from app.api.routes import attention, saliency
 from app.core.settings import settings
 from app.services import dataset_service, metrics, saliency_service as sal, whisper_analysis as wa
 from app.services import model_loader_service as mls
+from app.services import predictions
 from app.services import pertubation_service as ps
 
 DATA = Path(__file__).resolve().parents[1] / "data"
@@ -111,7 +112,7 @@ async def test_ravdess_labels_are_compared_in_the_models_terms(client, tmp_path,
     (folder / "ravdess_subset_metadata.csv").write_text(f"filename,emotion\nb.wav,{label}\n")
     monkeypatch.setitem(dataset_service.DATASET_PATHS, "ravdess", folder / "ravdess_subset_metadata.csv")
     monkeypatch.setitem(dataset_service.DATASET_BASE_DIRS, "ravdess", folder)
-    monkeypatch.setitem(inferences.MODEL_FUNCTIONS, "wav2vec2", lambda path: {
+    monkeypatch.setitem(predictions.MODEL_FUNCTIONS, "wav2vec2", lambda path: {
         "predicted_emotion": "fear", "probabilities": {"fear": 0.6, "happy": 0.4}, "confidence": 0.6})
     for _ in range(2):  # computed, then cached
         body = (await client.post("/inferences/wav2vec2-detailed", json={
@@ -128,7 +129,7 @@ async def test_failed_emotion_prediction_is_an_error(client, tmp_path, monkeypat
     def fail(path):
         raise RuntimeError("model broke")
 
-    monkeypatch.setitem(inferences.MODEL_FUNCTIONS, "wav2vec2", fail)
+    monkeypatch.setitem(predictions.MODEL_FUNCTIONS, "wav2vec2", fail)
     r = await client.post("/inferences/wav2vec2-detailed", json={
         "dataset": "common-voice", "dataset_file": "x.wav", "include_attention": False})
     assert r.status_code == 500 and "model broke" in r.json()["detail"]

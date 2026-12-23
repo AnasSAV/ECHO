@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 import torch
 
-from app.api.routes import inferences
+from app.services import predictions
 from app.core.settings import settings
 from app.services import custom_dataset_service, dataset_service, evaluation, explanation_check as ec, metrics
 from app.services import model_registry, robustness as rb
@@ -101,24 +101,24 @@ async def test_evaluation_uses_only_predictions_already_made(client, dataset, mo
         calls.append(path)
         return "red green blue white"
 
-    monkeypatch.setitem(inferences.MODEL_FUNCTIONS, "whisper-base", transcribe)
+    monkeypatch.setitem(predictions.MODEL_FUNCTIONS, "whisper-base", transcribe)
     url = "/evaluation?model=whisper-base&dataset=crema-d"
     body = (await client.get(url)).json()
-    assert (body["labelled_files"], body["predicted_files"], body["files"], calls) == (3, 0, [], [])
+    assert (body["labelled_files"], body["predicted_files"], body["files"], body["scores"], calls) == (3, 0, [], None, [])
 
     await client.post("/inferences/run", json={"model": "whisper-base", "dataset": "crema-d", "dataset_file": "0.wav"})
     body = (await client.get(url)).json()
     assert (body["predicted_files"], len(calls)) == (1, 1)
-    assert body["word_error_rate"] == pytest.approx(0.25)
+    assert body["scores"]["word_error_rate"] == pytest.approx(0.25)
     assert body["files"][0]["filename"] == "0.wav"
 
 
 async def test_evaluation_of_emotions(client, dataset, monkeypatch):
-    monkeypatch.setitem(inferences.MODEL_FUNCTIONS, "wav2vec2", lambda path: _emotion("", "angry", None).payload["details"])
+    monkeypatch.setitem(predictions.MODEL_FUNCTIONS, "wav2vec2", lambda path: _emotion("", "angry", None).payload["details"])
     for i in range(3):
         await client.post("/inferences/run", json={"model": "wav2vec2", "dataset": "crema-d", "dataset_file": f"{i}.wav"})
     body = (await client.get("/evaluation?model=wav2vec2&dataset=crema-d")).json()
-    assert (body["accuracy"], body["unknown_labels"], body["dataset_in_training"]) == (0.5, 1, False)
+    assert (body["scores"]["accuracy"], body["unknown_labels"], body["dataset_in_training"]) == (0.5, 1, False)
 
 
 @pytest.mark.parametrize("query, status", [
@@ -200,7 +200,7 @@ def test_unusable_label_files_are_refused(table):
 
 
 async def test_labels_make_a_custom_dataset_measurable(client, monkeypatch):
-    monkeypatch.setitem(inferences.MODEL_FUNCTIONS, "whisper-base", lambda path: "hello word")
+    monkeypatch.setitem(predictions.MODEL_FUNCTIONS, "whisper-base", lambda path: "hello word")
     await client.post("/upload/dataset/create", data={"dataset_name": "mine"})
     files = [("files", (name, wav(1 + i / 10), "audio/wav")) for i, name in enumerate(("a b.wav", "c.wav"))]
     await client.post("/upload/dataset/mine/files", files=files)

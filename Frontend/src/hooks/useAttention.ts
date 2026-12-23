@@ -34,11 +34,11 @@ export function useAttention<Data extends AttentionData | EmotionAttentionData>(
     const controller = new AbortController();
     const { signal } = controller;
     setIsLoading(true);
-    const path = isTranscription(model) ? "/inferences/attention-pairs" : "/inferences/emotion-attention";
-    postJson<Data>(path, { model, layer: layer ?? undefined, head, ...reference }, signal)
+    postJson(isTranscription(model) ? "/inferences/attention-pairs" : "/inferences/emotion-attention",
+      { model, layer, head, ...reference }, signal)
       .then(result => {
         if (signal.aborted) return;
-        setData(result);
+        setData(result as Data);
         setSize({ layers: result.layers, heads: result.heads, layer: result.layer });
       })
       .catch(err => {

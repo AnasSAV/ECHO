@@ -153,7 +153,7 @@ export const PerturbationTools: React.FC<PerturbationToolsProps> = ({
       const reference = audioReference(selectedFile, dataset);
       if (!reference) throw new Error("Select a file from a dataset or upload one");
 
-      const result = await postJson<PerturbationResult>("/perturb", {
+      const result = await postJson("/perturb", {
         perturbations,
         ...("file_path" in reference
           ? reference

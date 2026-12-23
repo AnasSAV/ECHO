@@ -27,9 +27,11 @@ services:
       EXTRA_MODELS: ${EXTRA_MODELS:-}
       WHISPER_LANGUAGE: ${WHISPER_LANGUAGE-en}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      MAX_RESULTS_MB: ${MAX_RESULTS_MB:-2048}
     volumes:
       - ./Backend/data:/app/data:ro
       - uploads:/app/uploads
+      - storage:/app/storage
       - models:/cache/huggingface
 
   frontend:
@@ -43,4 +45,5 @@ services:
 
 volumes:
   uploads:
+  storage:
   models:

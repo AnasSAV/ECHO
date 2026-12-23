@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from app.api.routes import inferences
+from app.services import predictions
 from app.services import dataset_service
 
 
@@ -35,7 +35,7 @@ def data_dir(tmp_path, monkeypatch):
                                 ("ravdess", rav, "ravdess_subset_metadata.csv")):
         monkeypatch.setitem(dataset_service.DATASET_BASE_DIRS, name, folder)
         monkeypatch.setitem(dataset_service.DATASET_PATHS, name, folder / table)
-    monkeypatch.setitem(inferences.MODEL_FUNCTIONS, "whisper-base", lambda path: "hello world")
+    monkeypatch.setitem(predictions.MODEL_FUNCTIONS, "whisper-base", lambda path: "hello world")
 
 
 async def _accuracy(client, dataset, name):
@@ -67,7 +67,7 @@ async def test_accuracy_missing_file_is_404(client, data_dir):
 
 
 async def test_detailed_emotion_includes_ground_truth(client, data_dir, monkeypatch):
-    monkeypatch.setitem(inferences.MODEL_FUNCTIONS, "wav2vec2", lambda path: {"predicted_emotion": "sad", "probabilities": {"sad": 1.0}, "confidence": 1.0})
+    monkeypatch.setitem(predictions.MODEL_FUNCTIONS, "wav2vec2", lambda path: {"predicted_emotion": "sad", "probabilities": {"sad": 1.0}, "confidence": 1.0})
     resp = await client.post("/inferences/wav2vec2-detailed",
                              json={"dataset": "ravdess", "dataset_file": "b.wav", "include_attention": False})
     assert resp.status_code == 200, resp.text
@@ -82,8 +82,8 @@ async def test_crema_d_has_transcripts_and_emotions(client, tmp_path, monkeypatc
     (tmp_path / "m.csv").write_text("filename,emotion,statement,duration\nc.wav,angry,The surface is slick,2.1\n")
     monkeypatch.setitem(dataset_service.DATASET_BASE_DIRS, "crema-d", tmp_path)
     monkeypatch.setitem(dataset_service.DATASET_PATHS, "crema-d", tmp_path / "m.csv")
-    monkeypatch.setitem(inferences.MODEL_FUNCTIONS, "whisper-base", lambda path: "the surface is thick")
-    monkeypatch.setitem(inferences.MODEL_FUNCTIONS, "wav2vec2", lambda path: {"predicted_emotion": "angry", "probabilities": {"angry": 1.0}, "confidence": 1.0})
+    monkeypatch.setitem(predictions.MODEL_FUNCTIONS, "whisper-base", lambda path: "the surface is thick")
+    monkeypatch.setitem(predictions.MODEL_FUNCTIONS, "wav2vec2", lambda path: {"predicted_emotion": "angry", "probabilities": {"angry": 1.0}, "confidence": 1.0})
 
     assert (await _accuracy(client, "crema-d", "c.wav")).json()["word_error_rate"] == pytest.approx(0.25)
     body = (await client.post("/inferences/wav2vec2-detailed",

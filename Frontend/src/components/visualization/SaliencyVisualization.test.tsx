@@ -24,7 +24,7 @@ const props = { selectedFile: "a.mp3", dataset: "common-voice", method: null, on
 describe("SaliencyVisualization", () => {
   beforeEach(() => {
     vi.mocked(postJson).mockReset();
-    vi.mocked(postJson).mockResolvedValue(response);
+    vi.mocked(postJson).mockResolvedValue(response as never);
   });
 
   it("asks each model for a method it has", async () => {
@@ -49,7 +49,7 @@ describe("SaliencyVisualization", () => {
     await screen.findByTitle(/Word: hello/);
     fireEvent.click(screen.getByRole("button", { name: "Compute again" }));
     await waitFor(() => expect(postJson).toHaveBeenCalledTimes(2));
-    expect(vi.mocked(postJson).mock.calls.map(call => (call[1] as { no_cache: boolean }).no_cache)).toEqual([false, true]);
+    expect(vi.mocked(postJson).mock.calls.map(call => (call[1] as unknown as { no_cache: boolean }).no_cache)).toEqual([false, true]);
   });
 
   it("can be cancelled and computed after all", async () => {

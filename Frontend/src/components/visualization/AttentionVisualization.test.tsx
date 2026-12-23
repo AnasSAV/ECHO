@@ -25,7 +25,7 @@ const response = {
 };
 
 describe("AttentionVisualization", () => {
-  beforeEach(() => vi.mocked(postJson).mockResolvedValue(response));
+  beforeEach(() => vi.mocked(postJson).mockResolvedValue(response as never));
 
   it("keeps repeated words apart and leaves out words that come later", async () => {
     render(<AttentionVisualization selectedFile="a.mp3" dataset="common-voice" model="whisper-base" />);

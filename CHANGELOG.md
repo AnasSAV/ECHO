@@ -39,6 +39,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A layout for small screens, with one panel at a time
 - A tour of the interface on the first visit, and a "How to read this" note on every chart
 - Long jobs show how far they are and can be cancelled; predicting a dataset can be paused
+- Work on many files is a job of the backend (`/jobs`), which goes on when the page is closed and after a restart of the backend
+- Results, custom datasets and jobs are stored in an SQLite database, so they survive a restart; settings `DATABASE_PATH` and `MAX_RESULTS_MB`
+- The API is described in `Backend/openapi.json`, from which the types of the interface are generated
 
 ### Changed
 - Whisper transcribes in English by default instead of detecting the language of each clip, so some transcripts differ from before; set `WHISPER_LANGUAGE` to empty for the old behaviour
@@ -58,6 +61,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A prediction or perturbation that fails returns an error status instead of a result
 - Analyses of a selection cover all of its files instead of the first 50; the API accepts up to 5000 files per request
 - Text in the interface is at least 12 px, and the header says ECHO
+- Each model works in a thread of its own and does what someone waits for before work on whole datasets. Identical requests are computed once, and work nobody waits for any more is dropped
+- Redis is only used for sessions and results that the interface stores itself
+- `/queue`, which only recorded work and never did any, is removed
+- Missing or invalid fields of a request are answered with status 422 instead of 400
+- `/evaluation` returns its figures under `scores`, which is null until a file is scored; values that are unknown are null instead of left out
 - Everything can be reached by keyboard and has a name for screen readers, and no information depends on colour alone
 
 ### Fixed

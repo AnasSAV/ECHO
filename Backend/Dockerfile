@@ -15,13 +15,13 @@ RUN pip install --no-cache-dir torch --index-url "$TORCH_INDEX_URL" \
 
 COPY app ./app
 
-# Uploads and downloaded model weights live in volumes, writable by the app's user
+# Uploads, the database and downloaded model weights live in volumes, writable by the app's user
 ENV HF_HOME=/cache/huggingface NUMBA_CACHE_DIR=/tmp/numba PYTHONUNBUFFERED=1
 RUN useradd --create-home echo \
-    && mkdir -p uploads data /cache/huggingface \
-    && chown -R echo:echo uploads /cache
+    && mkdir -p uploads storage data /cache/huggingface \
+    && chown -R echo:echo uploads storage /cache
 USER echo
-VOLUME ["/app/uploads", "/cache/huggingface"]
+VOLUME ["/app/uploads", "/app/storage", "/cache/huggingface"]
 
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --start-interval=2s \

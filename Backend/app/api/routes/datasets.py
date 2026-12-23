@@ -1,11 +1,11 @@
 from __future__ import annotations
+import asyncio
 import logging
 from urllib.parse import unquote
 
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import JSONResponse
 from app.core.file_responses import ranged_file_response
-from typing import List
+from typing import Dict, List, Optional
 from app.services.dataset_service import (
     load_metadata,
     resolve_file,
@@ -20,14 +20,14 @@ def get_session_id(request: Request) -> str:
     return getattr(request.state, 'sid', None)
 
 
-@router.get("/{dataset}/metadata")
-async def get_dataset_metadata(dataset: str, request: Request) -> JSONResponse:
+@router.get("/{dataset}/metadata", response_model=List[Dict[str, Optional[str]]])
+async def get_dataset_metadata(dataset: str, request: Request):
     try:
         # URL decode the dataset parameter to handle colons in custom dataset names
         dataset = unquote(dataset)
         session_id = get_session_id(request)
-        rows: List[dict] = load_metadata(dataset, session_id)
-        return JSONResponse(content=rows)
+        rows = await asyncio.to_thread(load_metadata, dataset, session_id)
+        return rows
     except ValueError as e:
         raise HTTPException(status_code=404, detail=str(e))
     except FileNotFoundError as e:
