@@ -4,12 +4,14 @@ import time
 import uuid
 
 from app.core import redis as r
-from app.services.upload_cleanup import GRACE_SECONDS, sweep_uploads
+from app.services.upload_cleanup import MIN_AGE_SECONDS, sweep_uploads
 
 
 def _old(path):
-    t = time.time() - GRACE_SECONDS - 60
-    os.utime(path, (t, t))
+    """Age a path and everything in it past the minimum age."""
+    t = time.time() - MIN_AGE_SECONDS - 60
+    for p in (*path.rglob("*"), path):
+        os.utime(p, (t, t))
     return path
 
 
@@ -24,7 +26,7 @@ async def test_sweep_keeps_owned_and_recent_files_and_live_sessions(tmp_path):
 
     owned = uploads / "owned.wav"; owned.write_bytes(b"x"); _old(owned)
     orphan = uploads / "orphan.wav"; orphan.write_bytes(b"x"); _old(orphan)
-    fresh = uploads / "fresh.wav"; fresh.write_bytes(b"x")  # within the grace period
+    fresh = uploads / "fresh.wav"; fresh.write_bytes(b"x")  # within a session lifetime
 
     live_dir = sessions / live_sid; (live_dir / "ds").mkdir(parents=True); _old(live_dir)
     dead_dir = sessions / dead_sid; (dead_dir / "ds").mkdir(parents=True); _old(dead_dir)
@@ -43,3 +45,18 @@ async def test_session_activity_keeps_uploads_owned():
     await r.redis.expire(r.k_uploads(sid), 5)
     await r.ensure_session(sid)  # any request in the session
     assert await r.redis.ttl(r.k_uploads(sid)) > 5
+
+
+async def test_losing_redis_does_not_delete_current_work(tmp_path):
+    """After a Redis restart or flush every session looks expired; recent data must survive."""
+    uploads = tmp_path / "uploads"
+    sessions = uploads / "sessions"
+    dataset = sessions / uuid.uuid4().hex / "datasets" / "mine"
+    dataset.mkdir(parents=True)
+    _old(sessions)  # old folders...
+    (dataset / "clip.wav").write_bytes(b"x")  # ...with a recently added file
+    (uploads / "recent.wav").write_bytes(b"x")
+    await r.redis.flushdb()
+
+    assert await sweep_uploads(uploads, sessions) == {"files": 0, "sessions": 0}
+    assert (dataset / "clip.wav").exists() and (uploads / "recent.wav").exists()

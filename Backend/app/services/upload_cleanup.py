@@ -12,12 +12,14 @@ from pathlib import Path
 
 from ..core import redis as r
 from ..core.security import UPLOAD_DIR, is_valid_sid
+from ..core.settings import settings
 from .custom_dataset_service import SESSIONS_BASE_DIR
 
 logger = logging.getLogger(__name__)
 
-# Files younger than this are left alone (an upload may not be recorded in Redis yet)
-GRACE_SECONDS = 60 * 60
+# Nothing touched within a session's lifetime is deleted, whatever Redis says. Redis is a
+# cache here: a restart, a flush or an eviction makes live sessions look expired.
+MIN_AGE_SECONDS = settings.SESSION_TTL_SECONDS
 
 
 async def _owned_upload_ids() -> set[str]:
@@ -32,10 +34,12 @@ async def _session_alive(sid: str) -> bool:
 
 
 def _old_enough(path: Path, now: float) -> bool:
+    """True if neither the path nor anything inside it changed within MIN_AGE_SECONDS."""
     try:
-        return now - path.stat().st_mtime > GRACE_SECONDS
+        newest = max(p.stat().st_mtime for p in (path, *path.rglob("*")))
     except FileNotFoundError:
-        return False
+        return False  # changing right now
+    return now - newest > MIN_AGE_SECONDS
 
 
 async def sweep_uploads(upload_dir: Path = UPLOAD_DIR, sessions_dir: Path = SESSIONS_BASE_DIR) -> dict:
