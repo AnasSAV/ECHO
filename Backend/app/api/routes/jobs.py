@@ -28,7 +28,7 @@ async def start_job(http_request: Request, request: JobRequest):
     Works through files of a dataset and stores the results. If the session has an unfinished job
     for the same files, the answer is that one.
     """
-    model_or_400(request.model)
+    model_or_400(http_request, request.model)
     try:
         job = await jobs.start(get_session_id(http_request), request.kind, request.model, request.dataset,
                                batch_or_400(request.files))

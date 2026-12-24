@@ -13,7 +13,7 @@ type Method = "get" | "post" | "delete";
 type PathOf<M extends Method> = { [P in keyof paths]: paths[P][M] extends { responses: unknown } ? P : never }[keyof paths];
 type JsonOf<T> = T extends { content: { "application/json": infer Body } } ? Body : never;
 type Answer<P extends keyof paths, M extends Method> =
-  paths[P][M] extends { responses: infer R } ? JsonOf<R[(200 | 201) & keyof R]> : never;
+  paths[P][M] extends { responses: infer R } ? JsonOf<R[(200 | 201 | 202) & keyof R]> : never;
 type Body<P extends keyof paths> =
   paths[P]["post"] extends { requestBody: infer B } ? JsonOf<B> : undefined;
 type Parameter<P extends keyof paths, M extends Method, Place extends "path" | "query"> =

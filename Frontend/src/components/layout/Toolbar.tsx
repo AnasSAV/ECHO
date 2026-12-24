@@ -16,7 +16,9 @@ import { ThemeMenu } from "./ThemeMenu";
 import { getJson, type Schema } from '@/lib/api';
 import { CustomDatasetManager } from '@/components/dataset/CustomDatasetManager';
 import { builtInDatasets, datasetInfo, datasetLabel, languageName, type DatasetInfo } from "@/lib/datasets";
+import { OwnModelDialog } from "@/components/models/OwnModelDialog";
 import { allModels } from "@/lib/models";
+import { DEFAULT_VIEW } from "@/lib/view";
 import { ViewMenu } from "./ViewMenu";
 import type { UploadedFile } from "@/types/api";
 
@@ -28,6 +30,8 @@ interface ToolbarProps {
   onFileSelect?: (file: UploadedFile) => void;
   model: string;
   setModel: (model: string) => void; // important for lifting state
+  /** The user's own model can be used */
+  onModelReady: (model: string) => void;
   dataset: string;
   setDataset: (dataset: string) => void;
   /** Files or labels were added to a custom dataset */
@@ -54,7 +58,7 @@ const DatasetGroup = ({ title, datasets }: { title: string; datasets: DatasetInf
   </SelectGroup>
 );
 
-export const Toolbar = ({apiData, setApiData, selectedFile, uploadedFiles, onFileSelect, model, setModel, dataset, setDataset, onDatasetChanged, viewQuery, viewNote, onOpenView, onUploaded, onStartTour}: ToolbarProps) => {
+export const Toolbar = ({apiData, setApiData, selectedFile, uploadedFiles, onFileSelect, model, setModel, onModelReady, dataset, setDataset, onDatasetChanged, viewQuery, viewNote, onOpenView, onUploaded, onStartTour}: ToolbarProps) => {
   const [customDatasets, setCustomDatasets] = useState<Schema["DatasetInfo"][]>([]);
 
   const info = datasetInfo(dataset);
@@ -91,13 +95,20 @@ export const Toolbar = ({apiData, setApiData, selectedFile, uploadedFiles, onFil
             <HelpTip about="the models">
               <p><b>Whisper</b> models write down what is said. Large v3 makes fewer mistakes than Base but is about 5 times slower.</p>
               <p><b>WavLM</b> and <b>Wav2Vec2</b> name the emotion in the voice. WavLM is right more often on recordings that are new to it.</p>
+              <p>With <b>Own model</b> you can use one from Hugging Face.</p>
             </HelpTip>
             <Select value={model} onValueChange={setModel}>
               <SelectTrigger className="w-40 h-7 border-border text-xs" aria-label="Model">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {allModels().map(({ id, label }) => <SelectItem key={id} value={id}>{label}</SelectItem>)}
+                {allModels().filter(({ own }) => !own).map(({ id, label }) => <SelectItem key={id} value={id}>{label}</SelectItem>)}
+                {allModels().some(({ own }) => own) && (
+                  <SelectGroup>
+                    <SelectLabel className="text-xs">Your model</SelectLabel>
+                    {allModels().filter(({ own }) => own).map(({ id, label }) => <SelectItem key={id} value={id}>{label}</SelectItem>)}
+                  </SelectGroup>
+                )}
               </SelectContent>
             </Select>
           </div>
@@ -162,6 +173,7 @@ export const Toolbar = ({apiData, setApiData, selectedFile, uploadedFiles, onFil
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
+        <OwnModelDialog model={model} onReady={onModelReady} onRemoved={() => setModel(DEFAULT_VIEW.model)} />
         <CustomDatasetManager
           onDatasetCreated={handleDatasetCreated}
           onDatasetSelected={handleDatasetSelected}

@@ -1735,6 +1735,10 @@
      "label": {
       "type": "string"
      },
+     "own": {
+      "description": "Added by this session, which is the only one that can use it",
+      "type": "boolean"
+     },
      "source": {
       "type": "string"
      },
@@ -1751,7 +1755,140 @@
      "label",
      "task",
      "source",
-     "built_in"
+     "built_in",
+     "own"
+    ],
+    "type": "object"
+   },
+   "OwnModelRequest": {
+    "properties": {
+     "source": {
+      "description": "Hugging Face repository as owner/name, or the link to its page",
+      "maxLength": 500,
+      "type": "string"
+     },
+     "token": {
+      "anyOf": [
+       {
+        "format": "password",
+        "type": "string",
+        "writeOnly": true
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "For a private repository. Only kept in memory"
+     }
+    },
+    "required": [
+     "source"
+    ],
+    "type": "object"
+   },
+   "OwnModelStatus": {
+    "properties": {
+     "done_bytes": {
+      "type": "integer"
+     },
+     "error": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "id": {
+      "type": "string"
+     },
+     "label": {
+      "type": "string"
+     },
+     "labels": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "What an emotion model can answer"
+     },
+     "revision": {
+      "type": "string"
+     },
+     "source": {
+      "type": "string"
+     },
+     "state": {
+      "description": "asleep: not in memory after a while without use; it is downloaded again when it is needed",
+      "enum": [
+       "loading",
+       "ready",
+       "asleep",
+       "failed"
+      ],
+      "type": "string"
+     },
+     "task": {
+      "enum": [
+       "transcription",
+       "emotion"
+      ],
+      "type": "string"
+     },
+     "total_bytes": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "id",
+     "label",
+     "task",
+     "source",
+     "revision",
+     "state",
+     "done_bytes",
+     "total_bytes",
+     "error",
+     "labels"
+    ],
+    "type": "object"
+   },
+   "OwnModels": {
+    "properties": {
+     "idle_minutes": {
+      "type": "integer"
+     },
+     "max_mb": {
+      "type": "integer"
+     },
+     "model": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/OwnModelStatus"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "offered": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "offered",
+     "max_mb",
+     "idle_minutes",
+     "model"
     ],
     "type": "object"
    },
@@ -3552,7 +3689,7 @@
   },
   "/models": {
    "get": {
-    "description": "The models that can be chosen, and what each of them does",
+    "description": "The models that can be chosen, and what each of them does. The session's own model comes last.",
     "operationId": "list_models_models_get",
     "responses": {
      "200": {
@@ -3572,6 +3709,78 @@
     "summary": "List Models",
     "tags": [
      "Inferences"
+    ]
+   }
+  },
+  "/models/own": {
+   "delete": {
+    "description": "Removes the session's own model and its results",
+    "operationId": "remove_own_model_models_own_delete",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/OwnModels"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Remove Own Model",
+    "tags": [
+     "Own models"
+    ]
+   },
+   "get": {
+    "description": "The session's own model, and how far loading it is",
+    "operationId": "own_model_models_own_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/OwnModels"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Own Model",
+    "tags": [
+     "Own models"
+    ]
+   },
+   "post": {
+    "description": "Uses a Hugging Face repository as the session's own model, in place of the one before. The\nanswer comes at once; loading goes on after that.",
+    "operationId": "add_own_model_models_own_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/OwnModelRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "202": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/OwnModels"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Add Own Model",
+    "tags": [
+     "Own models"
     ]
    }
   },

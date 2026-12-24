@@ -1,6 +1,7 @@
 """What the models and the audio analysis say about one file, computed once and then stored."""
 from functools import partial
 from pathlib import Path
+from typing import Callable
 
 import numpy as np
 
@@ -16,14 +17,16 @@ from app.services.model_loader_service import (
     temperature_of,
     transcribe_whisper,
 )
-from app.services.model_registry import TRANSCRIPTION, all_models, get_model, is_transcription
+from app.services.model_registry import TRANSCRIPTION, ModelSpec, all_models, get_model, is_transcription
+
+
+def _function(spec: ModelSpec) -> Callable:
+    return partial(transcribe_whisper, spec.id) if spec.task == TRANSCRIPTION \
+        else partial(predict_emotion_wave2vec, model=spec.id)
+
 
 # Each takes the path of a file and returns a transcript, or the emotion with its probabilities
-MODEL_FUNCTIONS = {
-    spec.id: partial(transcribe_whisper, spec.id) if spec.task == TRANSCRIPTION
-    else partial(predict_emotion_wave2vec, model=spec.id)
-    for spec in all_models().values()
-}
+MODEL_FUNCTIONS = {spec.id: _function(spec) for spec in all_models().values()}
 
 
 def prediction_key(model: str, path: Path) -> str:
@@ -34,7 +37,7 @@ def prediction_key(model: str, path: Path) -> str:
 
 
 def _predict(model: str, path: str) -> dict:
-    result = MODEL_FUNCTIONS[model](path)
+    result = (MODEL_FUNCTIONS.get(model) or _function(get_model(model)))(path)
     return {"prediction": result["predicted_emotion"], "details": result} if isinstance(result, dict) \
         else {"prediction": result}
 

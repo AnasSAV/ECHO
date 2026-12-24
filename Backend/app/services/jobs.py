@@ -20,6 +20,7 @@ from app.core.settings import settings
 from app.core.work import AUDIO_THREADS, in_background
 from app.services import predictions
 from app.services.dataset_service import resolve_file
+from app.services.model_registry import OWN
 
 logger = logging.getLogger(__name__)
 
@@ -172,9 +173,18 @@ async def cancel(job: Job) -> None:
         await _halt(job)
 
 
+async def cancel_all(sid: str, model: str) -> None:
+    """The session's jobs for a model."""
+    for job in unfinished(sid):
+        if job.model == model:
+            await cancel(job)
+
+
 def restore() -> int:
     """Continues the jobs that a restart interrupted."""
     database().execute("DELETE FROM jobs WHERE created_at < ?", (time.time() - settings.SESSION_TTL_SECONDS,))
+    # Users' own models are gone after a restart
+    database().execute("DELETE FROM jobs WHERE model LIKE ?", (f"{OWN}%",))
     rows = database().query("SELECT * FROM jobs ORDER BY created_at")
     for row in rows:
         job = Job(row["id"], row["sid"], row["kind"], row["model"], row["dataset"], json.loads(row["files"]),

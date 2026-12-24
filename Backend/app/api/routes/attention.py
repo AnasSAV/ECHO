@@ -18,7 +18,7 @@ ATTENTION_VERSION = "v4"  # raise it when the results change
 
 
 def _model_and_audio(http_request: Request, request: AudioRequest, task: str) -> tuple[str, Path]:
-    model = model_or_400(request.model, task).id
+    model = model_or_400(http_request, request.model, task).id
     return model, audio_path_or_404(http_request, request.file_path, request.dataset, request.dataset_file)
 
 

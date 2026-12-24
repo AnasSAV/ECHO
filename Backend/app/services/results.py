@@ -6,6 +6,7 @@ changes what a result contains or means, its key needs a new version number.
 """
 import json
 import logging
+import re
 import time
 import zlib
 from pathlib import Path
@@ -15,9 +16,11 @@ from app.core.database import database
 from app.core.settings import settings
 from app.core.work import Lane
 from app.services.dataset_catalog import DATA_DIR
+from app.services.model_registry import OWN, own_specs
 
 logger = logging.getLogger(__name__)
 
+_OWN_MODEL = re.compile(re.escape(OWN) + r"[0-9a-f]+")   # the key of every result names its model
 _COMPRESS_OVER = 2048   # bytes
 _TOUCH_AFTER = 60 * 60  # seconds; how exact the time of the last use is
 
@@ -55,9 +58,12 @@ def get(namespace: str, key: str) -> Optional[Any]:
 def put(namespace: str, key: str, payload: Any, path: Path | str) -> None:
     """
     `path`: the audio that the result is about. Results for the built-in datasets are kept for
-    good; those for users' own files are forgotten a while after their last use, like the files.
+    good; those for users' own files and by their own models are forgotten a while after their last use.
     """
-    keep = DATA_DIR.resolve() in Path(path).resolve().parents
+    own = _OWN_MODEL.search(key)
+    if own and own[0] not in own_specs:
+        return   # the model was removed while it worked on this
+    keep = not own and DATA_DIR.resolve() in Path(path).resolve().parents
     database().execute(
         """INSERT INTO results (namespace, key, payload, keep, used_at) VALUES (?, ?, ?, ?, ?)
            ON CONFLICT (namespace, key) DO UPDATE
@@ -83,6 +89,13 @@ async def get_or_compute(lane: Lane, namespace: str, key: str, path: Path | str,
         return result
 
     return await lane.run(work, key=(namespace, key, fresh))
+
+
+def forget(model: str) -> None:
+    """Deletes the results of a user's own model."""
+    if not _OWN_MODEL.fullmatch(model):
+        raise ValueError(f"{model} isn't a user's own model")
+    database().execute("DELETE FROM results WHERE instr(key, ?) > 0", (model,))
 
 
 def prune() -> int:

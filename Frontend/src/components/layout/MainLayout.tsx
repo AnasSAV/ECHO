@@ -11,7 +11,7 @@ import { usePredictions } from "@/hooks/usePredictions";
 import { useWords } from "@/hooks/useWords";
 import { isUploadedFile, predictionToText } from "@/lib/audioFiles";
 import { errorsByFile } from "@/lib/evaluation";
-import { allModels } from "@/lib/models";
+import { allModels, isOwn } from "@/lib/models";
 import { parseView, viewQuery } from "@/lib/view";
 import { rowFilename, rowId, type DatasetRow } from "@/lib/datasetRows";
 import { useIsNarrow } from "@/hooks/useMediaQuery";
@@ -288,11 +288,17 @@ export const MainLayout = () => {
           onFileSelect={setSelectedFile}
           model={model}        // current model value
           setModel={setModel}
+          onModelReady={id => {
+            setModel(id);
+            // Also when it was chosen before, but not on the server any more
+            setDatasetVersion(version => version + 1);
+          }}
           dataset={dataset}
           setDataset={handleDatasetChange}
           onDatasetChanged={name => { if (name === dataset) setDatasetVersion(version => version + 1); }}
           viewQuery={query}
           viewNote={isUpload ? "The selected file is an upload, which only this browser can open, so the link leaves it out."
+            : isOwn(model) ? "This model is your own: the link only works in this browser."
             : dataset.startsWith("custom:") ? "This dataset is your own: the link only works in this browser." : undefined}
           onOpenView={openView}
           onUploaded={handleUploadSuccess}

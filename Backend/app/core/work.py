@@ -54,6 +54,7 @@ class Lane:
         self._order = itertools.count()
         self._queue: list[tuple[Priority, int, _Task]] = []
         self._by_key: dict[Hashable, _Task] = {}
+        self._closed = False
 
     async def run(self, call: Callable, *args, key: Optional[Hashable] = None) -> Any:
         """`call(*args)` in this lane. Calls with the same key that overlap share one run."""
@@ -102,10 +103,20 @@ class Lane:
         if task.key is not None and self._by_key.get(task.key) is task:
             del self._by_key[task.key]
 
-    def _next(self) -> _Task:
+    def close(self) -> None:
+        """Ends the threads once nothing is waiting."""
+        with self._changed:
+            self._closed = True
+            self._changed.notify_all()
+
+    def _next(self) -> Optional[_Task]:
         with self._changed:
             while True:
                 while not self._queue:
+                    if self._closed:
+                        # Whatever still comes gets a new thread
+                        self._threads.remove(threading.current_thread())
+                        return None
                     self._changed.wait()
                 task = heapq.heappop(self._queue)[2]
                 if not task.started:
@@ -118,6 +129,8 @@ class Lane:
     def _work(self) -> None:
         while True:
             task = self._next()
+            if task is None:
+                return
             result, error = None, None
             try:
                 result = task.call()
@@ -140,6 +153,14 @@ _lanes_lock = threading.Lock()
 def model_lane(model: str) -> Lane:
     with _lanes_lock:
         return _lanes.setdefault(model, Lane(model))
+
+
+def drop_lane(model: str) -> None:
+    """For a model that is gone."""
+    with _lanes_lock:
+        lane = _lanes.pop(model, None)
+    if lane is not None:
+        lane.close()
 
 
 # Reading and changing audio, which needs no model

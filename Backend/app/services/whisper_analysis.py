@@ -202,6 +202,12 @@ _recent: "OrderedDict[tuple, WhisperAnalysis]" = OrderedDict()
 _recent_lock = threading.Lock()
 
 
+def forget_recent(model: str) -> None:
+    with _recent_lock:
+        for key in [key for key in _recent if key[0] == model]:
+            del _recent[key]
+
+
 def recent_analysis(audio_file, model: str = "whisper-base") -> WhisperAnalysis:
     """
     Analysis of a clip, kept for the clips looked at last: another attention head, saliency

@@ -27,7 +27,7 @@ async def evaluate_dataset(http_request: Request, model: str, dataset: str):
     Results of a model on a dataset, from the predictions made so far (`predicted_files` of
     `labelled_files`). Nothing is predicted here: the file table works through the dataset.
     """
-    spec = model_or_400(model)
+    spec = model_or_400(http_request, model)
     session_id = get_session_id(http_request)
 
     def score():
@@ -57,7 +57,7 @@ async def evaluate_dataset(http_request: Request, model: str, dataset: str):
 @router.post("/robustness", response_model=Robustness)
 async def robustness_curve(http_request: Request, request: RobustnessRequest):
     """Predictions for a file as noise, pitch or speed changes step by step"""
-    model_or_400(request.model)
+    model_or_400(http_request, request.model)
     path = audio_path_or_404(http_request, request.file_path, request.dataset, request.dataset_file)
     truth = await asyncio.to_thread(ground_truth, request.dataset if not request.file_path else None,
                                     request.dataset_file, get_session_id(http_request))

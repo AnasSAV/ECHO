@@ -47,6 +47,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - On datasets with more than 300 files, a random sample can be predicted instead of everything, and the embedding plot starts with 300 files spread over the dataset
 - Results by group: error rates by speaker, gender, accent, age, clip length or any other column of a dataset, with 95% ranges that take speakers into account; also in the report and as CSV. `/evaluation` returns them under `grouped`
 - The results say when a few files in which the model repeats itself make up much of the word error rate
+- Users can add a model of their own from Hugging Face, public or private. It is only held in memory, only its owner can use it, and it leaves the memory after an hour without use (`/models/own`; settings `OWN_MODELS_AT_ONCE`, `OWN_MODEL_MAX_MB` and `OWN_MODEL_IDLE_SECONDS`)
+- Emotion models based on HuBERT or Wav2Vec2 whose classifier averages over time first, a common variant
 - `GET /datasets` lists the datasets, and `GET /jobs` the unfinished jobs of a session
 
 ### Changed
@@ -97,6 +99,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Words in Tamil, Hindi and Bengali were broken into letters when transcripts were compared
 - An ellipsis in an English transcript counted as a wrong word
 - After a reload, the page shows a job that is still running
+- Models from `EXTRA_MODELS` whose weights lack the classifier are refused; they used to answer at random
+- Fine-tuned Whisper models without language settings can be used
 - Changing the plot while its embeddings were being computed could stop with "The job was cancelled in another window"
 - Passages of EdAcc that are marked as not to be scored are left out, and very long transcripts are shortened in the list of files
 

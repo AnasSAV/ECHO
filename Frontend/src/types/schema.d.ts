@@ -449,12 +449,41 @@ export interface paths {
         };
         /**
          * List Models
-         * @description The models that can be chosen, and what each of them does
+         * @description The models that can be chosen, and what each of them does. The session's own model comes last.
          */
         get: operations["list_models_models_get"];
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/models/own": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Own Model
+         * @description The session's own model, and how far loading it is
+         */
+        get: operations["own_model_models_own_get"];
+        put?: never;
+        /**
+         * Add Own Model
+         * @description Uses a Hugging Face repository as the session's own model, in place of the one before. The
+         *     answer comes at once; loading goes on after that.
+         */
+        post: operations["add_own_model_models_own_post"];
+        /**
+         * Remove Own Model
+         * @description Removes the session's own model and its results
+         */
+        delete: operations["remove_own_model_models_own_delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1309,9 +1338,41 @@ export interface components {
             built_in: boolean;
             id: string;
             label: string;
+            /** @description Added by this session, which is the only one that can use it */
+            own: boolean;
             source: string;
             /** @enum {string} */
             task: "transcription" | "emotion";
+        };
+        OwnModelRequest: {
+            /** @description Hugging Face repository as owner/name, or the link to its page */
+            source: string;
+            /** @description For a private repository. Only kept in memory */
+            token?: string | null;
+        };
+        OwnModels: {
+            idle_minutes: number;
+            max_mb: number;
+            model: components["schemas"]["OwnModelStatus"] | null;
+            offered: boolean;
+        };
+        OwnModelStatus: {
+            done_bytes: number;
+            error: string | null;
+            id: string;
+            label: string;
+            /** @description What an emotion model can answer */
+            labels: string[] | null;
+            revision: string;
+            source: string;
+            /**
+             * @description asleep: not in memory after a while without use; it is downloaded again when it is needed
+             * @enum {string}
+             */
+            state: "loading" | "ready" | "asleep" | "failed";
+            /** @enum {string} */
+            task: "transcription" | "emotion";
+            total_bytes: number;
         };
         Perturbation: {
             /** @default {} */
@@ -2152,6 +2213,70 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ModelInfo"][];
+                };
+            };
+        };
+    };
+    own_model_models_own_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnModels"];
+                };
+            };
+        };
+    };
+    add_own_model_models_own_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OwnModelRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnModels"];
+                };
+            };
+        };
+    };
+    remove_own_model_models_own_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnModels"];
                 };
             };
         };

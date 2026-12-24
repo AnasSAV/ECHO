@@ -139,8 +139,8 @@ async def test_inference_cache_is_keyed_by_content_not_path(upload_files):
     results.put("wav2vec2", prediction_key("wav2vec2", original), {"prediction": "cached-for-this-audio"}, original)
 
     # Same audio under a different name reuses the cached result
-    assert await run_inference("wav2vec2", str(copy)) == "cached-for-this-audio"
+    assert await run_inference(None, "wav2vec2", str(copy)) == "cached-for-this-audio"
 
     # Different audio written to the same path does not
     sf.write(copy, _tone(0.5, freq=440.0), 16000)
-    assert await run_inference("wav2vec2", str(copy)) != "cached-for-this-audio"
+    assert await run_inference(None, "wav2vec2", str(copy)) != "cached-for-this-audio"
