@@ -1,48 +1,41 @@
-# Security Policy
+# Security policy
 
-## Supported Versions
+## Reporting a problem
 
-Currently, security updates are provided for the following versions of ECHO:
+Please **don't open a public issue** for a security problem. Report it privately through [GitHub's advisory form](https://github.com/AnasSAV/ECHO/security/advisories/new), with
 
-| Version | Supported          |
-| ------- | ------------------ |
-| 1.0.x   | :white_check_mark: |
-| < 1.0   | :x:                |
+- the steps to reproduce it
+- what an attacker could do with it
+- a possible fix, if you have one
 
-## Reporting a Vulnerability
+If you can't open the form, ask [the maintainer](https://github.com/AnasSAV) for a private way to send the details, without describing the problem in public. We aim to answer within 48 hours and to have a fix within 14 days, depending on how complex it is. If you like, we name you when the fix is published.
 
-We take the security of ECHO seriously. If you believe you've found a security vulnerability, please follow these steps:
+## Supported versions
 
-1. **Do Not Disclose Publicly**: Please do not disclose the vulnerability publicly until it has been addressed.
+Fixes go to the `main` branch. Release 1.0.0 is older than many of them, so run `main` on anything other people can reach.
 
-2. **Contact Information**: Email your findings to the project maintainers at [INSERT SECURITY EMAIL]. If you don't receive a response within 48 hours, please follow up.
+## What's in scope
 
-3. **Provide Details**: In your report, please include:
-   - A description of the vulnerability
-   - Steps to reproduce the issue
-   - Potential impact of the vulnerability
-   - Any potential solutions you've identified (optional)
+- Reaching another session's uploads, datasets, results, models or tokens
+- Reading or writing files outside the folders ECHO uses
+- Running code on the server, for example through an audio file, a CSV file or a model from Hugging Face
+- Running script in another person's browser
 
-4. **Response Time**: You can expect an initial response to your report within 48 hours, acknowledging receipt of your vulnerability report.
+Please test on [a copy of your own](docs/INSTALLATION.md), not on someone else's server.
 
-5. **Disclosure Timeline**:
-   - We will work with you to understand and validate the vulnerability.
-   - Once validated, we aim to release a patch within 14 days, depending on complexity.
-   - After the patch is released, we will publicly acknowledge your contribution (if desired).
+## How it's protected
 
-## Security Best Practices
+- **Sessions** are random ids in an `HttpOnly` cookie. A recording can only be downloaded by the session that uploaded it, and is stored under a random name. Custom datasets and their results belong to one session as well.
+- **File names and paths** from outside are cleaned, and anything that points outside the folder for uploads is refused.
+- **Uploads** are limited to a few audio formats and in size, and are deleted after the session expires.
+- **Users' own models** are only loaded from `safetensors` files, and no code from a repository is downloaded or run. Models and access tokens are held in memory and never written to disk.
+- **Voices** worked out from a user's recordings stay in memory and are forgotten an hour after their last use.
 
-When deploying ECHO, consider the following security best practices:
+## Known limitations
 
-1. **Environment Security**: Ensure your deployment environment follows security best practices, including:
-   - Using HTTPS for all communications
-   - Setting up proper authentication for APIs
-   - Restricting access to sensitive endpoints
+- **There are no user accounts.** Anyone who can open the page can use it. Put a login in front of it if it shouldn't be public.
+- **There is no limit on requests or total uploads per user.** Add one at the reverse proxy if strangers can reach the server.
+- The session cookie is only limited to HTTPS when `COOKIE_SECURE=true` is set; see [Deployment](docs/DEPLOYMENT.md#https).
+- Models set with `EXTRA_MODELS` are trusted, so only add ones from sources you trust.
 
-2. **Dependencies**: Keep all dependencies updated to their latest secure versions.
-
-3. **Data Protection**: Be mindful of the audio data being processed. Ensure you have appropriate consent and follow data protection regulations.
-
-4. **API Access**: When exposing API endpoints, implement proper authentication and rate limiting.
-
-Thank you for helping to keep ECHO secure!
+If you analyse recordings of people, make sure that they agree to it and that you follow the data protection rules that apply to you.

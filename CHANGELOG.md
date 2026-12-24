@@ -52,6 +52,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A *Layers* tab that shows what a model has learned: how well emotion, speaker, sentence, accent, clip length and other properties can be read from each of its layers, compared with chance and with what length, loudness and pitch alone give away (`/probe`, and jobs of the kind `layers`)
 - A *Voices* tab for speaker identification: whether two clips are of the same person, the clips of a dataset with the most similar voices, and how well that works by gender, accent, emotion or clip length (`/voices/compare`, `/voices/search`, `/voices/accuracy`, and jobs of the kind `voices`). Voices of users' own recordings are only held in memory
 - `GET /datasets` lists the datasets, and `GET /jobs` the unfinished jobs of a session
+- Guides for users, installation, deployment, the architecture, and models and datasets in `docs/`, with a shorter README; forms for issues and pull requests, and `CITATION.cff`
 
 ### Changed
 - Whisper transcribes in English by default instead of detecting the language of each clip, so some transcripts differ from before; set `WHISPER_LANGUAGE` to empty for the old behaviour

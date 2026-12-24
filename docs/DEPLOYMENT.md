@@ -1,0 +1,98 @@
+# Deployment
+
+How to run ECHO for more people than yourself.
+
+> [!IMPORTANT]
+> ECHO has no user accounts: anyone who can open the page can use it. If it shouldn't be public, restrict access in front of it, for example with a login at the reverse proxy.
+
+- [Docker](#docker)
+- [HTTPS](#https)
+- [What a server needs](#what-a-server-needs)
+- [Settings](#settings)
+- [More models](#more-models)
+- [Frontend and backend on different sites](#frontend-and-backend-on-different-sites)
+
+## Docker
+
+This runs the whole application on port 8080: Redis, the backend, and the built frontend behind nginx.
+
+```bash
+./Backend/scripts/get_datasets.sh      # once, gets the sample datasets
+docker compose up --build
+```
+
+With an NVIDIA GPU and the NVIDIA Container Toolkit:
+
+```bash
+docker compose -f compose.yml -f compose.gpu.yml up --build
+```
+
+nginx serves the page and forwards `/api` to the backend, so everything is on one origin and no CORS setup is needed. Uploads, the database and model weights are kept in Docker volumes.
+
+## HTTPS
+
+Put a TLS-terminating reverse proxy in front of port 8080 and set `COOKIE_SECURE=true`, so the session cookie is only sent over HTTPS. Browsers also need HTTPS to allow recording with the microphone, except on `localhost`.
+
+## What a server needs
+
+Measured on an ARM64 machine with 20 cores and an NVIDIA GB10. While Whisper Large v3 loads, memory use rises to about 5 GB with a GPU.
+
+| | With a GPU | Without |
+| --- | --- | --- |
+| **Memory**, all four models in use | 3 GB, and 8 GB on the GPU | 13 GB |
+| **Memory**, all but Whisper Large v3 | less than that | 4 GB |
+
+| Time per clip | With a GPU | Without |
+| --- | --- | --- |
+| Whisper Base | 0.08 s | 0.5 s |
+| Whisper Large v3 | 0.4 s | 10.5 s |
+| WavLM | 0.03 s | 0.2 s |
+| Wav2Vec2 | 0.03 s | 0.8 s |
+
+| Disk space | |
+| --- | --- |
+| Python packages | 6.4 GB |
+| All models | 8 GB |
+| All datasets | 4.7 GB |
+| Stored results | up to 2 GB (`MAX_RESULTS_MB`) |
+
+Run **one backend process**. The jobs live in it, and each process would load its own copy of the models.
+
+## Settings
+
+The backend reads these environment variables. With Docker Compose, `COOKIE_SECURE`, `PRELOAD_MODELS`, `EXTRA_MODELS`, `WHISPER_LANGUAGE`, `LOG_LEVEL`, `MAX_RESULTS_MB`, `OWN_MODELS_AT_ONCE`, `OWN_MODEL_MAX_MB` and `ECHO_PORT` (default `8080`) can be set in a `.env` file next to `compose.yml`; add others under `environment:` there.
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `REDIS_URL` | `redis://localhost:6379/0` | Redis used for sessions and who owns which upload |
+| `DATABASE_PATH` | `storage/echo.db` | SQLite file with results, datasets and jobs; created when missing |
+| `MAX_RESULTS_MB` | `2048` | Size of the stored results above which those unused for longest are deleted |
+| `EXTRA_MODELS` | empty | More models from Hugging Face for everyone, see [More models](#more-models) |
+| `OWN_MODELS_AT_ONCE` | `2` | How many models that users added for themselves may be in memory at once; `0` turns this off |
+| `OWN_MODEL_MAX_MB` | `4096` | Largest size of the weights of such a model |
+| `OWN_MODEL_IDLE_SECONDS` | `3600` | How long such a model stays in memory without being used |
+| `WHISPER_LANGUAGE` | `en` | Language Whisper transcribes your uploads and your own datasets in; empty detects it per clip. The other datasets have their own |
+| `EMOTION_TEMPERATURE` | empty | Divides the scores of the built-in emotion models before they become percentages. By default each has its own value, so confidence matches how often it is right on new speech; `1` turns it off |
+| `OMP_NUM_THREADS` | 4 with a GPU, else all cores | Threads of the processor that the models use |
+| `MAX_SALIENCY_SECONDS` | `12` | Longest part of a clip the emotion model is explained on; memory use grows with its square |
+| `PRELOAD_MODELS` | empty | Models to load at startup, comma-separated: `whisper-base`, `whisper-large`, `wavlm`, `wav2vec2`, or the id of an extra model |
+| `SESSION_TTL_SECONDS` | `86400` | How long an unused session and its uploads are kept |
+| `UPLOAD_SWEEP_INTERVAL_SECONDS` | `3600` | How often uploads of expired sessions are deleted; `0` disables it |
+| `MAX_UPLOAD_MB` / `MAX_REQUEST_MB` | `100` / `500` | Size limit per file / per request (nginx has its own limit in `Frontend/nginx.conf`) |
+| `ALLOWED_ORIGINS` | local dev origins | Origins allowed to call the API from another site, comma-separated |
+| `COOKIE_SECURE` / `COOKIE_SAMESITE` / `COOKIE_DOMAIN` | `false` / `lax` / unset | Session cookie attributes |
+| `LOG_LEVEL` | `INFO` | Detail of the backend's logs |
+
+## More models
+
+`EXTRA_MODELS` adds models from Hugging Face to the model menu, as a comma-separated list of `task:repository`. The task is `transcription` (Whisper models) or `emotion` (audio classifiers based on Wav2Vec2, HuBERT or WavLM):
+
+```bash
+EXTRA_MODELS="transcription:openai/whisper-small,emotion:superb/hubert-base-superb-er"
+```
+
+A model's id is its repository name without the owner, such as `whisper-small`. Weights are downloaded on first use. Only add models from sources you trust.
+
+## Frontend and backend on different sites
+
+Build the frontend with `VITE_API_BASE_URL=https://your-backend`, and on the backend set `ALLOWED_ORIGINS` to the frontend's origin, `COOKIE_SAMESITE=none` and `COOKIE_SECURE=true`. Browsers that block third-party cookies will not keep a session this way, so one origin is the better choice.
