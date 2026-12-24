@@ -18,8 +18,13 @@ This runs the whole application on port 8080: Redis, the backend, and the built 
 
 ```bash
 ./Backend/scripts/get_datasets.sh      # once, gets the sample datasets
-docker compose up --build              # CPU
-docker compose -f compose.yml -f compose.gpu.yml up --build   # NVIDIA GPU (needs the NVIDIA Container Toolkit)
+docker compose up --build
+```
+
+With an NVIDIA GPU and the NVIDIA Container Toolkit:
+
+```bash
+docker compose -f compose.yml -f compose.gpu.yml up --build
 ```
 
 nginx serves the page and forwards `/api` to the backend, so everything is on one origin and no CORS setup is needed. Uploads, the database and model weights are kept in Docker volumes.
@@ -30,12 +35,12 @@ Put a TLS-terminating reverse proxy in front of port 8080 and set `COOKIE_SECURE
 
 ## What a server needs
 
-Measured on an ARM64 machine with 20 cores and an NVIDIA GB10:
+Measured on an ARM64 machine with 20 cores and an NVIDIA GB10. While Whisper Large v3 loads, memory use rises to about 5 GB with a GPU.
 
 | | With a GPU | Without |
 | --- | --- | --- |
-| **Memory**, all four models in use | 3 GB (5 GB while Whisper Large v3 loads) and 8 GB on the GPU | 13 GB |
-| **Memory**, without Whisper Large v3 | | 4 GB |
+| **Memory**, all four models in use | 3 GB, and 8 GB on the GPU | 13 GB |
+| **Memory**, all but Whisper Large v3 | less than that | 4 GB |
 
 | Time per clip | With a GPU | Without |
 | --- | --- | --- |

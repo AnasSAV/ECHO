@@ -91,8 +91,10 @@ You need Python 3.11 or newer, [Node.js](https://nodejs.org) 22.22 or newer, and
 ```bash
 git clone https://github.com/AnasSAV/ECHO.git
 cd ECHO
-(cd Backend && python3 -m venv .venv && .venv/bin/pip install -r requirements.txt && ./scripts/get_datasets.sh)
-(cd Frontend && npm install)
+python3 -m venv Backend/.venv
+Backend/.venv/bin/pip install -r Backend/requirements.txt
+npm install --prefix Frontend
+./Backend/scripts/get_datasets.sh      # sample datasets, once
 ./start-dev.sh
 ```
 
@@ -107,22 +109,18 @@ Either way, open <http://localhost:8080> and click a file. The first prediction 
 ## Architecture
 
 ```mermaid
-flowchart LR
-    subgraph Browser
-        UI["React page"] --- Query["TanStack Query<br/>types from openapi.json"]
+flowchart TB
+    UI["<b>React page</b><br/>in the browser"] -- "/api" --> Routes
+    subgraph Backend["FastAPI backend"]
+        Routes["<b>Routes</b><br/>one module per feature"]
+        Jobs["<b>Jobs</b><br/>work on many files"]
+        Models["<b>Models</b>, one thread each<br/>Whisper, WavLM, Wav2Vec2, WeSpeaker, your own"]
+        Routes --> Jobs --> Models
+        Routes --> Models
     end
-    subgraph Backend["FastAPI backend, one process"]
-        Routes["Routes<br/>one module per feature"]
-        Jobs["Jobs<br/>work on many files"]
-        Lanes["Lines of work<br/>one thread per model"]
-        Models["Whisper, WavLM,<br/>Wav2Vec2, WeSpeaker,<br/>users' own models"]
-        Routes --> Jobs --> Lanes
-        Routes --> Lanes --> Models
-    end
-    Query -- "/api through nginx or Vite" --> Routes
-    Routes --> Redis[("Redis<br/>sessions")]
-    Routes --> SQLite[("SQLite<br/>results, datasets, jobs")]
-    Models -. "weights, on first use" .- HF["Hugging Face"]
+    Routes --- Redis[("<b>Redis</b><br/>sessions")]
+    Jobs --- SQLite[("<b>SQLite</b><br/>results, datasets, jobs")]
+    HF["Hugging Face"] -. "weights, on first use" .-> Models
 ```
 
 The [architecture notes](docs/ARCHITECTURE.md) cover how work is queued, how jobs survive a restart, and what is stored where.
