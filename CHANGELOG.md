@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [2.0.0] - 2026-12-24
 
+### Security
+- Names of files, datasets and sessions could point outside their folders, so anyone who could reach the API could read, write or delete files on the server ([#52](https://github.com/AnasSAV/ECHO/issues/52), [#56](https://github.com/AnasSAV/ECHO/issues/56))
+- Uploads and custom datasets could be listed, read and deleted by other sessions, and stored predictions could be replaced with false ones
+- Session cookies were written to the logs, and `/debug/session` showed the headers of a request; it is now off unless `ENABLE_DEBUG_ROUTES` is set
+- Uploads have a size limit, and other sites can't read answers unless they are in `ALLOWED_ORIGINS`
+
 ### Added
 - Docker images for the frontend and backend, and `compose.yml` to run the whole application (`compose.gpu.yml` for NVIDIA GPUs)
 - CI on every pull request: backend tests, frontend lint, type check, tests and build, and a Docker smoke test
