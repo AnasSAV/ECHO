@@ -81,7 +81,8 @@ export const Tour = ({ isOpen, onClose, onShowPanel }: TourProps) => {
           />
         )}
         <Dialog.Content
-          className={`fixed z-50 max-w-[calc(100vw-24px)] space-y-3 rounded-md border border-border bg-popover p-4 text-popover-foreground shadow-lg outline-none ${box ? "" : "left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2"}`}
+          // Above the frame, which comes later in the page once there is something to explain
+          className={`fixed z-[60] max-w-[calc(100vw-24px)] space-y-3 rounded-md border border-border bg-popover p-4 text-popover-foreground shadow-lg outline-none ${box ? "" : "left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2"}`}
           style={{ width: CARD, ...(box ? cardPosition(box) : {}) }}
           onInteractOutside={event => event.preventDefault()}
         >

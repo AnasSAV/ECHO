@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - Files of a custom dataset are uploaded in batches, so large ones get past proxies that limit the size of a request
 - Time stretch is limited to a factor of 4
+- The cards of the tour were darkened together with the page behind them
 - The page says so when the server isn't answering or a file is too large for it
 
 ## [2.0.0] - 2026-12-24
