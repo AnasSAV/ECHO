@@ -109,18 +109,15 @@ Either way, open <http://localhost:8080> and click a file. The first prediction 
 ## Architecture
 
 ```mermaid
-flowchart TB
+flowchart LR
     UI["<b>React page</b><br/>in the browser"] -- "/api" --> Routes
     subgraph Backend["FastAPI backend"]
-        Routes["<b>Routes</b><br/>one module per feature"]
-        Jobs["<b>Jobs</b><br/>work on many files"]
-        Models["<b>Models</b>, one thread each<br/>Whisper, WavLM, Wav2Vec2, WeSpeaker, your own"]
-        Routes --> Jobs --> Models
+        Routes["<b>Routes</b><br/>one per feature"] --> Jobs["<b>Jobs</b><br/>on many files"] --> Models["<b>Models</b><br/>one thread each"]
         Routes --> Models
     end
     Routes --- Redis[("<b>Redis</b><br/>sessions")]
-    Jobs --- SQLite[("<b>SQLite</b><br/>results, datasets, jobs")]
-    HF["Hugging Face"] -. "weights, on first use" .-> Models
+    Jobs --- SQLite[("<b>SQLite</b><br/>results, jobs")]
+    Models -. "weights" .- HF["Hugging Face"]
 ```
 
 The [architecture notes](docs/ARCHITECTURE.md) cover how work is queued, how jobs survive a restart, and what is stored where.
