@@ -8,6 +8,7 @@ from app.api.common import get_session_id
 from app.api.schemas import OwnModelRequest, OwnModels
 from app.core import redis as r
 from app.core.settings import settings
+from app.core.visitors import spend
 from app.core.work import model_lane
 from app.services import jobs, own_models, voices
 from app.services.model_loader_service import load_own_model
@@ -54,6 +55,8 @@ async def add_own_model(http_request: Request, request: OwnModelRequest):
     """
     sid = get_session_id(http_request)
     before = own_models.of_session(sid)
+    spend(http_request.state.visitor, "own models", 1, settings.VISITOR_OWN_MODELS_PER_DAY,
+          f"You can add {settings.VISITOR_OWN_MODELS_PER_DAY} models per day on this server. Try again tomorrow.")
     try:
         token = request.token.get_secret_value() if request.token else None
         own = await asyncio.to_thread(own_models.add, sid, request.source, token)

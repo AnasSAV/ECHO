@@ -3,12 +3,14 @@
 How to run ECHO for more people than yourself.
 
 > [!IMPORTANT]
-> ECHO has no user accounts: anyone who can open the page can use it. If it shouldn't be public, restrict access in front of it, for example with a login at the reverse proxy.
+> ECHO has no user accounts: anyone who can open the page can use it. If it shouldn't be public, restrict access in front of it, for example with a login at the reverse proxy. If it should be, set [limits per visitor](#limits-for-a-public-server).
 
 - [Docker](#docker)
+- [Without Docker, behind a Cloudflare tunnel](#without-docker-behind-a-cloudflare-tunnel)
 - [HTTPS](#https)
 - [What a server needs](#what-a-server-needs)
 - [Settings](#settings)
+- [Limits for a public server](#limits-for-a-public-server)
 - [More models](#more-models)
 - [Frontend and backend on different sites](#frontend-and-backend-on-different-sites)
 
@@ -28,6 +30,38 @@ docker compose -f compose.yml -f compose.gpu.yml up --build
 ```
 
 nginx serves the page and forwards `/api` to the backend, so everything is on one origin and no CORS setup is needed. Uploads, the database and model weights are kept in Docker volumes.
+
+## Without Docker, behind a Cloudflare tunnel
+
+This puts ECHO online from a Linux computer without opening a port or having a fixed address, and without administrator rights. It needs Python 3.11 or newer, Node.js 22, `redis-server`, `ffmpeg`, systemd, and a domain in a Cloudflare account; the free plan is enough. Use a clone of its own, apart from the one you develop in.
+
+```bash
+git clone https://github.com/AnasSAV/ECHO.git echo-server && cd echo-server
+./Backend/scripts/get_datasets.sh
+cp deploy/echo.env.example deploy/echo.env     # then set SITE_URL, and look through the limits
+deploy/install.sh                              # builds and starts it, for this computer only
+deploy/tunnel.sh echo.example.com              # puts it online; Cloudflare asks which domain to use
+```
+
+It then runs as three services of your account, which start with the computer and start again after a crash:
+
+| Service | What it runs |
+| --- | --- |
+| `echo-redis` | A Redis of its own, on port 6380 |
+| `echo` | The page and the API in one process, on port 8100, reachable from this computer only |
+| `echo-tunnel` | The connection to Cloudflare, which also takes care of HTTPS |
+
+| To | Run |
+| --- | --- |
+| Update it | `git pull && deploy/install.sh` |
+| Apply a change of `deploy/echo.env` | `systemctl --user restart echo` |
+| Read the logs | `journalctl --user -u echo -f` |
+| Take it offline | `systemctl --user disable --now echo-tunnel` |
+| Stop everything | `systemctl --user disable --now echo-tunnel echo echo-redis` |
+
+`echo` runs in a [sandbox](../deploy/sandbox.py): it can only read the programs of the system and its own folder, only write to its uploads and storage, and only connect to Redis, HTTPS and DNS. So a flaw in a library that reads audio doesn't open the rest of your files. It needs Linux 5.13 or newer, and 6.7 for the part about connections. It isn't a separate user, though, so don't run ECHO on a computer whose other data must not be at risk.
+
+Cloudflare refuses requests over 100 MB, and gives up on answers that take longer than about two minutes.
 
 ## HTTPS
 
@@ -82,6 +116,29 @@ The backend reads these environment variables. With Docker Compose, `COOKIE_SECU
 | `ALLOWED_ORIGINS` | local dev origins | Origins allowed to call the API from another site, comma-separated |
 | `COOKIE_SECURE` / `COOKIE_SAMESITE` / `COOKIE_DOMAIN` | `false` / `lax` / unset | Session cookie attributes |
 | `LOG_LEVEL` | `INFO` | Detail of the backend's logs |
+
+## Limits for a public server
+
+All of these are off by default. [`deploy/echo.env.example`](../deploy/echo.env.example) has values for a server that anyone can use. A visitor is an address on the internet, so people in the same building may share the limits.
+
+| Variable | Public server | Purpose |
+| --- | --- | --- |
+| `VISITOR_ADDRESS_HEADER` | `CF-Connecting-IP` | The header in which the proxy says who a request comes from. Only set it if the server can't be reached except through that proxy, as anyone else could make it up |
+| `VISITOR_REQUESTS_PER_MINUTE` | `600` | Requests of a visitor in the long run, with short bursts up to that number |
+| `VISITOR_WORK_AT_ONCE` | `6` | Requests that make a model work; more of them wait |
+| `VISITOR_UPLOAD_MB_PER_DAY` | `1000` | What a visitor can upload per day |
+| `VISITOR_JOBS_AT_ONCE` | `6` | Unfinished jobs of a visitor |
+| `VISITOR_JOB_FILES_PER_DAY` | `30000` | Files in all jobs that a visitor starts per day |
+| `VISITOR_OWN_MODELS_PER_DAY` | `10` | Models from Hugging Face that a visitor can add per day |
+| `MAX_UPLOADS_GB` | `20` | Size of all uploads together, above which nobody can upload |
+| `MAX_CLIP_SECONDS` | `120` | Length of an uploaded recording |
+| `MAX_GPU_MEMORY_GB` | `40` | Memory of the GPU that ECHO may use. What doesn't fit fails |
+
+**Limit the length of recordings.** The memory that the emotion models need grows with its square. Measured with WavLM:
+
+| Length of the clip | 2 s | 1 min | 2 min | 5 min |
+| --- | --- | --- | --- | --- |
+| Memory | 1.3 GB | 4.5 GB | 14 GB | 75 GB |
 
 ## More models
 

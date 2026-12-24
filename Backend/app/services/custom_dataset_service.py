@@ -11,7 +11,7 @@ import sqlite3
 
 from app.core.database import database
 from app.core.security import is_valid_sid, validate_dataset_name, safe_filename, safe_join
-from app.services.audio_info import audio_info
+from app.services.audio_info import audio_info, length_refusal
 
 # Metadata columns that hold a reference to compare predictions with
 TRANSCRIPT_COLUMNS = ("text", "transcript", "sentence", "statement")
@@ -124,6 +124,9 @@ class CustomDatasetManager:
                 continue
 
         duration, sample_rate = audio_info(path)
+        if too_long := length_refusal(duration):
+            path.unlink(missing_ok=True)
+            raise ValueError(too_long)
         info = {
             "filename": name,
             "original_filename": filename,

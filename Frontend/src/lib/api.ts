@@ -45,6 +45,11 @@ export async function errorMessage(response: Response): Promise<string> {
   } catch {
     // Not JSON (e.g. an error page from a proxy)
   }
+  if (response.status === 413) return "That is too large for this server";
+  // From a proxy that gets no answer from the backend; the codes above 519 are Cloudflare's
+  if ([502, 503, 504].includes(response.status) || response.status >= 520) {
+    return "The server isn't answering right now. Try again in a moment.";
+  }
   return `Request failed (${response.status})`;
 }
 

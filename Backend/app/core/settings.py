@@ -47,6 +47,22 @@ class Settings(BaseSettings):
     # How often to delete uploads no live session owns (seconds); 0 disables
     UPLOAD_SWEEP_INTERVAL_SECONDS: int = 60 * 60
 
+    # --- For a server that is open to everyone, see docs/DEPLOYMENT.md. 0 = no limit
+    # The header in which the proxy says who a request comes from, such as CF-Connecting-IP. Only set
+    # it if the server can't be reached except through that proxy: anyone else could make it up
+    VISITOR_ADDRESS_HEADER: str = ""
+    VISITOR_REQUESTS_PER_MINUTE: int = 0
+    VISITOR_WORK_AT_ONCE: int = 0            # requests that make a model work; more of them wait
+    VISITOR_UPLOAD_MB_PER_DAY: int = 0
+    VISITOR_JOBS_AT_ONCE: int = 0            # running or paused
+    VISITOR_JOB_FILES_PER_DAY: int = 0
+    VISITOR_OWN_MODELS_PER_DAY: int = 0
+    MAX_UPLOADS_GB: float = 0                # of all visitors together
+    # Length of an uploaded recording. The memory that the emotion models need grows with its square:
+    # 1 minute takes 5 GB, 2 minutes 14 GB and 5 minutes 75 GB
+    MAX_CLIP_SECONDS: int = 0
+    MAX_GPU_MEMORY_GB: float = 0             # what doesn't fit fails, instead of taking the computer down
+
     # Exposes request headers and cookies; never enable outside local debugging.
     ENABLE_DEBUG_ROUTES: bool = False
 

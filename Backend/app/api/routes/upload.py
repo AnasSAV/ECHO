@@ -12,7 +12,7 @@ from ...core.security import UPLOAD_DIR, resolve_upload_path, save_upload_with_l
 from ...core.file_responses import ranged_file_response
 from ...core.work import in_background
 from ...services import predictions
-from ...services.audio_info import audio_info
+from ...services.audio_info import audio_info, length_refusal
 from ..schemas import UploadResult
 
 router = APIRouter()
@@ -36,6 +36,14 @@ def _uploaded_file(file_id: str) -> Path:
         return resolve_upload_path(str(UPLOAD_DIR / file_id))
     except FileNotFoundError:
         raise HTTPException(status_code=404, detail="File not found")
+
+
+async def _own_file(request: Request, file_id: str) -> Path:
+    """An upload of this session. Others' uploads don't exist as far as it can tell."""
+    file_path = _uploaded_file(file_id)
+    if not await r.owns_upload(request.state.sid, file_path.name):
+        raise HTTPException(status_code=404, detail="File not found")
+    return file_path
 
 
 async def _warm_embedding(request: Request, model: str, file_path: str) -> None:
@@ -83,6 +91,10 @@ async def upload_audio_file(request: Request, background_tasks: BackgroundTasks,
             file_path.unlink(missing_ok=True)
             await r.forget_upload(request.state.sid, unique_filename)
             raise HTTPException(status_code=400, detail="The file is not readable audio.")
+        if too_long := length_refusal(duration):
+            file_path.unlink(missing_ok=True)
+            await r.forget_upload(request.state.sid, unique_filename)
+            raise HTTPException(status_code=413, detail=too_long)
 
         try:
             prediction = await run_inference(request, model, str(file_path))
@@ -114,10 +126,7 @@ async def delete_uploaded_file(request: Request, file_id: str):
     """
     Delete an uploaded file (only the session that uploaded it may delete it)
     """
-    file_path = _uploaded_file(file_id)
-    if not await r.owns_upload(request.state.sid, file_path.name):
-        # Same answer as a missing file, so other sessions' file ids aren't confirmed
-        raise HTTPException(status_code=404, detail="File not found")
+    file_path = await _own_file(request, file_id)
 
     try:
         file_path.unlink()
@@ -135,7 +144,7 @@ async def serve_audio_file(request: Request, file_id: str):
     """
     Serve an uploaded audio file for playback (supports Range requests for seeking)
     """
-    file_path = _uploaded_file(file_id)
+    file_path = await _own_file(request, file_id)
     media_type = MEDIA_TYPES.get(file_path.suffix.lower(), 'application/octet-stream')
     return ranged_file_response(request, file_path, media_type, headers={
         'Cache-Control': 'private, max-age=3600',
@@ -144,11 +153,11 @@ async def serve_audio_file(request: Request, file_id: str):
     })
 
 @router.get("/upload/metadata/{file_id}")
-async def get_audio_metadata(file_id: str):
+async def get_audio_metadata(request: Request, file_id: str):
     """
     Get metadata for an uploaded audio file
     """
-    file_path = _uploaded_file(file_id)
+    file_path = await _own_file(request, file_id)
 
     try:
         audio_data, sample_rate = await asyncio.to_thread(librosa.load, file_path, sr=None, mono=False)

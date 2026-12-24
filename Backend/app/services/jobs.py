@@ -17,6 +17,7 @@ from typing import Literal, Optional
 
 from app.core.database import database
 from app.core.settings import settings
+from app.core.visitors import spend
 from app.core.work import AUDIO_THREADS, in_background
 from app.services import predictions, voices
 from app.services.dataset_service import resolve_file
@@ -50,6 +51,7 @@ class Job:
     failed: int = 0
     finished_at: Optional[float] = None
     task: Optional[asyncio.Task] = None
+    visitor: Optional[str] = None  # not known after a restart
 
     @property
     def active(self) -> bool:
@@ -118,7 +120,8 @@ async def _halt(job: Job) -> None:
         job.task = None
 
 
-async def start(sid: str, kind: JobKind, model: str, dataset: str, files: list[str]) -> Job:
+async def start(sid: str, kind: JobKind, model: str, dataset: str, files: list[str],
+                visitor: Optional[str] = None) -> Job:
     """A new job, or the session's unfinished one for the same files, as it is."""
     now = time.time()
     for old in [j for j in _jobs.values() if j.finished_at and now - j.finished_at > _KEEP_FINISHED_SECONDS]:
@@ -132,7 +135,13 @@ async def start(sid: str, kind: JobKind, model: str, dataset: str, files: list[s
     if len(active) >= MAX_JOBS_PER_SESSION:
         raise TooManyJobs(f"At most {MAX_JOBS_PER_SESSION} jobs can be unfinished. Cancel one first.")
 
-    job = Job(uuid.uuid4().hex, sid, kind, model, dataset, files)
+    most = settings.VISITOR_JOBS_AT_ONCE
+    if most and visitor and sum(job.active and job.visitor == visitor for job in _jobs.values()) >= most:
+        raise TooManyJobs(f"At most {most} jobs can be unfinished on this server. Cancel one or wait for it.")
+    spend(visitor, "job files", len(files), settings.VISITOR_JOB_FILES_PER_DAY,
+          "You have worked through as many files as this server allows per day. Try again tomorrow, or run ECHO yourself.")
+
+    job = Job(uuid.uuid4().hex, sid, kind, model, dataset, files, visitor=visitor)
     database().execute(
         "INSERT INTO jobs (id, sid, kind, model, dataset, files, paused, created_at) VALUES (?, ?, ?, ?, ?, ?, 0, ?)",
         (job.id, sid, kind, model, dataset, json.dumps(files), job.created_at))

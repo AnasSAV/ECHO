@@ -31,7 +31,7 @@ async def start_job(http_request: Request, request: JobRequest):
     model_or_400(http_request, request.model)
     try:
         job = await jobs.start(get_session_id(http_request), request.kind, request.model, request.dataset,
-                               batch_or_400(request.files))
+                               batch_or_400(request.files), http_request.state.visitor)
     except jobs.TooManyJobs as e:
         raise HTTPException(status_code=429, detail=str(e))
     await jobs.settle(job, 0.2)

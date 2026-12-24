@@ -13,6 +13,7 @@ import torch
 
 from app.core.cache_keys import file_fingerprint
 from app.core.file_responses import _parse_range
+from app.core.redis import record_upload
 from app.core.security import UPLOAD_DIR
 from app.api.routes.saliency import SALIENCY_SCHEMA_VERSION
 from app.services import pertubation_service as ps, results
@@ -95,10 +96,10 @@ def test_failures_are_reported_not_hidden():
     wave = torch.from_numpy(_tone()).unsqueeze(0)
     out, applied = ps.apply_perturbations(wave, SR, [
         {"type": "time_stretch", "params": {"stretch_factor": 0}},
+        {"type": "time_stretch", "params": {"stretch_factor": 100}},
         {"type": "noise", "params": {"noise_level": 0.01}},
     ])
-    assert applied[0]["status"] == "failed"
-    assert applied[1]["status"] == "applied"
+    assert [effect["status"] for effect in applied] == ["failed", "failed", "applied"]
 
 
 def test_perturb_and_save_reads_mp3_and_writes_wav(uploads, tmp_path):
@@ -189,6 +190,7 @@ async def test_upload_file_supports_ranges(client, uploads):
     src = uploads()
     data = src.read_bytes()
     url = f"/upload/file/{src.name}"
+    await record_upload((await client.get("/session")).json()["sid"], src.name)
 
     full = await client.get(url)
     assert full.status_code == 200 and full.content == data

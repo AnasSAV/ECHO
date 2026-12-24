@@ -7,6 +7,7 @@ The [README](../README.md#architecture) has a diagram of the parts.
 - [One line of work per model](#one-line-of-work-per-model)
 - [Jobs](#jobs)
 - [Storage](#storage)
+- [A public server](#a-public-server)
 - [Types of the API](#types-of-the-api)
 - [Project structure](#project-structure)
 
@@ -33,6 +34,10 @@ Work on many files (predictions, embeddings, audio features, layers or voices of
 Results, custom datasets and jobs are in one SQLite file (`DATABASE_PATH`). Results on the built-in datasets stay until `MAX_RESULTS_MB` is reached; those on your own files are deleted 24 hours after they were last used. The file can be deleted while the backend is stopped: results are computed again, but custom datasets are lost.
 
 A session is a random id in an `HttpOnly` cookie, kept in Redis, and decides which uploads, datasets and results someone can see. Models that users add and the voices in their recordings are only ever in memory.
+
+## A public server
+
+`deploy/install.sh` runs `app/site.py` instead of `app/main.py`: the page and the API in one process, with the API under `/api`, as nginx does in Docker. `core/visitors.py` counts what each visitor uses up, in memory. [Deployment](DEPLOYMENT.md#without-docker-behind-a-cloudflare-tunnel) covers the rest.
 
 ## Types of the API
 
@@ -75,6 +80,7 @@ ECHO/
 │   ├── docker-compose.yml   # Redis only, for development
 │   └── Dockerfile
 │
+├── deploy/                  # ECHO as a public server, without Docker
 ├── docs/                    # Guides and screenshots
 ├── .github/workflows/ci.yml # Checks run on every pull request
 ├── compose.yml              # The whole application in Docker

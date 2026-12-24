@@ -1,0 +1,12 @@
+[Unit]
+Description=Redis for ECHO
+
+[Service]
+EnvironmentFile=@ROOT@/deploy/echo.env
+ExecStart=@REDIS@ --port ${REDIS_PORT} --bind 127.0.0.1 --save "" --appendonly no --maxmemory 256mb --maxmemory-policy allkeys-lru
+Restart=always
+RestartSec=2
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target
