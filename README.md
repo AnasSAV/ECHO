@@ -119,7 +119,7 @@ flowchart LR
     Jobs --- SQLite[("<b>SQLite</b><br/>results, jobs")]
     HF["<b>Hugging Face</b><br/>weights, on first use"] -.-> Models
     %% Keeps the boxes clear of GitHub's zoom buttons
-    SQLite ~~~ Space[" "]
+    SQLite ~~~ Space["&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;"]
     style Space fill:none,stroke:none
 ```
 
