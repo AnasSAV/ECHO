@@ -1,12 +1,15 @@
 import logging
 import threading
 from contextlib import contextmanager
+from typing import Callable
 import torch
 from transformers import (
     pipeline,
     AutoConfig,
     AutoFeatureExtractor,
     AutoModelForAudioClassification,
+    HubertModel,
+    HubertPreTrainedModel,
     Wav2Vec2Model,
     Wav2Vec2PreTrainedModel,
     WhisperProcessor,
@@ -16,11 +19,12 @@ import librosa
 import numpy as np
 from torch import nn
 from transformers.modeling_outputs import SequenceClassifierOutput
+from transformers.models.whisper.tokenization_whisper import LANGUAGES
 from sklearn.decomposition import PCA
 from app.core.settings import settings
 from app.services.languages import language_of
-from app.services import wavlm_emotion
-from app.services.model_registry import EMOTION, TRANSCRIPTION, all_models, emotion_name, get_model
+from app.services import own_models, wavlm_emotion
+from app.services.model_registry import EMOTION, TRANSCRIPTION, all_models, emotion_name, get_model, own_specs
 from sklearn.manifold import TSNE
 import umap
 
@@ -40,16 +44,19 @@ class WhisperBundle:
     """
 
     def __init__(self, model_id: str):
-        # large-v3 in fp16 on GPU (as before); base stays fp32
-        self.dtype = torch.float16 if (torch.cuda.is_available() and "large" in model_id) else torch.float32
+        """`model_id`: Hugging Face repository, or a folder with its files."""
         self.lock = threading.RLock()
-        kind = AutoConfig.from_pretrained(model_id).model_type
-        if kind != "whisper":
-            raise ValueError(f"{model_id} is a {kind} model; only Whisper models can be used for transcription")
+        config = AutoConfig.from_pretrained(model_id)
+        if config.model_type != "whisper":
+            raise ValueError(f"{model_id} is a {config.model_type} model; only Whisper models can be used for transcription")
+        # The large models in fp16 on GPU; the others stay fp32
+        self.dtype = torch.float16 if torch.cuda.is_available() and config.d_model >= 1280 else torch.float32
         self.processor = WhisperProcessor.from_pretrained(model_id)
-        self.model = WhisperForConditionalGeneration.from_pretrained(
-            model_id, dtype=self.dtype, attn_implementation="sdpa"
-        ).to(_DEVICE).eval()
+        model, report = WhisperForConditionalGeneration.from_pretrained(
+            model_id, dtype=self.dtype, attn_implementation="sdpa", output_loading_info=True)
+        _refuse_missing(model_id, report)
+        _complete_generation_config(model.generation_config, self.processor.tokenizer)
+        self.model = model.to(_DEVICE).eval()
         self.pipe = pipeline(
             "automatic-speech-recognition",
             model=self.model,
@@ -88,6 +95,27 @@ class WhisperBundle:
         return feats.to(self.model.device, self.dtype)
 
 
+def _refuse_missing(model_id: str, report: dict) -> None:
+    """Transformers fills gaps in the weights with random numbers, and the model then answers at random."""
+    missing = sorted(name for name in report["missing_keys"] if not name.endswith("masked_spec_embed"))
+    if missing:
+        raise ValueError(f"{model_id} lacks weights that the model needs: {', '.join(missing[:3])}"
+                         f"{f' and {len(missing) - 3} more' if len(missing) > 3 else ''}")
+
+
+def _complete_generation_config(config, tokenizer) -> None:
+    """Many fine-tuned models come without the part that tells Whisper how to ask for a language."""
+    if getattr(config, "lang_to_id", None) or getattr(config, "is_multilingual", None) is False:
+        return
+    ids = {token: tokenizer.convert_tokens_to_ids(token) for token in tokenizer.get_added_vocab()}
+    config.is_multilingual = len(tokenizer) >= 51865   # as OpenAI's own code tells them apart
+    config.no_timestamps_token_id = ids["<|notimestamps|>"]
+    if config.is_multilingual:
+        config.lang_to_id = {token: ids[token] for code in LANGUAGES if (token := f"<|{code}|>") in ids}
+        config.task_to_id = {task: ids[f"<|{task}|>"] for task in ("transcribe", "translate")}
+        config.forced_decoder_ids = None
+
+
 _whisper_bundles: dict = {}
 _whisper_load_locks: dict = {}
 _whisper_bundles_lock = threading.Lock()
@@ -111,7 +139,38 @@ def get_whisper(model_id: str) -> WhisperBundle:
 
 def whisper_for(model: str) -> WhisperBundle:
     """The loaded Whisper model with this id, e.g. "whisper-base"."""
-    return get_whisper(get_model(model, TRANSCRIPTION).source)
+    spec = get_model(model, TRANSCRIPTION)
+    return own_models.bundle(model, _own(WhisperBundle)) if model in own_specs else get_whisper(spec.source)
+
+
+def _own(kind: type) -> Callable:
+    """Makes a bundle from the files of a user's model, which are deleted afterwards."""
+    def build(folder: str):
+        _refuse_oversized(folder)
+        bundle = kind(folder)
+        if _DEVICE == "cpu":
+            # Until they are copied, the weights are read from the file, whose space isn't freed
+            for tensor in (*bundle.model.parameters(), *bundle.model.buffers()):
+                tensor.data = tensor.data.clone()
+        return bundle
+    return build
+
+
+def _refuse_oversized(folder: str) -> None:
+    """The size of a model is up to its config.json, which needn't agree with the weights."""
+    config = AutoConfig.from_pretrained(folder)
+    with torch.device("meta"):
+        model = (WhisperForConditionalGeneration if config.model_type == "whisper" else AutoModelForAudioClassification.from_config)(config)
+    # Weights take at least two bytes each
+    if 2 * sum(p.numel() for p in model.parameters()) > settings.OWN_MODEL_MAX_MB * 1024**2:
+        raise ValueError("its config.json describes a larger model than is possible here")
+
+
+def load_own_model(model: str) -> None:
+    if get_model(model).task == TRANSCRIPTION:
+        whisper_for(model)
+    else:
+        get_emotion(model)
 
 
 def transcribe_audio(model: str, clips: list, language: str, batch_size: int = 8) -> list:
@@ -157,10 +216,10 @@ class Wav2Vec2ClassificationHead(nn.Module):
         return self.out_proj(x)
 
 
-class Wav2Vec2ForSpeechClassification(Wav2Vec2PreTrainedModel):
+class _PooledClassification:
     """
-    Architecture the emotion checkpoint was trained with: Wav2Vec2 encoder, hidden states
-    pooled over time (config.pooling_mode), then Wav2Vec2ClassificationHead.
+    Architecture the emotion checkpoint was trained with, and many others: an encoder, hidden
+    states pooled over time (config.pooling_mode), then Wav2Vec2ClassificationHead.
 
     The stock Wav2Vec2ForSequenceClassification expects projector/classifier weights this
     checkpoint doesn't have, so loading it that way leaves a randomly initialised head.
@@ -169,14 +228,14 @@ class Wav2Vec2ForSpeechClassification(Wav2Vec2PreTrainedModel):
     def __init__(self, config):
         super().__init__(config)
         self.pooling_mode = getattr(config, "pooling_mode", "mean")
-        self.wav2vec2 = Wav2Vec2Model(config)
+        setattr(self, self.base_model_prefix, self.encoder_class(config))
         self.classifier = Wav2Vec2ClassificationHead(config)
         self.post_init()
 
     def _pool(self, hidden_states, attention_mask=None):
         if attention_mask is not None:
             # Average only over frames that correspond to real (non-padded) audio
-            frame_mask = self.wav2vec2._get_feature_vector_attention_mask(
+            frame_mask = self.base_model._get_feature_vector_attention_mask(
                 hidden_states.shape[1], attention_mask
             ).unsqueeze(-1).to(hidden_states.dtype)
         else:
@@ -189,7 +248,7 @@ class Wav2Vec2ForSpeechClassification(Wav2Vec2PreTrainedModel):
 
     def forward(self, input_values, attention_mask=None, output_attentions=None,
                 output_hidden_states=None, return_dict=None, labels=None):
-        outputs = self.wav2vec2(
+        outputs = self.base_model(
             input_values,
             attention_mask=attention_mask,
             output_attentions=output_attentions,
@@ -202,6 +261,17 @@ class Wav2Vec2ForSpeechClassification(Wav2Vec2PreTrainedModel):
         )
 
 
+class Wav2Vec2ForSpeechClassification(_PooledClassification, Wav2Vec2PreTrainedModel):
+    encoder_class = Wav2Vec2Model
+
+
+class HubertForSpeechClassification(_PooledClassification, HubertPreTrainedModel):
+    encoder_class = HubertModel
+
+
+_POOLED = {"wav2vec2": Wav2Vec2ForSpeechClassification, "hubert": HubertForSpeechClassification}
+
+
 def _load_emotion_model(model_id: str) -> "Wav2Vec2ForSpeechClassification":
     config = AutoConfig.from_pretrained(model_id)
     # The checkpoint config lists Wav2Vec2ForCTC and omits num_labels; take it from id2label.
@@ -211,6 +281,21 @@ def _load_emotion_model(model_id: str) -> "Wav2Vec2ForSpeechClassification":
     )
     model.eval()
     return model
+
+
+def _load_classifier(model_id: str):
+    """An emotion model with the classifier of Transformers, or else with that of _PooledClassification."""
+    model, report = AutoModelForAudioClassification.from_pretrained(
+        model_id, attn_implementation="eager", output_loading_info=True)
+    pooled = _POOLED.get(model.config.model_type)
+    if pooled and any(name.startswith(("classifier", "projector")) for name in report["missing_keys"]):
+        config = AutoConfig.from_pretrained(model_id)
+        config.num_labels = len(config.id2label)
+        model, report = pooled.from_pretrained(
+            model_id, config=config, attn_implementation="eager", output_loading_info=True,
+            key_mapping={r"^classifier\.output\.": "classifier.out_proj."})   # another name for the same layer
+    _refuse_missing(model_id, report)
+    return model.eval()
 
 
 EMOTION_MODEL_ID = get_model("wav2vec2").source
@@ -227,11 +312,14 @@ class EmotionBundle:
         elif model_id == wavlm_emotion.BASE:
             model = wavlm_emotion.load_wavlm_emotion()
         else:
-            model = AutoModelForAudioClassification.from_pretrained(model_id, attn_implementation="eager").eval()
+            model = _load_classifier(model_id)
             encoder = getattr(getattr(model, model.base_model_prefix, None), "encoder", None)
             if not hasattr(encoder, "layers") or getattr(model.config, "id2label", None) is None:
                 raise ValueError(f"{model_id} is a {model.config.model_type} model; an emotion model needs "
                                  "a Wav2Vec2-like encoder and class labels")
+        rate = getattr(self.feature_extractor, "sampling_rate", 16000)
+        if rate != 16000:
+            raise ValueError(f"{model_id} listens to audio at {rate} Hz; only 16000 Hz is supported")
         self.model = model.to(self.device)
         # Class names by index, as the rest of the app calls them ("ang" -> "angry")
         self.labels = [emotion_name(str(model.config.id2label[i])) for i in range(len(model.config.id2label))]
@@ -270,6 +358,8 @@ _emotion_lock = threading.Lock()
 def get_emotion(model: str = "wav2vec2") -> EmotionBundle:
     """Load an emotion model on first use (not at import) and reuse it."""
     source = get_model(model, EMOTION).source
+    if model in own_specs:
+        return own_models.bundle(model, _own(EmotionBundle))
     if source not in _emotion_bundles:
         with _emotion_lock:
             if source not in _emotion_bundles:

@@ -7,32 +7,33 @@ from fastapi import APIRouter, HTTPException, Request
 
 from app.api.common import get_session_id, model_or_400, upload_path_or_404
 from app.api.schemas import AudioRequest, ModelInfo, StoredPredictions, StoredPredictionsRequest
-from app.services import predictions, results
+from app.services import own_models, predictions, results
 from app.services.dataset_service import resolve_file
-from app.services.model_registry import all_models
+from app.services.model_registry import OWN, all_models
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
 
 
 @router.get("/models", response_model=list[ModelInfo])
-async def list_models():
-    """The models that can be chosen, and what each of them does"""
-    return [{"id": m.id, "label": m.label, "task": m.task, "source": m.source, "built_in": m.built_in}
-            for m in all_models().values()]
+async def list_models(http_request: Request):
+    """The models that can be chosen, and what each of them does. The session's own model comes last."""
+    own = own_models.of_session(get_session_id(http_request))
+    specs = [*all_models().values(), *([own.spec] if own and own.state in ("ready", "asleep") else [])]
+    return [{"id": m.id, "label": m.label, "task": m.task, "source": m.source, "built_in": m.built_in,
+             "own": m.id.startswith(OWN)} for m in specs]
 
 
 @router.post("/inferences/run", response_model=str)
 async def run_inference_endpoint(http_request: Request, request: AudioRequest):
     """The transcript or the emotion of one file"""
-    return await run_inference(request.model, request.file_path, request.dataset, request.dataset_file,
-                               get_session_id(http_request))
+    return await run_inference(http_request, request.model, request.file_path, request.dataset, request.dataset_file)
 
 
 @router.post("/inferences/batch-check", response_model=StoredPredictions)
 async def check_stored_predictions(http_request: Request, request: StoredPredictionsRequest):
     """The predictions of a dataset's files that are already known"""
-    model_or_400(request.model)
+    model_or_400(http_request, request.model)
     session_id = get_session_id(http_request)
 
     def look_up():
@@ -59,20 +60,20 @@ async def check_stored_predictions(http_request: Request, request: StoredPredict
 
 
 async def run_inference(
+    http_request: Request,
     model: str,
     file_path: Optional[str] = None,
     dataset: Optional[str] = None,
     dataset_file: Optional[str] = None,
-    session_id: Optional[str] = None,
 ) -> str:
     """The prediction for an upload or a dataset's file, as text"""
     logger.info("inferences.run model=%s file_path=%s dataset=%s dataset_file=%s", model, file_path, dataset, dataset_file)
-    model_or_400(model)
+    model_or_400(http_request, model)
     if file_path:
         path = upload_path_or_404(file_path)
     elif dataset and dataset_file:
         try:
-            path = resolve_file(dataset, dataset_file, session_id)
+            path = resolve_file(dataset, dataset_file, get_session_id(http_request))
         except (FileNotFoundError, ValueError) as e:
             raise HTTPException(status_code=404, detail=str(e))
     else:

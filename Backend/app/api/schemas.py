@@ -4,7 +4,7 @@ see "Types of the API" in the README.
 """
 from typing import Annotated, Any, Literal, Optional, Union
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
 Task = Literal["transcription", "emotion"]
 Seconds = tuple[float, float]  # start and end in the clip
@@ -100,6 +100,33 @@ class ModelInfo(BaseModel):
     task: Task
     source: str
     built_in: bool
+    own: bool = Field(description="Added by this session, which is the only one that can use it")
+
+
+class OwnModelRequest(BaseModel):
+    source: str = Field(max_length=500, description="Hugging Face repository as owner/name, or the link to its page")
+    token: Optional[SecretStr] = Field(None, description="For a private repository. Only kept in memory")
+
+
+class OwnModelStatus(BaseModel):
+    id: str
+    label: str
+    task: Task
+    source: str
+    revision: str
+    state: Literal["loading", "ready", "asleep", "failed"] = Field(
+        description="asleep: not in memory after a while without use; it is downloaded again when it is needed")
+    done_bytes: int
+    total_bytes: int
+    error: Optional[str]
+    labels: Optional[list[str]] = Field(description="What an emotion model can answer")
+
+
+class OwnModels(BaseModel):
+    offered: bool
+    max_mb: int
+    idle_minutes: int
+    model: Optional[OwnModelStatus]
 
 
 class DatasetSummary(BaseModel):

@@ -42,6 +42,7 @@ ECHO extends the interpretability paradigm to audio models, providing researcher
 * **Model Comparison**: Two models side by side, on one file and on a whole dataset
 * **Perturbation Tools**: Add noise, mask time or frequencies, and change pitch or speed
 * **Robustness Curves**: Follow the prediction as noise, pitch or speed changes step by step
+* **Your Own Model**: Try a Whisper or emotion model from Hugging Face; the server only holds it in memory
 * **Your Own Data**: Record with the microphone, upload datasets, and add labels to them with a CSV file
 * **Shareable Views**: The address of the page always describes what is on screen
 * **Made to Be Read**: A tour, a "How to read this" note on every chart, dark mode, keyboard access and a layout for small screens
@@ -229,14 +230,17 @@ nginx serves the page and forwards `/api` to the backend, so everything is on on
 
 ## Configuration
 
-The backend reads these environment variables. With Docker Compose, `COOKIE_SECURE`, `PRELOAD_MODELS`, `EXTRA_MODELS`, `WHISPER_LANGUAGE`, `LOG_LEVEL`, `MAX_RESULTS_MB` and `ECHO_PORT` (default `8080`) can be set in a `.env` file next to `compose.yml`; add others under `environment:` there.
+The backend reads these environment variables. With Docker Compose, `COOKIE_SECURE`, `PRELOAD_MODELS`, `EXTRA_MODELS`, `WHISPER_LANGUAGE`, `LOG_LEVEL`, `MAX_RESULTS_MB`, `OWN_MODELS_AT_ONCE`, `OWN_MODEL_MAX_MB` and `ECHO_PORT` (default `8080`) can be set in a `.env` file next to `compose.yml`; add others under `environment:` there.
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `REDIS_URL` | `redis://localhost:6379/0` | Redis used for sessions and who owns which upload |
 | `DATABASE_PATH` | `storage/echo.db` | SQLite file with results, datasets and jobs; created when missing |
 | `MAX_RESULTS_MB` | `2048` | Size of the stored results above which those unused for longest are deleted |
-| `EXTRA_MODELS` | empty | More models from Hugging Face, see below |
+| `EXTRA_MODELS` | empty | More models from Hugging Face for everyone, see below |
+| `OWN_MODELS_AT_ONCE` | `2` | How many models that users added for themselves may be in memory at once; `0` turns this off |
+| `OWN_MODEL_MAX_MB` | `4096` | Largest size of the weights of such a model |
+| `OWN_MODEL_IDLE_SECONDS` | `3600` | How long such a model stays in memory without being used |
 | `WHISPER_LANGUAGE` | `en` | Language Whisper transcribes your uploads and your own datasets in; empty detects it per clip. The other datasets have their own |
 | `EMOTION_TEMPERATURE` | empty | Divides the scores of the built-in emotion models before they become percentages. By default each has its own value, so confidence matches how often it is right on new speech; `1` turns it off |
 | `MAX_SALIENCY_SECONDS` | `12` | Longest part of a clip the emotion model is explained on; memory use grows with its square |
@@ -362,6 +366,21 @@ filename,text,emotion,speaker
 clip1.wav,It's eleven o'clock,angry,anna
 clip2.wav,I'm on my way to the meeting,neutral,ben
 ```
+
+### Your own model
+
+*Own model* takes the name of a model on Hugging Face (`owner/name`) or the link to it. Everything in ECHO works with it as with the built-in models. It can be
+
+- a Whisper model for transcription, such as one you fine-tuned
+- an emotion classifier based on Wav2Vec2, HuBERT or WavLM
+
+The repository needs the weights as `model.safetensors`, and the files of the processor. Recent versions of Transformers write both: `model.push_to_hub("you/name")` and `processor.push_to_hub("you/name")`.
+
+**What the server keeps:** nothing on disk. The files are deleted as soon as the model is in memory. Without use it leaves the memory after an hour, and is downloaded again when you come back to it. Each user can have one model at a time. Only you can use it, and its results are deleted when you remove or replace it, or once they haven't been used for a day.
+
+**Private models** need a [token](https://huggingface.co/settings/tokens). Make one that can only read this model. It is held in memory while the model is on the server, isn't written to disk or to the log, and is sent to nobody but Hugging Face. As it travels to the ECHO server first, enter it only if you trust that server and reach it over HTTPS.
+
+**Safety:** other weight formats can contain programs, so only `safetensors` is accepted, and no code from a repository is downloaded or run.
 
 ### Results by group
 

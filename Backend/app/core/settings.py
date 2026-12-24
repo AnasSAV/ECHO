@@ -29,6 +29,11 @@ class Settings(BaseSettings):
     # wavlm, wav2vec2, whisper-base, whisper-large, ... Empty = load on first use.
     PRELOAD_MODELS: str = ""
 
+    # Models that users add for themselves from Hugging Face. They are never stored, only kept in memory.
+    OWN_MODELS_AT_ONCE: int = 2              # in memory at the same time, one per user; 0 = not offered
+    OWN_MODEL_MAX_MB: int = 4096             # size of the weights
+    OWN_MODEL_IDLE_SECONDS: int = 60 * 60    # without use before a model leaves the memory
+
     # Longest stretch of audio the emotion model is explained on (memory grows with its square)
     MAX_SALIENCY_SECONDS: int = 12
     # Divides the scores of the built-in emotion models before they become probabilities, in place of

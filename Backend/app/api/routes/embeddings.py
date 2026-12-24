@@ -20,7 +20,7 @@ router = APIRouter()
 @router.post("/inferences/embeddings", response_model=Embeddings)
 async def extract_embeddings_endpoint(http_request: Request, request: EmbeddingsRequest):
     """Embeddings of several files, reduced to a few dimensions unless reduction_method is null"""
-    model_or_400(request.model)
+    model_or_400(http_request, request.model)
     session_id = get_session_id(http_request)
 
     files, vectors, paths = [], [], []
@@ -71,7 +71,7 @@ async def extract_embeddings_endpoint(http_request: Request, request: Embeddings
 @router.post("/inferences/embeddings/single", response_model=SingleEmbedding)
 async def extract_single_embedding_endpoint(http_request: Request, request: AudioRequest):
     """The embedding of one file"""
-    model_or_400(request.model)
+    model_or_400(http_request, request.model)
     path = audio_path_or_404(http_request, request.file_path, request.dataset, request.dataset_file)
     vector = await predictions.embedding(request.model, path)
     return {"model": request.model, "file_path": str(path), "embedding": vector.tolist(), "embedding_dim": len(vector)}

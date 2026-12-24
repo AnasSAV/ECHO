@@ -35,7 +35,7 @@ def _with_ground_truth(spec: ModelSpec, result: dict, dataset, dataset_file, ses
 @router.post("/inferences/wav2vec2-batch", response_model=EmotionBatch)
 async def batch_wav2vec2_prediction(http_request: Request, request: EmotionBatchRequest):
     """Emotions of several files, and how often each was predicted"""
-    model = model_or_400(request.model, EMOTION).id
+    model = model_or_400(http_request, request.model, EMOTION).id
     session_id = get_session_id(http_request)
     individual_predictions = []
     for filename in batch_or_400(request.filenames):
@@ -72,7 +72,7 @@ async def batch_wav2vec2_prediction(http_request: Request, request: EmotionBatch
 @router.post("/inferences/wav2vec2-detailed", response_model=EmotionPrediction)
 async def get_wav2vec2_detailed_prediction(http_request: Request, request: DetailedEmotionRequest):
     """An emotion model's probabilities for a file, and the dataset's own label if there is one"""
-    spec = model_or_400(request.model, EMOTION)
+    spec = model_or_400(http_request, request.model, EMOTION)
     path = audio_path_or_404(http_request, request.file_path, request.dataset, request.dataset_file)
     with failures_as_http("Emotion prediction failed", value_error=500):
         if request.include_attention:

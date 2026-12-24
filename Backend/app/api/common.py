@@ -7,8 +7,9 @@ from typing import Optional
 from fastapi import HTTPException, Request
 
 from app.core.security import UPLOAD_DIR, resolve_upload_path
+from app.services import own_models
 from app.services.dataset_service import resolve_file
-from app.services.model_registry import ModelSpec, get_model
+from app.services.model_registry import OWN, ModelSpec, get_model
 from app.services.whisper_analysis import NoSpeechError
 
 logger = logging.getLogger(__name__)
@@ -68,9 +69,14 @@ def audio_path_or_404(request: Request, file_path: Optional[str], dataset: Optio
     return path
 
 
-def model_or_400(model: Optional[str], task: Optional[str] = None) -> ModelSpec:
+def model_or_400(request: Request, model: Optional[str], task: Optional[str] = None) -> ModelSpec:
+    """The model with this id, if there is one that the session may use."""
     try:
+        if model and model.startswith(OWN):
+            own_models.get(model, get_session_id(request))
         return get_model(model, task)
+    except own_models.OwnModelError as e:
+        raise HTTPException(status_code=e.status, detail=str(e))
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
@@ -84,6 +90,8 @@ def failures_as_http(failure: str, value_error: int = 400):
         raise
     except NoSpeechError as e:
         raise HTTPException(status_code=422, detail=str(e))
+    except own_models.OwnModelError as e:
+        raise HTTPException(status_code=e.status, detail=str(e))
     except ValueError as e:
         raise HTTPException(status_code=value_error, detail=str(e))
     except Exception as e:

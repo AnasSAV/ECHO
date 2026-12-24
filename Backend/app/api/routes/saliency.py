@@ -16,9 +16,9 @@ router = APIRouter()
 SALIENCY_SCHEMA_VERSION = "v3"  # raise it when the results change
 
 
-def _method_or_400(request: SaliencyRequest) -> str:
+def _method_or_400(http_request: Request, request: SaliencyRequest) -> str:
     """The method to use, once the model is known to have it."""
-    spec = model_or_400(request.model)
+    spec = model_or_400(http_request, request.model)
     methods = methods_for(request.model)
     method = request.method or methods[0]
     if method not in methods:
@@ -30,7 +30,7 @@ def _method_or_400(request: SaliencyRequest) -> str:
 
 @router.post("/saliency/generate", response_model=Saliency)
 async def generate_saliency_endpoint(http_request: Request, request: SaliencyRequest):
-    method = _method_or_400(request)
+    method = _method_or_400(http_request, request)
     path = audio_path_or_404(http_request, request.file_path, request.dataset, request.dataset_file)
     key = f"saliency_{SALIENCY_SCHEMA_VERSION}_{request.model}_{method}_{file_fingerprint(path)}"
     if request.word_index is not None:
@@ -44,7 +44,7 @@ async def generate_saliency_endpoint(http_request: Request, request: SaliencyReq
 @router.post("/saliency/check", response_model=ExplanationCheck)
 async def check_explanation_endpoint(http_request: Request, request: SaliencyRequest):
     """Test an explanation: silence what it calls important, and compare with silencing at random"""
-    method = _method_or_400(request)
+    method = _method_or_400(http_request, request)
     path = audio_path_or_404(http_request, request.file_path, request.dataset, request.dataset_file)
     key = f"check_v1_{request.model}_{method}_{request.word_index}_{file_fingerprint(path)}"
     with failures_as_http("The check failed"):
@@ -54,8 +54,9 @@ async def check_explanation_endpoint(http_request: Request, request: SaliencyReq
 
 
 @router.get("/saliency/{method}/{model}/{file_id}", response_model=Saliency)
-async def get_saliency(method: str, model: str, file_id: str):
+async def get_saliency(http_request: Request, method: str, model: str, file_id: str):
     """The saliency of an uploaded file, if it was generated before."""
+    model_or_400(http_request, model)
     try:
         path = resolve_upload_path(str(UPLOAD_DIR / file_id))
     except FileNotFoundError:

@@ -6,6 +6,7 @@ from pathlib import Path
 import uuid
 import librosa
 from .inferences import run_inference
+from ..common import model_or_400
 from ...core import redis as r
 from ...core.security import UPLOAD_DIR, resolve_upload_path, save_upload_with_limit
 from ...core.file_responses import ranged_file_response
@@ -37,10 +38,11 @@ def _uploaded_file(file_id: str) -> Path:
         raise HTTPException(status_code=404, detail="File not found")
 
 
-async def _warm_embedding(model: str, file_path: str) -> None:
+async def _warm_embedding(request: Request, model: str, file_path: str) -> None:
     """Compute and cache the upload's embedding so the embeddings panel finds it ready."""
     try:
         with in_background():
+            model_or_400(request, model)
             await predictions.embedding(model, Path(file_path))
     except Exception:
         logger.warning("Embedding generation failed for %s", file_path, exc_info=True)
@@ -83,13 +85,13 @@ async def upload_audio_file(request: Request, background_tasks: BackgroundTasks,
             raise HTTPException(status_code=400, detail="The file is not readable audio.")
 
         try:
-            prediction = await run_inference(model, str(file_path))
+            prediction = await run_inference(request, model, str(file_path))
         except Exception:
             logger.exception("Prediction failed for upload %s", unique_filename)
             prediction = None
 
         # Embeddings aren't part of the response: compute them after it is sent
-        background_tasks.add_task(_warm_embedding, model, str(file_path))
+        background_tasks.add_task(_warm_embedding, request, model, str(file_path))
 
         return {
             "message": "File uploaded successfully",

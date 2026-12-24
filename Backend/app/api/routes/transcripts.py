@@ -25,7 +25,7 @@ _PUNCTUATION = '.,!?";:()[]{}'
 @router.post("/inferences/whisper-batch", response_model=TranscriptBatch)
 async def batch_whisper_analysis(http_request: Request, request: TranscriptBatchRequest):
     """Transcripts of several files, and the words that are most common in them"""
-    model = model_or_400(request.model, TRANSCRIPTION).id
+    model = model_or_400(http_request, request.model, TRANSCRIPTION).id
     session_id = get_session_id(http_request)
     individual_transcripts = []
     word_counts: Counter = Counter()
@@ -63,7 +63,7 @@ async def batch_whisper_analysis(http_request: Request, request: TranscriptBatch
 @router.post("/inferences/whisper-accuracy", response_model=TranscriptPrediction)
 async def get_whisper_accuracy(http_request: Request, request: AudioRequest):
     """Transcript of a file, compared with the dataset's own when there is one"""
-    model = model_or_400(request.model, TRANSCRIPTION).id
+    model = model_or_400(http_request, request.model, TRANSCRIPTION).id
     path = audio_path_or_404(http_request, request.file_path, request.dataset, request.dataset_file)
     with failures_as_http("Accuracy calculation failed", value_error=500):
         predicted = (await prediction(model, path))["prediction"]

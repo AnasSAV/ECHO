@@ -1,5 +1,6 @@
 """
-The models the application offers: the built-in ones and those added with EXTRA_MODELS.
+The models the application offers: the built-in ones, those added with EXTRA_MODELS, and those that
+users brought for themselves (own_models.py), which only their owners are told about.
 
 A model does one of two tasks, and everything else follows from that:
   transcription   any Whisper model (other sizes, fine-tuned, distilled)
@@ -19,7 +20,7 @@ EMOTION = "emotion"
 _EMOTION_NAMES = {
     "fearful": "fear", "fea": "fear", "surprised": "surprise", "sur": "surprise", "anger": "angry", "ang": "angry",
     "happiness": "happy", "joy": "happy", "hap": "happy", "sadness": "sad", "disgusted": "disgust", "dis": "disgust",
-    "neu": "neutral",
+    "neu": "neutral", "cal": "calm",
 }
 
 
@@ -55,7 +56,11 @@ BUILT_IN = (
               trained_on=("ravdess", "ravdess-full", "tess")),
 )
 
-_REPOSITORY = re.compile(r"[A-Za-z0-9][\w.-]*/[A-Za-z0-9][\w.-]*")
+# Ids of users' own models start with this, which no other id contains
+OWN = "own:"
+own_specs: Dict[str, ModelSpec] = {}
+
+REPOSITORY = re.compile(r"[A-Za-z0-9][\w.-]*/[A-Za-z0-9][\w.-]*")
 
 
 def parse_extra_models(text: str) -> tuple:
@@ -63,7 +68,7 @@ def parse_extra_models(text: str) -> tuple:
     specs = []
     for entry in filter(None, (e.strip() for e in text.split(","))):
         task, _, source = (part.strip() for part in entry.partition(":"))
-        if task not in (TRANSCRIPTION, EMOTION) or not _REPOSITORY.fullmatch(source):
+        if task not in (TRANSCRIPTION, EMOTION) or not REPOSITORY.fullmatch(source):
             raise ValueError(f"EXTRA_MODELS: '{entry}' should look like "
                              f"{TRANSCRIPTION}:owner/name or {EMOTION}:owner/name")
         name = source.split("/")[1]
@@ -82,11 +87,15 @@ def _registry(extra: str) -> Dict[str, ModelSpec]:
 
 
 def all_models() -> Dict[str, ModelSpec]:
+    """Those that everyone can use"""
     return _registry(settings.EXTRA_MODELS)
 
 
 def get_model(model: Optional[str], task: Optional[str] = None) -> ModelSpec:
     """The model with this id; ValueError if there is none, or if it does another task."""
+    own = own_specs.get(model or "")
+    if own is not None and task in (None, own.task):
+        return own
     choices = {spec.id: spec for spec in all_models().values() if task in (None, spec.task)}
     if model not in choices:
         raise ValueError(f"Unsupported model: {model}. Use one of: {', '.join(choices)}")
