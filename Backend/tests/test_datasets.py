@@ -194,6 +194,7 @@ def test_parquet_datasets(workshop, tmp_path):
     turn = {"speaker": "A", "accent": "Irish English", "l1": "Irish English", "gender": "male"}
     workshop("edacc", parquet([
         {**turn, "text": "YEAH <LAUGH> SURE", "audio": {"bytes": tone(rate=32000), "path": "1.wav"}},
+        {**turn, "text": "IGNORE_TIME_SEGMENT_IN_SCORING", "audio": {"bytes": tone(), "path": "4.wav"}},
         {**turn, "text": "<OVERLAP>", "audio": {"bytes": tone(), "path": "2.wav"}},
         {**turn, "text": "A MONOLOGUE", "audio": {"bytes": tone(seconds=31), "path": "3.wav"}}]))
     assert downloader.install("edacc") == 1

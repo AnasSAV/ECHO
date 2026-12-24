@@ -414,6 +414,24 @@ class ClassResult(BaseModel):
     precision: Optional[float]
 
 
+class GroupResult(BaseModel):
+    name: str
+    files: int
+    speakers: Optional[int] = Field(description="Null if the dataset doesn't name them, or the groups are the speakers")
+    error_rate: float = Field(description="Word error rate with at most as many errors as words per file, or share of wrong emotions")
+    low: Optional[float] = Field(description="Range that holds the rate for more people like these with 95% confidence; "
+                                             "null for a single speaker")
+    high: Optional[float]
+    verdict: Literal["worse", "better", "unclear", "too_few"] = Field(description="Compared with all other files")
+
+
+class GroupedResults(BaseModel):
+    column: str = Field(description="Column of the dataset that the files are split by")
+    groups: list[GroupResult]
+    error_rate: float = Field(description="Of all groups together")
+    members: list[int] = Field(description="Group of each entry of `files`; -1 if the dataset doesn't give it")
+
+
 class EvaluationBase(BaseModel):
     model: str
     dataset: str
@@ -421,6 +439,7 @@ class EvaluationBase(BaseModel):
     total_files: int
     labelled_files: int = Field(description="Files that have a reference to compare with")
     predicted_files: int = Field(description="Those of them that the model has already predicted")
+    grouped: list[GroupedResults] = Field(description="Results by gender, accent, speaker, ..., as far as the dataset has them")
 
 
 class TranscriptScores(BaseModel):

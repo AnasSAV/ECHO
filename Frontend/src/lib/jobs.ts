@@ -8,6 +8,13 @@ const SLOWEST_LOOK = 1000;
 /** How long to wait for a backend that doesn't answer, e.g. because it restarts */
 const PATIENCE = 60_000;
 
+/** Cancellations on their way. The same work started meanwhile would join the job that is about to end. */
+let ending: Promise<unknown> | null = null;
+const endsWith = (cancelled: Promise<unknown>) => {
+  const all: Promise<unknown> = Promise.all([ending, cancelled]).then(() => { if (ending === all) ending = null; });
+  ending = all;
+};
+
 export interface JobHandle {
   pause: () => void;
   resume: () => void;
@@ -30,6 +37,7 @@ export function startJob(request: JobRequest | string, onUpdate: (status: JobSta
   let timer: ReturnType<typeof setTimeout> | undefined;
   let wait = FIRST_LOOK;
   let silentSince: number | null = null;
+  let starting: Promise<unknown> = Promise.resolve();
 
   const receive = (status: JobStatus, after: number) => {
     silentSince = null;
@@ -72,16 +80,20 @@ export function startJob(request: JobRequest | string, onUpdate: (status: JobSta
       look();
       return;
     }
-    postJson("/jobs", request).then(status => {
+    if (ending) {
+      void ending.then(() => { if (!stopped) begin(); });
+      return;
+    }
+    starting = postJson("/jobs", request).then(status => {
       id = status.id;
       seen = 0;
       // Stopped before there was anything to cancel
-      if (isCancelled) cancel();
-      else receive(status, 0);
+      if (isCancelled) return cancel();
+      receive(status, 0);
     }).catch(fail);
   };
-  const cancel = () => {
-    if (id !== null) deleteJson("/jobs/{job_id}", { job_id: id }).catch(() => { /* it is gone already, or ends by itself */ });
+  const cancel = async () => {
+    if (id !== null) await deleteJson("/jobs/{job_id}", { job_id: id }).catch(() => { /* it is gone already, or ends by itself */ });
   };
   const tell = (path: "/jobs/{job_id}/pause" | "/jobs/{job_id}/resume") => {
     if (id === null || stopped) return;
@@ -97,7 +109,7 @@ export function startJob(request: JobRequest | string, onUpdate: (status: JobSta
       stopped = true;
       isCancelled = true;
       clearTimeout(timer);
-      cancel();
+      endsWith(id === null ? starting : cancel());
     },
     leave: () => {
       stopped = true;

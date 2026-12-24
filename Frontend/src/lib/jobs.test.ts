@@ -24,7 +24,10 @@ class Backend {
     if (init?.method === "DELETE") this.state = "cancelled";
     if (pathname.endsWith("/pause")) this.state = "paused";
     if (pathname.endsWith("/resume")) this.state = "running";
-    if (pathname.endsWith("/jobs")) this.started++;
+    if (pathname.endsWith("/jobs")) {
+      this.started++;
+      this.state = "running";
+    }
     if (this.done >= files.length && this.state === "running") this.state = "done";
     const outcomes = files.slice(0, this.done).map(filename => ({ filename, prediction: `text ${filename}`, error: null }));
     return new Response(JSON.stringify({
@@ -160,8 +163,23 @@ describe("runJob", () => {
 
     const theirs = expect(runJob(request, new AbortController().signal, () => {})).rejects.toThrow(/another window/);
     await pass();
+    backend.state = "cancelled";
+    await pass();
     await theirs;
   });
+});
+
+it.each([["at once", false], ["when it has started", true]])("starts work again that was cancelled %s", async (_, hasStarted) => {
+  const controller = new AbortController();
+  const first = expect(runJob(request, controller.signal, () => {})).rejects.toThrow("Cancelled");
+  if (hasStarted) await pass();
+  controller.abort();
+  const again = runJob(request, new AbortController().signal, () => {});
+  await first;
+  await vi.waitFor(() => expect(backend.calls.filter(call => !call.startsWith("GET"))).toEqual(["POST /jobs", "DELETE /jobs/job1", "POST /jobs"]));
+  backend.done = 4;
+  await pass();
+  expect((await again).state).toBe("done");
 });
 
 describe("fetchAnalysis", () => {

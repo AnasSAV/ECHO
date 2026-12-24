@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { ConfusionMatrix } from "@/components/charts/ConfusionMatrix";
-import { percent, type EmotionEvaluation, type Evaluation, type TranscriptEvaluation } from "@/lib/evaluation";
+import { percent, runaways, type EmotionEvaluation, type Evaluation, type TranscriptEvaluation } from "@/lib/evaluation";
 import { StatTile } from "./StatTile";
 
 interface EvaluationSummaryProps {
@@ -13,14 +13,24 @@ const Tiles = ({ children }: { children: ReactNode }) => (
   <div className="grid grid-cols-2 md:grid-cols-4 gap-2 print:grid-cols-4">{children}</div>
 );
 
-const TranscriptSummary = ({ evaluation: e, scores }: { evaluation: TranscriptEvaluation; scores: NonNullable<TranscriptEvaluation["scores"]> }) => (
+const TranscriptSummary = ({ evaluation: e, scores }: { evaluation: TranscriptEvaluation; scores: NonNullable<TranscriptEvaluation["scores"]> }) => {
+  const { count, share } = runaways(e);
+  return (
+  <div className="space-y-4">
   <Tiles>
     <StatTile label="Word error rate" value={percent(scores.word_error_rate)} note={`${scores.wrong_words + scores.missing_words + scores.extra_words} errors in ${scores.words} words`} />
     <StatTile label="Transcripts without errors" value={percent(scores.exact_match_rate, 0)} note={`of ${e.files.length} files`} />
     <StatTile label="Median file" value={percent(scores.median_word_error_rate)} note="word error rate" />
     <StatTile label="Kinds of error" value={`${scores.wrong_words} / ${scores.missing_words} / ${scores.extra_words}`} note="wrong / missing / extra words" />
   </Tiles>
-);
+  {share >= 0.05 && (
+    <p className="text-xs rounded border border-amber-300 bg-amber-50 text-amber-900 p-2">
+      {count === 1 ? "In 1 file" : `In ${count} files`} the model wrote far more than was said, usually the same phrase again and again. {count === 1 ? "It makes" : "They make"} up {percent(share, 0)} of all errors.
+    </p>
+  )}
+  </div>
+  );
+};
 
 type EmotionSummaryProps = EvaluationSummaryProps & { evaluation: EmotionEvaluation; scores: NonNullable<EmotionEvaluation["scores"]> };
 

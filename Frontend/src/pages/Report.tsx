@@ -4,7 +4,9 @@ import { Printer } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { EvaluationSummary } from "@/components/evaluation/EvaluationSummary";
 import { FileResults } from "@/components/evaluation/FileResults";
+import { GroupTable } from "@/components/evaluation/GroupResults";
 import { useEvaluation } from "@/hooks/useEvaluation";
+import { columnLabel, groupHeadline } from "@/lib/evaluation";
 import { datasetLabel } from "@/lib/datasets";
 import { PaperContext } from "@/lib/chartColors";
 import { modelLabel } from "@/lib/models";
@@ -48,6 +50,19 @@ const Report = () => {
         ) : (
           <>
             <EvaluationSummary evaluation={evaluation} />
+            {evaluation.grouped.length > 0 && (
+              <section className="space-y-4">
+                <h2 className="text-sm font-semibold">Results by group</h2>
+                {evaluation.grouped.map(split => (
+                  <div key={split.column} className="space-y-1 print:break-inside-avoid">
+                    <h3 className="text-xs font-medium">By {columnLabel(split.column).toLowerCase()}</h3>
+                    <p className="text-xs">{groupHeadline(split)}</p>
+                    <GroupTable evaluation={evaluation} split={split} />
+                    {split.groups.length > 12 && <p className="hidden text-xs text-muted-foreground print:block">The first 12 of {split.groups.length} groups. The CSV file in the app has all of them.</p>}
+                  </div>
+                ))}
+              </section>
+            )}
             <section>
               <h2 className="text-sm font-semibold mb-2">
                 {evaluation.task === "transcription" ? "Files with the most errors" : "Most confident mistakes"}
