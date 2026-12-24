@@ -12,6 +12,7 @@ from app.core import visitors
 from app.core.settings import settings
 from app.core.visitors import VisitorLimits, visitor_of
 from app.main import app
+from app.services import jobs
 
 
 @pytest.fixture(autouse=True)
@@ -169,6 +170,12 @@ class TestUploads:
 
 
 class TestJobs:
+    @pytest.fixture(autouse=True)
+    async def none_left_over(self):
+        yield
+        # Each test has an event loop of its own, which its jobs can't outlive
+        await jobs.shut_down()
+
     async def _start(self, client, files, who="203.0.113.1", kind="audio-features"):
         return await client.post("/jobs", headers=_from(who), json={
             "kind": kind, "model": "whisper-base", "dataset": "custom:none", "files": files})
@@ -181,20 +188,15 @@ class TestJobs:
         assert (await self._start(client, ["c", "d"], "203.0.113.2")).status_code == 200
 
     async def test_unfinished_jobs_of_all_sessions_count(self, client, monkeypatch):
-        from app.services import jobs
-
         async def forever(*_):
             await asyncio.sleep(60)
 
         monkeypatch.setattr(settings, "VISITOR_JOBS_AT_ONCE", 1)
         monkeypatch.setattr(jobs, "_result", forever)
         monkeypatch.setattr(jobs, "resolve_file", lambda *_: None)
-        try:
-            assert (await self._start(client, ["a"])).status_code == 200
-            async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as other:
-                assert (await self._start(other, ["b"])).status_code == 429
-        finally:
-            await jobs.shut_down()
+        assert (await self._start(client, ["a"])).status_code == 200
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as other:
+            assert (await self._start(other, ["b"])).status_code == 429
 
     async def test_own_models_per_day(self, client, monkeypatch):
         monkeypatch.setattr(settings, "VISITOR_OWN_MODELS_PER_DAY", 1)
