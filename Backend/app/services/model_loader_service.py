@@ -1,4 +1,5 @@
 import logging
+import os
 import threading
 from contextlib import contextmanager
 from typing import Callable
@@ -32,6 +33,10 @@ logger = logging.getLogger(__name__)
 
 
 _DEVICE = "cuda:0" if torch.cuda.is_available() else "cpu"
+if _DEVICE != "cpu" and "OMP_NUM_THREADS" not in os.environ:
+    # The processor only prepares small inputs then. Shared among all cores, the threads mostly wait
+    # for each other, which makes everything several times slower as soon as something else runs
+    torch.set_num_threads(min(4, torch.get_num_threads()))
 
 
 class WhisperBundle:

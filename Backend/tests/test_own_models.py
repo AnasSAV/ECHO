@@ -146,6 +146,8 @@ async def test_a_model_is_loaded_and_its_files_are_gone(client, hub, repository,
     result = await predictions.prediction(model["id"], clip)
     assert result["prediction"] in model["labels"]
     assert (await predictions.embedding(model["id"], clip)).shape == (16,)
+    layers = (await predictions.layers(model["id"], clip))["shape"]
+    assert layers[0] > 1 and layers[1] == 16
 
 
 async def test_others_cannot_use_it(client, hub, repository):
@@ -161,6 +163,7 @@ async def test_others_cannot_use_it(client, hub, repository):
         "/inferences/batch-check": {"model": model["id"], "dataset": "ravdess", "files": ["x.wav"]},
         "/inferences/wav2vec2-batch": {"model": model["id"], "dataset": "ravdess", "filenames": ["x.wav"]},
         "/jobs": {"kind": "predictions", "model": model["id"], "dataset": "ravdess", "files": ["x.wav"]},
+        "/probe": {"model": model["id"], "dataset": "ravdess", "files": ["x.wav"]},
     }.items():
         answer = await client.post(path, json=body)
         assert answer.status_code == 404 and "Add it again" in answer.json()["detail"], (path, answer.text)

@@ -49,6 +49,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The results say when a few files in which the model repeats itself make up much of the word error rate
 - Users can add a model of their own from Hugging Face, public or private. It is only held in memory, only its owner can use it, and it leaves the memory after an hour without use (`/models/own`; settings `OWN_MODELS_AT_ONCE`, `OWN_MODEL_MAX_MB` and `OWN_MODEL_IDLE_SECONDS`)
 - Emotion models based on HuBERT or Wav2Vec2 whose classifier averages over time first, a common variant
+- A *Layers* tab that shows what a model has learned: how well emotion, speaker, sentence, accent, clip length and other properties can be read from each of its layers, compared with chance and with what length, loudness and pitch alone give away (`/probe`, and jobs of the kind `layers`)
 - `GET /datasets` lists the datasets, and `GET /jobs` the unfinished jobs of a session
 
 ### Changed
@@ -78,6 +79,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Whisper transcribes each dataset in its own language; `WHISPER_LANGUAGE` is for uploads and your own datasets
 - `EMOTION_TEMPERATURE` has no default any more: each emotion model has a value of its own, which the setting replaces
 - Requests for many files accept up to 20,000
+- With a GPU, the models use at most 4 threads of the processor unless `OMP_NUM_THREADS` is set, which makes them several times faster when more than one thing runs on a computer with many cores
 
 ### Fixed
 - Whisper saliency was misplaced in time, and explained how active the encoder was instead of the transcript

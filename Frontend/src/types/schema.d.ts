@@ -509,6 +509,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/probe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Probe Layers
+         * @description How well emotion, speaker, clip length and other properties can be read from every layer.
+         *     Uses the files whose layers are known: a job of the kind `layers` computes them.
+         */
+        post: operations["probe_layers_probe_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/results/{model}/{h}": {
         parameters: {
             query?: never;
@@ -1307,7 +1328,7 @@ export interface components {
             dataset: string;
             files: string[];
             /** @enum {string} */
-            kind: "predictions" | "embeddings" | "audio-features";
+            kind: "predictions" | "embeddings" | "layers" | "audio-features";
             model: string;
         };
         JobStatus: {
@@ -1317,7 +1338,7 @@ export interface components {
             failed: number;
             id: string;
             /** @enum {string} */
-            kind: "predictions" | "embeddings" | "audio-features";
+            kind: "predictions" | "embeddings" | "layers" | "audio-features";
             model: string;
             /** @description The finished files, without the first `after` */
             outcomes: components["schemas"]["JobOutcome"][];
@@ -1333,6 +1354,12 @@ export interface components {
             unlabelled: string[];
             /** @description Names in the CSV that no file of the dataset has (the first 20) */
             unmatched_rows: string[];
+        };
+        LayerScore: {
+            high: number;
+            /** @description With high, the range that 95% of similar samples of speakers fall in */
+            low: number;
+            score: number;
         };
         ModelInfo: {
             built_in: boolean;
@@ -1394,6 +1421,42 @@ export interface components {
             perturbed_file: string;
             sample_rate: number;
             success: boolean;
+        };
+        Probe: {
+            dataset: string;
+            files: number;
+            layer_count: number;
+            model: string;
+            properties: components["schemas"]["ProbedProperty"][];
+            speakers: number | null;
+        };
+        /**
+         * @description `score` is the share of right answers, averaged over the values, or for numbers the share of
+         *     their variance that is explained, which is negative if the guesses are worse than the average.
+         */
+        ProbedProperty: {
+            /** @description Score that the best layer reaches with shuffled labels in 5% of cases */
+            chance: number;
+            files: number;
+            /** @description Score from length, loudness and pitch alone */
+            from_sound: number | null;
+            /** @description Score of a guess */
+            guessing: number;
+            /** @description First what goes into layer 1, then what each layer gives out */
+            layers: components["schemas"]["LayerScore"][];
+            /** @description Values with too few clips or speakers */
+            left_out: string[];
+            name: string;
+            /** @description Tested on speakers that the classifier hasn't heard */
+            new_speakers: boolean;
+            speakers: number | null;
+            /** @description The values to choose between; null for a number */
+            values: string[] | null;
+        };
+        ProbeRequest: {
+            dataset: string;
+            files: string[];
+            model: string;
         };
         Robustness: {
             /** @enum {string} */
@@ -2301,6 +2364,30 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PerturbResult"];
+                };
+            };
+        };
+    };
+    probe_layers_probe_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProbeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Probe"];
                 };
             };
         };

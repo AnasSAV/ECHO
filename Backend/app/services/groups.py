@@ -18,8 +18,8 @@ import numpy as np
 from scipy import stats
 
 SPEAKER_COLUMNS = ("speaker", "actor", "speaker_id", "client_id")
-_NOT_GIVEN = {"", "unknown", "<unk>", "unspecified", "none", "nan", "n/a", "don't know"}
-_NOT_GROUPS = {"id", "path", "file", "filepath", "filename", "text", "sentence", "transcript", "statement",
+NOT_GIVEN = {"", "unknown", "<unk>", "unspecified", "none", "nan", "n/a", "don't know"}
+NOT_GROUPS = {"id", "path", "file", "filepath", "filename", "text", "sentence", "transcript", "statement",
                "label", "category", "sample_rate", "up_votes", "down_votes", "locale", "segment", "chapter", "repetition",
                "size", "uploaded_at", "original_filename"}
 _MIN_FILES = 5         # a column splits a dataset into groups of at least this many files on average
@@ -34,7 +34,7 @@ class Split(NamedTuple):
     is_ordered: bool
 
 
-def _number(text: str) -> Optional[float]:
+def number_of(text: str) -> Optional[float]:
     try:
         value = float(text)
     except ValueError:
@@ -45,7 +45,7 @@ def _number(text: str) -> Optional[float]:
 def _split(column: str, values: Dict[str, str], is_speaker: bool) -> Optional[Split]:
     """`values`: by file name, without those that aren't given"""
     distinct = set(values.values())
-    numbers = {text: _number(text) for text in distinct}
+    numbers = {text: number_of(text) for text in distinct}
     is_numeric = not is_speaker and all(n is not None for n in numbers.values())
     if is_numeric and len(distinct) > _MAX_NUMBERS:
         if column == "age":
@@ -74,17 +74,17 @@ def splits(rows: List[dict]) -> List[Split]:
     columns = list(dict.fromkeys(column for row in rows for column in row))
     found = []
     for column in columns:
-        if column.lower() in _NOT_GROUPS:
+        if column.lower() in NOT_GROUPS:
             continue
         values = {Path(row.get("filename") or "").name: str(row.get(column) or "").strip() for row in rows}
-        given = {name: value for name, value in values.items() if value.lower() not in _NOT_GIVEN}
+        given = {name: value for name, value in values.items() if value.lower() not in NOT_GIVEN}
         split = _split(column.lower(), given, column.lower() in SPEAKER_COLUMNS)
         if split is not None:
             found.append(split)
     return found
 
 
-def _speakers(rows: List[dict]) -> Dict[str, str]:
+def speakers_of(rows: List[dict]) -> Dict[str, str]:
     """By file name; empty if the dataset doesn't say who speaks"""
     column = next((c for c in SPEAKER_COLUMNS if any(str(row.get(c) or "").strip() for row in rows)), None)
     if column is None:
@@ -161,7 +161,7 @@ def group_results(transcription: bool, files: List[dict], rows: List[dict]) -> L
     else:
         errors = np.array([not f["correct"] for f in files], dtype=float)
         weights = np.ones(len(files))
-    names, speakers = [f["filename"] for f in files], _speakers(rows)
+    names, speakers = [f["filename"] for f in files], speakers_of(rows)
     results = [compare(split, names, errors, weights, speakers) for split in splits(rows)
                if transcription or split.column != "emotion"]   # per emotion: see the confusion matrix
     return [result for result in results if len(result["groups"]) > 1]

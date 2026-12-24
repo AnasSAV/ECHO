@@ -86,7 +86,7 @@ class PerturbRequest(BaseModel):
 
 
 class JobRequest(BaseModel):
-    kind: Literal["predictions", "embeddings", "audio-features"]
+    kind: Literal["predictions", "embeddings", "layers", "audio-features"]
     model: str
     dataset: str
     files: list[str] = Field(min_length=1)
@@ -441,6 +441,44 @@ class ClassResult(BaseModel):
     precision: Optional[float]
 
 
+class ProbeRequest(BaseModel):
+    model: str
+    dataset: str
+    files: list[str] = Field(min_length=1, max_length=2000)
+
+
+class LayerScore(BaseModel):
+    score: float
+    low: float = Field(description="With high, the range that 95% of similar samples of speakers fall in")
+    high: float
+
+
+class ProbedProperty(BaseModel):
+    """
+    `score` is the share of right answers, averaged over the values, or for numbers the share of
+    their variance that is explained, which is negative if the guesses are worse than the average.
+    """
+    name: str
+    values: Optional[list[str]] = Field(description="The values to choose between; null for a number")
+    left_out: list[str] = Field(description="Values with too few clips or speakers")
+    files: int
+    speakers: Optional[int]
+    new_speakers: bool = Field(description="Tested on speakers that the classifier hasn't heard")
+    guessing: float = Field(description="Score of a guess")
+    chance: float = Field(description="Score that the best layer reaches with shuffled labels in 5% of cases")
+    from_sound: Optional[float] = Field(description="Score from length, loudness and pitch alone")
+    layers: list[LayerScore] = Field(description="First what goes into layer 1, then what each layer gives out")
+
+
+class Probe(BaseModel):
+    model: str
+    dataset: str
+    files: int
+    speakers: Optional[int]
+    layer_count: int
+    properties: list[ProbedProperty]
+
+
 class GroupResult(BaseModel):
     name: str
     files: int
@@ -624,7 +662,7 @@ class JobOutcome(BaseModel):
 
 class JobStatus(BaseModel):
     id: str
-    kind: Literal["predictions", "embeddings", "audio-features"]
+    kind: Literal["predictions", "embeddings", "layers", "audio-features"]
     model: str
     dataset: str
     state: Literal["running", "paused", "done", "cancelled"]

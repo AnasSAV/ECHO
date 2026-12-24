@@ -39,6 +39,7 @@ ECHO extends the interpretability paradigm to audio models, providing researcher
 * **Explanation Check**: Silence what an explanation calls important and see whether the prediction really depends on it
 * **Dataset Results**: Word error rate or accuracy, confusion matrix and the worst files first, also as a CSV file or a PDF report
 * **Results by Group**: Whether a model does worse for some speakers, accents, ages or clip lengths, and whether the difference is larger than chance
+* **What the Model Has Learned**: From which layers emotion, speaker, sentence, accent, loudness and more can be read
 * **Model Comparison**: Two models side by side, on one file and on a whole dataset
 * **Perturbation Tools**: Add noise, mask time or frequencies, and change pitch or speed
 * **Robustness Curves**: Follow the prediction as noise, pitch or speed changes step by step
@@ -243,6 +244,7 @@ The backend reads these environment variables. With Docker Compose, `COOKIE_SECU
 | `OWN_MODEL_IDLE_SECONDS` | `3600` | How long such a model stays in memory without being used |
 | `WHISPER_LANGUAGE` | `en` | Language Whisper transcribes your uploads and your own datasets in; empty detects it per clip. The other datasets have their own |
 | `EMOTION_TEMPERATURE` | empty | Divides the scores of the built-in emotion models before they become percentages. By default each has its own value, so confidence matches how often it is right on new speech; `1` turns it off |
+| `OMP_NUM_THREADS` | 4 with a GPU, else all cores | Threads of the processor that the models use |
 | `MAX_SALIENCY_SECONDS` | `12` | Longest part of a clip the emotion model is explained on; memory use grows with its square |
 | `PRELOAD_MODELS` | empty | Models to load at startup, comma-separated: `whisper-base`, `whisper-large`, `wavlm`, `wav2vec2`, or the id of an extra model |
 | `SESSION_TTL_SECONDS` | `86400` | How long an unused session and its uploads are kept |
@@ -266,7 +268,7 @@ A model's id is its repository name without the owner, such as `whisper-small`. 
 
 **One line of work per model.** Each model computes one thing at a time, in a thread of its own, so the server keeps answering while models work. What someone waits for in front of the screen goes before work on whole datasets. Identical requests that come in together are computed once, and work nobody waits for any more is dropped before it starts.
 
-**Jobs.** Work on many files (predictions, embeddings or audio features of a dataset) is a job of the backend. It goes on when the page is closed or reloaded, can be paused, and is picked up again after a restart:
+**Jobs.** Work on many files (predictions, embeddings, audio features or layers of a dataset) is a job of the backend. It goes on when the page is closed or reloaded, can be paused, and is picked up again after a restart:
 
 | Request | Purpose |
 | --- | --- |
@@ -355,7 +357,8 @@ ECHO/
    - Click a word of the transcript to hear it and to see what it is based on
 4. **Apply Perturbations**: Change a file yourself under *Perturbation*, or follow a whole curve under *Robustness*
 5. **Analyze Results**: *Results* scores the model on the dataset, as a whole and by group, and *Compare* puts a second model next to it. **Report (PDF)** opens a page to print or save as a PDF
-6. **Keep or share it**: *Views* has a link to what is on screen and saves views in your browser. Links can't include your own uploads and datasets, which belong to your browser session
+6. **Look inside the model**: *Layers* shows what the model knows about a clip after each of its layers
+7. **Keep or share it**: *Views* has a link to what is on screen and saves views in your browser. Links can't include your own uploads and datasets, which belong to your browser session
 
 ### Labels for your own datasets
 
@@ -392,6 +395,17 @@ The repository needs the weights as `model.safetensors`, and the files of the pr
 - For transcripts, a file counts at most as many errors as it has words. Otherwise the few files in which a model repeats itself would decide the result of their group
 
 A difference between groups doesn't say what causes it: speakers with one accent may also have worse microphones or shorter clips.
+
+### What the model has learned
+
+*Layers* shows, for each layer of the model, how well the columns of the dataset (emotion, speaker, accent and so on) and the length, loudness and pitch of a clip can be read from what the layer gives out. A simple classifier is trained on some of the clips for that and tested on the others. WavLM on 600 clips of CREMA-D, for example, tells which of 91 speakers is heard for 79% of the clips in layer 6 but for far fewer in its last layer, while emotions are clearest in between.
+
+- The classifier is tested on speakers it hasn't heard, if the dataset has a `speaker` column. Only to recognise the speakers themselves does it need to have heard them. Without the column the scores can be too good
+- The same is done with shuffled labels, to see how far chance gets. What isn't better stays empty; about one in twenty properties that mean nothing will still look as if they were known
+- Emotions differ in loudness and pitch, so the chart of a property also shows how far length, loudness and pitch get without the model
+- At least 50 clips are needed. More clips give better scores and narrower ranges, so compare models on the same number of clips
+
+That something can be read from a layer doesn't mean that the model uses it for its answer.
 
 ## Contributing
 

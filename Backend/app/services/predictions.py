@@ -9,6 +9,7 @@ from app.core.cache_keys import file_fingerprint
 from app.core.work import audio_lane, model_lane
 from app.services import results
 from app.services.languages import language_of
+from app.services.layer_probe import layers_of_clip
 from app.services.model_loader_service import (
     extract_audio_frequency_features,
     extract_wav2vec2_embeddings,
@@ -62,6 +63,17 @@ async def embedding(model: str, path: Path) -> np.ndarray:
     key = f"{model}_embeddings_v2_{file_fingerprint(path)}"
     stored = await results.get_or_compute(model_lane(model), model, key, path, _embed, model, str(path))
     return np.array(stored["embedding"])
+
+
+async def layers(model: str, path: Path) -> dict:
+    """What every layer of the model makes of a file, see layer_probe.py."""
+    key = f"{model}_layers_v1_{file_fingerprint(path)}"
+    return await results.get_or_compute(model_lane(model), model, key, path, layers_of_clip, str(path), model)
+
+
+def known_layers(model: str, paths: list[Path]) -> list[dict | None]:
+    """The same for many files, None for those that weren't computed yet."""
+    return results.get_many(model, [f"{model}_layers_v1_{file_fingerprint(path)}" for path in paths])
 
 
 async def audio_features(path: Path) -> dict:

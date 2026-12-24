@@ -10,6 +10,8 @@ export interface Series {
   /** Lowest and highest value at each point, drawn as a band */
   range?: [number[], number[]];
   dashed?: boolean;
+  /** A level to compare with, without a dot at every point */
+  unmarked?: boolean;
 }
 
 interface LineChartProps {
@@ -132,7 +134,7 @@ export const LineChart = ({ title, points, xLabel, yLabel, series, yMax, atLeast
           {series.map(s => (
             <g key={s.name}>
               <path d={path(s.values)} fill="none" stroke={s.color} strokeWidth="2" strokeLinejoin="round" strokeDasharray={s.dashed ? "6 4" : undefined} />
-              {s.values.map((v, i) => v !== null && (points.length <= 20 || hovered === i) && (
+              {s.values.map((v, i) => v !== null && ((points.length <= 20 && !s.unmarked) || hovered === i) && (
                 <circle key={i} cx={x(i)} cy={y(v)} r={hovered === i ? 5.5 : 4} fill={s.color} stroke={surface} strokeWidth="2" />
               ))}
             </g>
