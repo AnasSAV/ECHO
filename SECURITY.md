@@ -25,16 +25,17 @@ Please test on [a copy of your own](docs/INSTALLATION.md), not on someone else's
 
 ## How it's protected
 
-- **Sessions** are random ids in an `HttpOnly` cookie. A recording can only be downloaded by the session that uploaded it, and is stored under a random name. Custom datasets and their results belong to one session as well.
+- **Sessions** are random ids in an `HttpOnly` cookie. A recording can only be downloaded by the session that uploaded it, and is stored under a random name (in release 2.0.0, anyone who knows that name can download it). Custom datasets and their results belong to one session as well.
 - **File names and paths** from outside are cleaned, and anything that points outside the folder for uploads is refused.
 - **Uploads** are limited to a few audio formats and in size, and are deleted after the session expires.
 - **Users' own models** are only loaded from `safetensors` files, and no code from a repository is downloaded or run. Models and access tokens are held in memory and never written to disk.
+- **A public server** can [limit what each visitor uses up](docs/DEPLOYMENT.md#limits-for-a-public-server), and [runs in a sandbox](docs/DEPLOYMENT.md#without-docker-behind-a-cloudflare-tunnel) when it is installed with `deploy/install.sh`.
 - **Voices** worked out from a user's recordings stay in memory and are forgotten an hour after their last use.
 
 ## Known limitations
 
 - **There are no user accounts.** Anyone who can open the page can use it. Put a login in front of it if it shouldn't be public.
-- **There is no limit on requests or total uploads per user.** Add one at the reverse proxy if strangers can reach the server.
+- **Limits per visitor are off by default.** Set [them](docs/DEPLOYMENT.md#limits-for-a-public-server) if strangers can reach the server. They go by the address on the internet, so someone with many addresses gets around them.
 - The session cookie is only limited to HTTPS when `COOKIE_SECURE=true` is set; see [Deployment](docs/DEPLOYMENT.md#https).
 - Models set with `EXTRA_MODELS` are trusted, so only add ones from sources you trust.
 

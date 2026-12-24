@@ -27,6 +27,7 @@ import {
   X
 } from "lucide-react";
 import { deleteJson, getJson, postForm, type Schema } from "@/lib/api";
+import { inBatches } from "@/lib/uploads";
 
 type CustomDataset = Schema["DatasetInfo"];
 
@@ -115,57 +116,42 @@ export const CustomDatasetManager: React.FC<CustomDatasetManagerProps> = ({
     setError(null);
     setUploadProgress(0);
     
-    // Initialize upload status
-    const initialStatus = Array.from(selectedFiles).map(file => ({
-      file: file.name,
-      status: 'pending' as const
-    }));
-    setUploadStatus(initialStatus);
+    const files = Array.from(selectedFiles);
+    setUploadStatus(files.map(file => ({ file: file.name, status: 'pending' })));
+    /** For the files from `start` on, in the order they were chosen */
+    const report = (start: number, statuses: Array<{ status: 'uploading' | 'success' | 'error', error?: string }>) =>
+      setUploadStatus(previous => previous.map((item, i) => ({ ...item, ...statuses[i - start] })));
 
+    let done = 0;
     try {
-      const formData = new FormData();
-      Array.from(selectedFiles).forEach(file => {
-        formData.append('files', file);
-      });
-      
-      const data = await postForm("/upload/dataset/{dataset_name}/files", formData, { dataset_name: selectedDataset });
-      setUploadProgress(100);
-      
-      // Update upload status based on response
-      const updatedStatus = initialStatus.map(item => {
-        const uploadedFile = data.uploaded_files.find(f => f.original_filename === item.file);
-        const hasError = data.errors.some(error => error.includes(item.file));
-        
-        return {
-          ...item,
-          status: hasError ? 'error' as const : uploadedFile ? 'success' as const : 'error' as const,
-          error: hasError ? data.errors.find(error => error.includes(item.file)) : undefined
-        };
-      });
-      setUploadStatus(updatedStatus);
-      
-      // Clear form
-      setSelectedFiles(null);
-      if (document.querySelector('input[type="file"]') as HTMLInputElement) {
-        (document.querySelector('input[type="file"]') as HTMLInputElement).value = '';
+      for (const batch of inBatches(files)) {
+        report(done, batch.map(() => ({ status: 'uploading' })));
+        const formData = new FormData();
+        batch.forEach(file => formData.append('files', file));
+        const data = await postForm("/upload/dataset/{dataset_name}/files", formData, { dataset_name: selectedDataset });
+        report(done, batch.map(({ name }) => {
+          const error = data.errors.find(message => message.includes(name));
+          return error || !data.uploaded_files.some(f => f.original_filename === name)
+            ? { status: 'error', error } : { status: 'success' };
+        }));
+        done += batch.length;
+        setUploadProgress((done / files.length) * 100);
       }
-      
-      await fetchDatasets(); // Refresh the list
-      const changed = datasets.find(dataset => dataset.dataset_name === selectedDataset);
-      if (changed) onDatasetChanged?.(changed.formatted_name);
-      
+      setSelectedFiles(null);
+      const input = document.querySelector<HTMLInputElement>('#files-input');
+      if (input) input.value = '';
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to upload files');
+      const message = err instanceof Error ? err.message : 'Failed to upload files';
+      setError(done > 0 ? `${done} of ${files.length} files were uploaded. ${message}` : message);
       console.error('Error uploading files:', err);
-      
-      // Mark all files as error
-      setUploadStatus(prev => prev.map(item => ({
-        ...item,
-        status: 'error' as const,
-        error: err instanceof Error ? err.message : 'Upload failed'
-      })));
+      report(done, files.slice(done).map(() => ({ status: 'error', error: message })));
     } finally {
       setUploadLoading(false);
+    }
+    if (done > 0) {
+      await fetchDatasets();
+      const changed = datasets.find(dataset => dataset.dataset_name === selectedDataset);
+      if (changed) onDatasetChanged?.(changed.formatted_name);
     }
   };
 

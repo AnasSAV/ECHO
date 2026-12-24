@@ -1,0 +1,20 @@
+[Unit]
+Description=ECHO, the page and the API
+Wants=echo-redis.service
+After=echo-redis.service
+StartLimitIntervalSec=0
+
+[Service]
+WorkingDirectory=@ROOT@/Backend
+EnvironmentFile=@ROOT@/deploy/echo.env
+ExecStart=@ROOT@/deploy/serve.sh
+Restart=always
+RestartSec=5
+TimeoutStopSec=30
+NoNewPrivileges=yes
+UMask=0077
+# Rather start again than take the whole computer down
+MemoryMax=48G
+
+[Install]
+WantedBy=default.target

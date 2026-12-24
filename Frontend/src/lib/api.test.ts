@@ -26,8 +26,8 @@ describe("postJson", () => {
     const { postJson } = await import("./api");
     vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ detail: "No such file" }), { status: 404 }));
     await expect(postJson("/inferences/run", { model: "whisper-base" })).rejects.toThrow("No such file");
-    vi.stubGlobal("fetch", async () => new Response("<html>too big</html>", { status: 413 }));
-    await expect(postJson("/inferences/run", { model: "whisper-base" })).rejects.toThrow("Request failed (413)");
+    vi.stubGlobal("fetch", async () => new Response("<html>too big</html>", { status: 418 }));
+    await expect(postJson("/inferences/run", { model: "whisper-base" })).rejects.toThrow("Request failed (418)");
     const invalid = [{ type: "missing", loc: ["body", "model"], msg: "Field required" }];
     vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ detail: invalid }), { status: 422 }));
     await expect(postJson("/inferences/run", { model: "" })).rejects.toThrow("model: Field required");

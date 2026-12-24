@@ -144,6 +144,7 @@ Backend/
   tests/            Backend tests
 Frontend/
   src/              React application, with its tests next to the components
+deploy/             ECHO as a public server, without Docker
 docs/               Guides and screenshots
 compose.yml         The whole application in Docker
 start-dev.sh        Starts everything for development

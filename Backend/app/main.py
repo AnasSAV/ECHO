@@ -7,6 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from .core.disconnect import CancelOnDisconnect
 from .core.session import SessionMiddleware
 from .core.limits import BodySizeLimitMiddleware
+from .core.visitors import VisitorLimits
 from .core.settings import settings
 from .core.logging_config import configure_logging
 
@@ -22,6 +23,9 @@ from .services.custom_dataset_service import import_json_datasets
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    if settings.MAX_GPU_MEMORY_GB:
+        from .services.model_loader_service import limit_gpu_memory
+        await asyncio.to_thread(limit_gpu_memory, settings.MAX_GPU_MEMORY_GB)
     names = [n.strip() for n in settings.PRELOAD_MODELS.split(",") if n.strip()]
     if names:
         # In the background: the server answers requests while the models load
@@ -61,6 +65,8 @@ else:
 # response (including 413s from the size limit) carries CORS headers.
 app.add_middleware(BodySizeLimitMiddleware, max_bytes=settings.MAX_REQUEST_MB * 1024 * 1024)
 app.add_middleware(SessionMiddleware)
+# Before a session is made, as those take up room as well
+app.add_middleware(VisitorLimits)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=origins,       

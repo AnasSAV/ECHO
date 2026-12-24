@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+- An uploaded recording could be downloaded by anyone who knew its random name; now only by the session that uploaded it
+
+### Added
+- `deploy/`: ECHO as services that start with the computer, in a sandbox and behind a Cloudflare tunnel, without Docker ([#95](https://github.com/AnasSAV/ECHO/issues/95))
+- Limits per visitor on requests, work at once, uploads, jobs and own models, and limits on the length of recordings, all uploads together and the memory of the GPU; all off by default
+
+### Changed
+- Files of a custom dataset are uploaded in batches, so large ones get past proxies that limit the size of a request
+- Time stretch is limited to a factor of 4
+- The page says so when the server isn't answering or a file is too large for it
+
 ## [2.0.0] - 2026-12-24
 
 ### Security

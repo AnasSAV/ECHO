@@ -275,7 +275,7 @@ export const AudioDatasetPanel = ({
             <HelpTip about="this list">
               <p>The files of the chosen dataset, with the model's prediction for each. The model works through them by itself; for a large dataset you choose whether it predicts all files or a random sample.</p>
               <p>Click a file to look at it. Click the name of a column to sort by it.</p>
-              <p>Add your own files with Upload or Record, or drop them anywhere in the window.</p>
+              <p>Add your own files with Upload or Record, or drop them anywhere in the window. Only you can see them, and they are deleted a day after your last visit.</p>
             </HelpTip>
           </div>
           <div className="flex flex-wrap items-center gap-1.5">

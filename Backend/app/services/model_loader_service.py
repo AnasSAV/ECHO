@@ -39,6 +39,19 @@ if _DEVICE != "cpu" and "OMP_NUM_THREADS" not in os.environ:
     torch.set_num_threads(min(4, torch.get_num_threads()))
 
 
+def limit_gpu_memory(gigabytes: float) -> None:
+    """Let PyTorch use at most this much memory of the GPU. A request that needs more fails with an error."""
+    if _DEVICE != "cpu":
+        total = torch.cuda.get_device_properties(0).total_memory
+        torch.cuda.set_per_process_memory_fraction(min(1.0, gigabytes * 1024 ** 3 / total))
+
+
+def give_back_gpu_memory(spare: int = 2 * 1024 ** 3) -> None:
+    """PyTorch keeps what a long clip took, up to 20 GB, although others on the computer may need it."""
+    if _DEVICE != "cpu" and torch.cuda.memory_reserved() - torch.cuda.memory_allocated() > spare:
+        torch.cuda.empty_cache()
+
+
 class WhisperBundle:
     """
     One loaded Whisper model, shared by transcription, attention, embeddings and saliency.

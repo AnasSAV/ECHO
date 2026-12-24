@@ -204,6 +204,9 @@ async def test_upload_list_and_delete_are_per_session(client, other_client, clea
     assert [f["file_id"] for f in (await client.get("/upload/list")).json()["files"]] == [file_id]
     assert (await other_client.get("/upload/list")).json()["files"] == []
 
+    for url in (f"/upload/file/{file_id}", f"/upload/metadata/{file_id}"):
+        assert (await client.get(url)).status_code == 200
+        assert (await other_client.get(url)).status_code == 404
     assert (await other_client.delete(f"/upload/{file_id}")).status_code == 404
     assert path.exists()
     assert (await client.delete(f"/upload/{file_id}")).status_code == 200
@@ -247,6 +250,7 @@ async def test_no_wildcard_cors_on_file_routes(client, cleanup_paths):
     path = UPLOAD_DIR / file_id
     path.write_bytes(_wav_bytes())
     cleanup_paths.append(path)
+    await redis_module.record_upload(await _new_session(client), file_id)
     r = await client.get(f"/upload/file/{file_id}", headers={"Origin": "http://evil.example"})
     assert r.status_code == 200
     assert r.headers.get("access-control-allow-origin") != "*"

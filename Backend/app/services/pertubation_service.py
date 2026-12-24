@@ -14,6 +14,7 @@ logger = logging.getLogger(__name__)
 
 MAX_SHIFT_SEMITONES = 6
 MAX_EFFECT_SECONDS = 30  # pitch shift / time stretch input cap, keeps requests bounded
+MAX_STRETCH = 4
 
 
 def load_audio(path) -> Tuple[torch.Tensor, int]:
@@ -119,6 +120,8 @@ def apply_time_stretch(waveform, stretch_factor, sample_rate=None):
     factor = float(stretch_factor)
     if factor <= 0:
         raise ValueError("stretch_factor must be positive")
+    if not 1 / MAX_STRETCH <= factor <= MAX_STRETCH:
+        raise ValueError(f"stretch_factor must be between {1 / MAX_STRETCH:g} and {MAX_STRETCH}")
     if abs(factor - 1.0) < 0.01:
         return waveform
     rate = 1.0 / factor
