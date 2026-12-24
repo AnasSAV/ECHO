@@ -934,6 +934,67 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/voices/accuracy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Voice Accuracy
+         * @description How often people are told apart rightly, on a dataset that names its speakers. Needs the job `voices` first.
+         */
+        post: operations["voice_accuracy_voices_accuracy_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/voices/compare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Compare Voices
+         * @description How likely two clips are of the same person.
+         */
+        post: operations["compare_voices_voices_compare_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/voices/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Search Voices
+         * @description The clips of a dataset whose voices are most like that of a clip. Looks through the files
+         *     whose voices are known: a job of the kind `voices` computes them.
+         */
+        post: operations["search_voices_voices_search_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1018,6 +1079,12 @@ export interface components {
             label: string;
             precision: number | null;
             recall: number | null;
+        };
+        /** @description A clip of a dataset (`dataset` and `dataset_file`), or an upload (`file_path`) */
+        ClipReference: {
+            dataset?: string | null;
+            dataset_file?: string | null;
+            file_path?: string | null;
         };
         CommonFeature: {
             feature: string;
@@ -1328,7 +1395,7 @@ export interface components {
             dataset: string;
             files: string[];
             /** @enum {string} */
-            kind: "predictions" | "embeddings" | "layers" | "audio-features";
+            kind: "predictions" | "embeddings" | "layers" | "voices" | "audio-features";
             model: string;
         };
         JobStatus: {
@@ -1338,7 +1405,7 @@ export interface components {
             failed: number;
             id: string;
             /** @enum {string} */
-            kind: "predictions" | "embeddings" | "layers" | "audio-features";
+            kind: "predictions" | "embeddings" | "layers" | "voices" | "audio-features";
             model: string;
             /** @description The finished files, without the first `after` */
             outcomes: components["schemas"]["JobOutcome"][];
@@ -1643,6 +1710,104 @@ export interface components {
             prediction: string | null;
             sample_rate: number;
             size: number;
+        };
+        VoiceAccuracy: {
+            dataset: string;
+            files: number;
+            grouped: components["schemas"]["VoiceGroups"][];
+            /** @description How often the most alike other clip is of the same person */
+            nearest: number;
+            overall: components["schemas"]["VoiceRates"];
+            scores: components["schemas"]["VoiceScores"];
+            speakers: number;
+        };
+        VoiceAccuracyRequest: {
+            dataset: string;
+            files: string[];
+        };
+        VoiceComparison: {
+            /** @description How alike the voices are, from -1 to 1. About 0.1 for two people */
+            alike: number;
+            /** @description That it is the same person, if both were equally likely beforehand */
+            probability: number;
+            /** @description Of speech in the two clips */
+            seconds: number[];
+            /**
+             * @description Unclear between 10% and 90%
+             * @enum {string}
+             */
+            verdict: "same" | "different" | "unclear";
+        };
+        VoiceComparisonRequest: {
+            first: components["schemas"]["ClipReference"];
+            second: components["schemas"]["ClipReference"];
+        };
+        VoiceGroup: {
+            /** @description Share of pairs of different people that are told apart */
+            different: components["schemas"]["VoiceRate"];
+            name: string;
+            /** @description Average of the two; guessing gives 0.5 */
+            right: components["schemas"]["VoiceRate"];
+            /** @description Share of pairs of clips of the same person that are recognised as such */
+            same: components["schemas"]["VoiceRate"];
+            /** @description People with several clips */
+            speakers: number;
+        };
+        VoiceGroups: {
+            /** @description The two clips are of different groups, for instance one calm and one angry */
+            across: components["schemas"]["VoiceRates"] | null;
+            column: string;
+            /** @description Both clips are of the group */
+            groups: components["schemas"]["VoiceGroup"][];
+        };
+        VoiceMatch: {
+            alike: number;
+            filename: string;
+            /** @description Whether that is who speaks in the clip; null if the dataset doesn't say */
+            is_same: boolean | null;
+            probability: number;
+            /** @description As the dataset names them */
+            speaker: string | null;
+        };
+        VoiceRate: {
+            high: number;
+            /** @description With high, the range that 95% of similar samples of people fall in */
+            low: number;
+            value: number;
+        };
+        VoiceRates: {
+            /** @description Share of pairs of different people that are told apart */
+            different: components["schemas"]["VoiceRate"];
+            /** @description Average of the two; guessing gives 0.5 */
+            right: components["schemas"]["VoiceRate"];
+            /** @description Share of pairs of clips of the same person that are recognised as such */
+            same: components["schemas"]["VoiceRate"];
+            /** @description People with several clips */
+            speakers: number;
+        };
+        VoiceScores: {
+            different: number[];
+            edges: number[];
+            /** @description Share of the pairs of the same person between two edges */
+            same: number[];
+        };
+        VoiceSearch: {
+            /** @description The most alike first */
+            matches: components["schemas"]["VoiceMatch"][];
+            /** @description How many of the searched clips are of the same person */
+            same_searched: number | null;
+            searched: number;
+            /** @description Of speech in the clip */
+            seconds: number;
+            /** @description Who speaks in the clip, if the dataset says so */
+            speaker: string | null;
+        };
+        VoiceSearchRequest: {
+            clip: components["schemas"]["ClipReference"];
+            /** @default 20 */
+            count?: number;
+            dataset: string;
+            files: string[];
         };
         WhisperAttention: {
             /** @description Less than total_duration when the clip is longer than Whisper's 30 s window */
@@ -2936,6 +3101,78 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+        };
+    };
+    voice_accuracy_voices_accuracy_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VoiceAccuracyRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VoiceAccuracy"];
+                };
+            };
+        };
+    };
+    compare_voices_voices_compare_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VoiceComparisonRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VoiceComparison"];
+                };
+            };
+        };
+    };
+    search_voices_voices_search_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VoiceSearchRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VoiceSearch"];
                 };
             };
         };

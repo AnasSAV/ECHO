@@ -1,5 +1,5 @@
 """
-Work on many files that goes on by itself: predictions, embeddings, layers or audio features.
+Work on many files that goes on by itself: predictions, embeddings, layers, voices or audio features.
 
 A job only makes sure that the result of every file is stored (see results.py), so continuing
 one, or starting the same one again, costs nothing for the files that are done. Unfinished jobs
@@ -18,13 +18,13 @@ from typing import Literal, Optional
 from app.core.database import database
 from app.core.settings import settings
 from app.core.work import AUDIO_THREADS, in_background
-from app.services import predictions
+from app.services import predictions, voices
 from app.services.dataset_service import resolve_file
 from app.services.model_registry import OWN
 
 logger = logging.getLogger(__name__)
 
-JobKind = Literal["predictions", "embeddings", "layers", "audio-features"]
+JobKind = Literal["predictions", "embeddings", "layers", "voices", "audio-features"]
 JobState = Literal["running", "paused", "done", "cancelled"]
 
 MAX_JOBS_PER_SESSION = 10
@@ -66,6 +66,8 @@ async def _result(job: Job, path: Path) -> Optional[str]:
         await predictions.embedding(job.model, path)
     elif job.kind == "layers":
         await predictions.layers(job.model, path)
+    elif job.kind == "voices":
+        await voices.voice(path)
     else:
         await predictions.audio_features(path)
     return None

@@ -9,7 +9,7 @@ from app.api.schemas import OwnModelRequest, OwnModels
 from app.core import redis as r
 from app.core.settings import settings
 from app.core.work import model_lane
-from app.services import jobs, own_models
+from app.services import jobs, own_models, voices
 from app.services.model_loader_service import load_own_model
 
 logger = logging.getLogger(__name__)
@@ -92,5 +92,6 @@ async def let_go_periodically() -> None:
         await asyncio.sleep(_LOOK_AFTER_SECONDS)
         try:
             await let_go()
+            voices.forget_old()
         except Exception:
-            logger.exception("Could not look after the models of users")
+            logger.exception("Could not look after the models and voices of users")
