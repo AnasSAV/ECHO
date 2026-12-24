@@ -43,7 +43,7 @@ async def lifespan(app: FastAPI):
         sweeper.cancel()
 
 
-app = FastAPI(title="ECHO API", lifespan=lifespan)
+app = FastAPI(title="ECHO API", version="2.0.0", lifespan=lifespan)
 
 # Configure CORS origins - default to common development origins if not set
 allowed_origins_env = os.getenv("ALLOWED_ORIGINS", "")

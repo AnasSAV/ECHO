@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-24
+
 ### Added
 - Docker images for the frontend and backend, and `compose.yml` to run the whole application (`compose.gpu.yml` for NVIDIA GPUs)
 - CI on every pull request: backend tests, frontend lint, type check, tests and build, and a Docker smoke test
@@ -53,6 +55,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A *Voices* tab for speaker identification: whether two clips are of the same person, the clips of a dataset with the most similar voices, and how well that works by gender, accent, emotion or clip length (`/voices/compare`, `/voices/search`, `/voices/accuracy`, and jobs of the kind `voices`). Voices of users' own recordings are only held in memory
 - `GET /datasets` lists the datasets, and `GET /jobs` the unfinished jobs of a session
 - Guides for users, installation, deployment, the architecture, and models and datasets in `docs/`, with a shorter README; forms for issues and pull requests, and `CITATION.cff`
+- The ECHO logo as the icon of the page, and in the preview of a link to it
 
 ### Changed
 - Whisper transcribes in English by default instead of detecting the language of each clip, so some transcripts differ from before; set `WHISPER_LANGUAGE` to empty for the old behaviour
@@ -108,7 +111,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Changing the plot while its embeddings were being computed could stop with "The job was cancelled in another window"
 - Passages of EdAcc that are marked as not to be scored are left out, and very long transcripts are shortened in the list of files
 
-## [1.0.0] - 2024-10-13
+## [1.0.0] - 2025-10-13
 
 ### Added
 - **Initial stable release of LIT for Voice** - A comprehensive Learning Interpretability Tool for Audio Models
