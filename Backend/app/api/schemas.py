@@ -1,6 +1,6 @@
 """
 What the API takes and returns. The TypeScript types of the interface are generated from this:
-see "Types of the API" in the README.
+see "Types of the API" in docs/ARCHITECTURE.md.
 """
 from typing import Annotated, Any, Literal, Optional, Union
 

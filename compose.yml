@@ -1,6 +1,6 @@
 # The whole application: docker compose up --build, then open http://localhost:8080
 # With an NVIDIA GPU: docker compose -f compose.yml -f compose.gpu.yml up --build
-# Settings are read from the environment or a .env file next to this one; see README.md.
+# Settings are read from the environment or a .env file next to this one; see docs/DEPLOYMENT.md.
 name: echo
 
 services:

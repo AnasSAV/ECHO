@@ -1,0 +1,16 @@
+cff-version: 1.2.0
+message: If you use ECHO in your research, please cite it as below.
+title: "ECHO: Explainable Computation for Hearing Outputs"
+abstract: An open-source interpretability tool for models of speech recognition, emotion recognition and speaker identification.
+type: software
+authors:
+  - family-names: Hussaindeen
+    given-names: Anas
+  - family-names: Ambepitiya
+    given-names: Chandupa
+  - family-names: Amarasinghe
+    given-names: Dewmike
+version: 1.0.0
+date-released: 2025-10-13
+license: MIT
+repository-code: https://github.com/AnasSAV/ECHO
