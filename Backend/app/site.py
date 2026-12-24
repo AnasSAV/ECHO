@@ -50,7 +50,8 @@ class Page(StaticFiles):
 
 class Site:
     def __init__(self, folder: Path = FRONTEND):
-        self.page = Page(directory=folder, html=True)
+        # Without a build, requests for the page fail and say so in the logs
+        self.page = Page(directory=folder, html=True, check_dir=False)
 
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http":

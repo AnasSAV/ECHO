@@ -11,7 +11,7 @@ from app.core.settings import settings
 from app.core.visitors import spend
 from app.core.work import model_lane
 from app.services import jobs, own_models, voices
-from app.services.model_loader_service import load_own_model
+from app.services.model_loader_service import give_back_gpu_memory, load_own_model
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -96,5 +96,6 @@ async def let_go_periodically() -> None:
         try:
             await let_go()
             voices.forget_old()
+            await asyncio.to_thread(give_back_gpu_memory)
         except Exception:
-            logger.exception("Could not look after the models and voices of users")
+            logger.exception("Could not look after the models, voices and memory")
