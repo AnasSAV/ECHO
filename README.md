@@ -117,7 +117,7 @@ flowchart LR
     end
     Routes --- Redis[("<b>Redis</b><br/>sessions")]
     Jobs --- SQLite[("<b>SQLite</b><br/>results, jobs")]
-    Models -. "weights" .- HF["Hugging Face"]
+    HF["<b>Hugging Face</b><br/>weights, on first use"] -.-> Models
 ```
 
 The [architecture notes](docs/ARCHITECTURE.md) cover how work is queued, how jobs survive a restart, and what is stored where.
