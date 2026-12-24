@@ -32,6 +32,21 @@ export const evenSample = <T>(items: T[]): T[] =>
   items.length <= SAMPLE_SIZE ? items
     : Array.from({ length: SAMPLE_SIZE }, (_, i) => items[Math.floor((i * items.length) / SAMPLE_SIZE)]);
 
+/**
+ * `size` items from all over the list, the same ones every time. Unlike with evenSample the steps
+ * between them vary, so that a dataset in a repeating order (emotion, sentence, …) is sampled fairly.
+ */
+export function variedSample<T>(items: T[], size: number): T[] {
+  if (items.length <= size) return items;
+  let state = 1;
+  const random = () => (state = (state * 48271) % 2147483647) / 2147483647;
+  return Array.from({ length: size }, (_, i) => {
+    const from = Math.floor((i * items.length) / size);
+    const to = Math.floor(((i + 1) * items.length) / size);
+    return items[from + Math.floor(random() * (to - from))];
+  });
+}
+
 const languageNames = new Intl.DisplayNames(["en"], { type: "language" });
 
 /** "Tamil" for "ta" */

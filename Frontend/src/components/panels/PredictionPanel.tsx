@@ -5,6 +5,7 @@ import { EmotionAttention } from "../visualization/EmotionAttention";
 import { SaliencyVisualization } from "../visualization/SaliencyVisualization";
 import { ComparePanel, type ModelPrediction } from "../analysis/ComparePanel";
 import { PerturbationTools } from "../analysis/PerturbationTools";
+import { LayersPanel } from "../analysis/LayersPanel";
 import { RobustnessPanel } from "../analysis/RobustnessPanel";
 import { ResultsPanel } from "../evaluation/ResultsPanel";
 import { WordStrip } from "../predictions/WordStrip";
@@ -24,6 +25,7 @@ const TABS = [
   { id: "robustness", label: "Robustness" },
   { id: "compare", label: "Compare" },
   { id: "results", label: "Results" },
+  { id: "layers", label: "Layers" },
 ];
 const DEFAULT_TAB = TABS[0].id;
 // Tabs about the words of the selected clip
@@ -119,6 +121,10 @@ export const PredictionPanel = ({
               selection={selection} model={model} dataset={dataset} rows={rows}
               prediction={prediction} evaluation={evaluation} onFileSelect={onDatasetFileSelect}
             />
+          </TabsContent>
+
+          <TabsContent value="layers" className="m-0 p-3">
+            <LayersPanel key={`${model} ${dataset}`} model={model} dataset={dataset} rows={rows} />
           </TabsContent>
 
           <TabsContent value="results" className="m-0 p-3">

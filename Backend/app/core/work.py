@@ -168,3 +168,5 @@ AUDIO_THREADS = max(1, min(4, (os.cpu_count() or 1) // 2))
 audio_lane = Lane("audio", AUDIO_THREADS)
 # Placing embeddings in 2D or 3D. One at a time: UMAP crashes when two threads run it
 plot_lane = Lane("plot")
+# Training the many small classifiers of layer_probe.py, which use several processors by themselves
+probe_lane = Lane("probe")

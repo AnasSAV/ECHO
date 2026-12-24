@@ -13,7 +13,7 @@ from .core.logging_config import configure_logging
 configure_logging()
 
 from .api.routes import session as session_routes, results as results_routes, inferences as inferences_routes, transcripts as transcripts_routes, emotions as emotions_routes, upload as upload_routes, health as health_routes
-from .api.routes import embeddings as embeddings_routes, audio_features as audio_features_routes, attention as attention_routes, evaluation as evaluation_routes, jobs as jobs_routes, own_models as own_models_routes
+from .api.routes import embeddings as embeddings_routes, audio_features as audio_features_routes, attention as attention_routes, evaluation as evaluation_routes, jobs as jobs_routes, own_models as own_models_routes, probe as probe_routes
 from .api.routes import datasets as datasets_routes, saliency as saliency_routes, perturbations as perturbations_routes, dataset_management as dataset_management_routes, debug as debug_routes
 
 from .services import jobs, own_models
@@ -70,7 +70,7 @@ app.add_middleware(
     expose_headers=["Content-Length", "Content-Range", "Accept-Ranges"],
 )
 # Outside of everything, as it cancels the whole handling of a request
-app.add_middleware(CancelOnDisconnect, prefixes=("/inferences/", "/saliency/", "/robustness", "/evaluation"))
+app.add_middleware(CancelOnDisconnect, prefixes=("/inferences/", "/saliency/", "/robustness", "/evaluation", "/probe"))
 
 
 app.include_router(session_routes.router, tags=["Session"])
@@ -83,6 +83,7 @@ app.include_router(embeddings_routes.router, tags=["Inferences"])
 app.include_router(audio_features_routes.router, tags=["Inferences"])
 app.include_router(attention_routes.router, tags=["Inferences"])
 app.include_router(evaluation_routes.router, tags=["Evaluation"])
+app.include_router(probe_routes.router, tags=["Evaluation"])
 app.include_router(jobs_routes.router, tags=["Jobs"])
 app.include_router(upload_routes.router, tags=["Upload"])
 app.include_router(dataset_management_routes.router, prefix="/upload", tags=["Dataset Management"])

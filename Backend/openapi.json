@@ -1611,6 +1611,7 @@
       "enum": [
        "predictions",
        "embeddings",
+       "layers",
        "audio-features"
       ],
       "type": "string"
@@ -1646,6 +1647,7 @@
       "enum": [
        "predictions",
        "embeddings",
+       "layers",
        "audio-features"
       ],
       "type": "string"
@@ -1721,6 +1723,26 @@
      "columns",
      "unlabelled",
      "unmatched_rows"
+    ],
+    "type": "object"
+   },
+   "LayerScore": {
+    "properties": {
+     "high": {
+      "type": "number"
+     },
+     "low": {
+      "description": "With high, the range that 95% of similar samples of speakers fall in",
+      "type": "number"
+     },
+     "score": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "score",
+     "low",
+     "high"
     ],
     "type": "object"
    },
@@ -1978,6 +2000,156 @@
     },
     "required": [
      "type"
+    ],
+    "type": "object"
+   },
+   "Probe": {
+    "properties": {
+     "dataset": {
+      "type": "string"
+     },
+     "files": {
+      "type": "integer"
+     },
+     "layer_count": {
+      "type": "integer"
+     },
+     "model": {
+      "type": "string"
+     },
+     "properties": {
+      "items": {
+       "$ref": "#/components/schemas/ProbedProperty"
+      },
+      "type": "array"
+     },
+     "speakers": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "model",
+     "dataset",
+     "files",
+     "speakers",
+     "layer_count",
+     "properties"
+    ],
+    "type": "object"
+   },
+   "ProbeRequest": {
+    "properties": {
+     "dataset": {
+      "type": "string"
+     },
+     "files": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 2000,
+      "minItems": 1,
+      "type": "array"
+     },
+     "model": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "model",
+     "dataset",
+     "files"
+    ],
+    "type": "object"
+   },
+   "ProbedProperty": {
+    "description": "`score` is the share of right answers, averaged over the values, or for numbers the share of\ntheir variance that is explained, which is negative if the guesses are worse than the average.",
+    "properties": {
+     "chance": {
+      "description": "Score that the best layer reaches with shuffled labels in 5% of cases",
+      "type": "number"
+     },
+     "files": {
+      "type": "integer"
+     },
+     "from_sound": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Score from length, loudness and pitch alone"
+     },
+     "guessing": {
+      "description": "Score of a guess",
+      "type": "number"
+     },
+     "layers": {
+      "description": "First what goes into layer 1, then what each layer gives out",
+      "items": {
+       "$ref": "#/components/schemas/LayerScore"
+      },
+      "type": "array"
+     },
+     "left_out": {
+      "description": "Values with too few clips or speakers",
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "name": {
+      "type": "string"
+     },
+     "new_speakers": {
+      "description": "Tested on speakers that the classifier hasn't heard",
+      "type": "boolean"
+     },
+     "speakers": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "values": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The values to choose between; null for a number"
+     }
+    },
+    "required": [
+     "name",
+     "values",
+     "left_out",
+     "files",
+     "speakers",
+     "new_speakers",
+     "guessing",
+     "chance",
+     "from_sound",
+     "layers"
     ],
     "type": "object"
    },
@@ -3813,6 +3985,38 @@
     "summary": "Apply Perturbations",
     "tags": [
      "Perturbations"
+    ]
+   }
+  },
+  "/probe": {
+   "post": {
+    "description": "How well emotion, speaker, clip length and other properties can be read from every layer.\nUses the files whose layers are known: a job of the kind `layers` computes them.",
+    "operationId": "probe_layers_probe_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ProbeRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Probe"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Probe Layers",
+    "tags": [
+     "Evaluation"
     ]
    }
   },
