@@ -32,6 +32,12 @@ async def test_api(visitor):
     assert "sid" in visitor.cookies
 
 
+async def test_without_https_visitors_are_sent_on(visitor):
+    answer = await visitor.get("/report?model=wavlm", headers={"X-Forwarded-Proto": "http"})
+    assert answer.status_code == 308 and answer.headers["location"] == "https://test/report?model=wavlm"
+    assert (await visitor.get("/", headers={"X-Forwarded-Proto": "https"})).status_code == 200
+
+
 @pytest.mark.parametrize("path", ["/../app/main.py", "/%2e%2e/%2e%2e/etc/passwd", "/assets/..%2f..%2fmain.py"])
 async def test_nothing_else_is_served(visitor, path):
     answer = await visitor.get(path)

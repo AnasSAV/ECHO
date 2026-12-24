@@ -171,9 +171,10 @@ class TestUploads:
 
 class TestJobs:
     @pytest.fixture(autouse=True)
-    async def none_left_over(self):
+    async def no_others(self):
+        # Each test has an event loop of its own, and jobs can only be stopped in theirs
+        jobs._jobs.clear()
         yield
-        # Each test has an event loop of its own, which its jobs can't outlive
         await jobs.shut_down()
 
     async def _start(self, client, files, who="203.0.113.1", kind="audio-features"):

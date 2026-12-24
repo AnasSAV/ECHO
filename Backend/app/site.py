@@ -8,8 +8,9 @@ The page is the finished build of the frontend (`npm run build`), and the API is
 import os
 from pathlib import Path
 
+from starlette.datastructures import URL
 from starlette.exceptions import HTTPException
-from starlette.responses import PlainTextResponse
+from starlette.responses import PlainTextResponse, RedirectResponse
 from starlette.staticfiles import StaticFiles
 
 from app.main import app as api
@@ -56,6 +57,9 @@ class Site:
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http":
             return await api(scope, receive, send)
+        if (b"x-forwarded-proto", b"http") in scope["headers"]:
+            # Someone left out the https, without which there is no session and no microphone
+            return await RedirectResponse(URL(scope=scope).replace(scheme="https"), 308)(scope, receive, send)
         path = scope["path"]
         if path == "/api" or path.startswith("/api/"):
             # As nginx does it: the API doesn't know about the prefix
