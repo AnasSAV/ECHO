@@ -119,8 +119,9 @@ flowchart LR
     Jobs --- SQLite[("<b>SQLite</b><br/>results, jobs")]
     HF["<b>Hugging Face</b><br/>weights, on first use"] -.-> Models
     %% Keeps the boxes clear of GitHub's zoom buttons
-    SQLite ~~~ Space["&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;"]
+    SQLite ~~~ Space[" "] ~~~ More[" "]
     style Space fill:none,stroke:none
+    style More fill:none,stroke:none
 ```
 
 The [architecture notes](docs/ARCHITECTURE.md) cover how work is queued, how jobs survive a restart, and what is stored where.
