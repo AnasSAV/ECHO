@@ -12,7 +12,7 @@ If you can't open the form, ask [the maintainer](https://github.com/AnasSAV) for
 
 ## Supported versions
 
-Fixes go to the `main` branch. Release 1.0.0 is older than many of them, so run `main` on anything other people can reach.
+The latest release gets security fixes, and they reach the `main` branch first. Release 1.0.0 has known problems that 2.0.0 fixes, so don't run it anywhere other people can reach.
 
 ## What's in scope
 
