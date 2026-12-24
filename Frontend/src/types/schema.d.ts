@@ -1126,6 +1126,8 @@ export interface components {
             dataset: string;
             dataset_in_training: boolean;
             files: components["schemas"]["EmotionResult"][];
+            /** @description Results by gender, accent, speaker, ..., as far as the dataset has them */
+            grouped: components["schemas"]["GroupedResults"][];
             /** @description Files that have a reference to compare with */
             labelled_files: number;
             model: string;
@@ -1230,6 +1232,31 @@ export interface components {
                 [key: string]: number;
             };
             filename: string;
+        };
+        GroupedResults: {
+            /** @description Column of the dataset that the files are split by */
+            column: string;
+            /** @description Of all groups together */
+            error_rate: number;
+            groups: components["schemas"]["GroupResult"][];
+            /** @description Group of each entry of `files`; -1 if the dataset doesn't give it */
+            members: number[];
+        };
+        GroupResult: {
+            /** @description Word error rate with at most as many errors as words per file, or share of wrong emotions */
+            error_rate: number;
+            files: number;
+            high: number | null;
+            /** @description Range that holds the rate for more people like these with 95% confidence; null for a single speaker */
+            low: number | null;
+            name: string;
+            /** @description Null if the dataset doesn't name them, or the groups are the speakers */
+            speakers: number | null;
+            /**
+             * @description Compared with all other files
+             * @enum {string}
+             */
+            verdict: "worse" | "better" | "unclear" | "too_few";
         };
         HeadRequest: {
             dataset?: string | null;
@@ -1423,6 +1450,8 @@ export interface components {
             dataset: string;
             dataset_in_training: boolean;
             files: components["schemas"]["TranscriptResult"][];
+            /** @description Results by gender, accent, speaker, ..., as far as the dataset has them */
+            grouped: components["schemas"]["GroupedResults"][];
             /** @description Files that have a reference to compare with */
             labelled_files: number;
             model: string;

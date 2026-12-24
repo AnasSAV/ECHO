@@ -159,7 +159,9 @@ def librispeech(path: Path) -> Iterator[Clip]:
 def edacc(*paths: Path) -> Iterator[Clip]:
     for path in paths:
         for row in _parquet_rows(path):
-            # What isn't speech is marked <LAUGH>, <OVERLAP>, ...
+            # Passages that can't be scored, and sounds other than speech (<LAUGH>, <OVERLAP>, ...)
+            if row["text"].strip().upper() == "IGNORE_TIME_SEGMENT_IN_SCORING":
+                continue
             text = " ".join(re.sub(r"<[^>]*>", " ", row["text"]).split())
             if text and soundfile.info(io.BytesIO(row["audio"]["bytes"])).duration <= MAX_SECONDS:
                 yield f"{Path(row['audio']['path']).stem}.flac", _flac(row["audio"]["bytes"]), {

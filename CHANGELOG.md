@@ -45,6 +45,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - 24 complete datasets with about 63,000 clips in 11 languages can be downloaded with `scripts/get_datasets.py`: 15 of emotional speech and 9 for speech recognition. The dataset menu lists those that are there, with their language, size and licence
 - WavLM as an emotion model, with a classifier trained on nine datasets in seven languages (`scripts/train_emotion_model.py`)
 - On datasets with more than 300 files, a random sample can be predicted instead of everything, and the embedding plot starts with 300 files spread over the dataset
+- Results by group: error rates by speaker, gender, accent, age, clip length or any other column of a dataset, with 95% ranges that take speakers into account; also in the report and as CSV. `/evaluation` returns them under `grouped`
+- The results say when a few files in which the model repeats itself make up much of the word error rate
 - `GET /datasets` lists the datasets, and `GET /jobs` the unfinished jobs of a session
 
 ### Changed
@@ -95,6 +97,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Words in Tamil, Hindi and Bengali were broken into letters when transcripts were compared
 - An ellipsis in an English transcript counted as a wrong word
 - After a reload, the page shows a job that is still running
+- Changing the plot while its embeddings were being computed could stop with "The job was cancelled in another window"
+- Passages of EdAcc that are marked as not to be scored are left out, and very long transcripts are shortened in the list of files
 
 ## [1.0.0] - 2024-10-13
 

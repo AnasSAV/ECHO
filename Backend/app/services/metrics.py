@@ -100,6 +100,13 @@ def align_transcript(predicted: str, reference: str, language: Optional[str] = N
 
 def word_errors(predicted: str, reference: str, language: Optional[str] = None) -> Optional[dict]:
     """Wrong, missing and extra words and what they add up to; None if the reference has no words."""
+    errors = _word_errors(predicted, reference, settings.WHISPER_LANGUAGE if language is None else language)
+    return errors and dict(errors)
+
+
+# Results of a dataset are asked for again and again while its files are predicted
+@lru_cache(maxsize=50_000)
+def _word_errors(predicted: str, reference: str, language: str) -> Optional[dict]:
     p, r = normalise(predicted, language), normalise(reference, language)
     if not r:
         return None

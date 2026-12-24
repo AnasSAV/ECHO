@@ -9,8 +9,9 @@ from app.api.schemas import EmotionScores, Evaluation, Robustness, RobustnessReq
 from app.core.work import model_lane
 from app.services import results
 from app.services.dataset_catalog import DATASETS
-from app.services.dataset_service import resolve_file
+from app.services.dataset_service import load_metadata, resolve_file
 from app.services.evaluation import evaluate
+from app.services.groups import group_results
 from app.services.ground_truth import ground_truth, ground_truths
 from app.services.model_registry import TRANSCRIPTION
 from app.services.predictions import prediction_key
@@ -42,7 +43,9 @@ async def evaluate_dataset(http_request: Request, model: str, dataset: str):
                 logger.warning("Listed in the dataset but missing: %s", name)
         known = dict(zip(keys, results.get_many(model, list(keys.values()))))
         language = DATASETS[dataset].language if dataset in DATASETS else None
-        return evaluate(spec.task == TRANSCRIPTION, known, truths, language)
+        result = evaluate(spec.task == TRANSCRIPTION, known, truths, language)
+        rows = load_metadata(dataset, session_id)
+        return {**result, "grouped": group_results(spec.task == TRANSCRIPTION, result["files"], rows)}
 
     result = await asyncio.to_thread(score)
     fields = (TranscriptScores if spec.task == TRANSCRIPTION else EmotionScores).model_fields

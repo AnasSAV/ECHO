@@ -12,6 +12,15 @@ interface FileResultsProps {
   limit?: number;
 }
 
+const LONGEST = 300;
+
+/** A model that repeats itself can write thousands of words */
+const Shortened = ({ text }: { text: string }) => {
+  const cut = text.length > LONGEST ? text.lastIndexOf(" ", LONGEST) : -1;
+  if (cut <= 0) return <>{text}</>;
+  return <>{text.slice(0, cut)} <i className="text-muted-foreground">… and {text.slice(cut).trim().split(/\s+/).length} more words</i></>;
+};
+
 /** Files in the order given, with what the model got wrong. */
 export const FileResults = ({ task, files, onSelect, selected, limit = 15 }: FileResultsProps) => {
   const [shown, setShown] = useState(limit);
@@ -49,7 +58,7 @@ export const FileResults = ({ task, files, onSelect, selected, limit = 15 }: Fil
                 <>
                   <td className="pr-3 py-1 text-right tabular-nums">{percent(file.word_error_rate, 0)}</td>
                   <td className="pr-3 py-1">{file.reference}</td>
-                  <td className="py-1">{file.predicted.trim() || <i className="text-muted-foreground">nothing</i>}</td>
+                  <td className="py-1">{file.predicted.trim() ? <Shortened text={file.predicted.trim()} /> : <i className="text-muted-foreground">nothing</i>}</td>
                 </>
               ) : (
                 <>

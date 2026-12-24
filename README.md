@@ -38,6 +38,7 @@ ECHO extends the interpretability paradigm to audio models, providing researcher
 * **Saliency Mapping**: Identify the audio a transcript, a single word or an emotion depends on, with gradients, Grad-CAM, Integrated Gradients, GradientSHAP or LIME
 * **Explanation Check**: Silence what an explanation calls important and see whether the prediction really depends on it
 * **Dataset Results**: Word error rate or accuracy, confusion matrix and the worst files first, also as a CSV file or a PDF report
+* **Results by Group**: Whether a model does worse for some speakers, accents, ages or clip lengths, and whether the difference is larger than chance
 * **Model Comparison**: Two models side by side, on one file and on a whole dataset
 * **Perturbation Tools**: Add noise, mask time or frequencies, and change pitch or speed
 * **Robustness Curves**: Follow the prediction as noise, pitch or speed changes step by step
@@ -200,7 +201,7 @@ They appear in the dataset menu when the page is reloaded, and a complete datase
 | --- | --- | --- | --- | --- | --- |
 | `librispeech` | [LibriSpeech](https://www.openslr.org/12): audiobooks, clear recordings | English | 2,620 | 350 MB | CC BY 4.0 |
 | `librispeech-other` | [LibriSpeech (difficult)](https://www.openslr.org/12): audiobooks that are harder to understand | English | 2,939 | 333 MB | CC BY 4.0 |
-| `edacc` | [EdAcc](https://groups.inf.ed.ac.uk/edacc/): real conversations in English with 24 accents | English | 8,785 | 3616 MB | CC BY-SA 4.0 |
+| `edacc` | [EdAcc](https://groups.inf.ed.ac.uk/edacc/): real conversations in English with 24 accents | English | 8,756 | 3616 MB | CC BY-SA 4.0 |
 | `fleurs-ta` | [FLEURS Tamil](https://huggingface.co/datasets/google/fleurs): sentences from Wikipedia, read in Tamil | Tamil | 591 | 407 MB | CC BY 4.0 |
 | `fleurs-hi` | [FLEURS Hindi](https://huggingface.co/datasets/google/fleurs): sentences from Wikipedia, read in Hindi | Hindi | 418 | 250 MB | CC BY 4.0 |
 | `fleurs-ar` | [FLEURS Arabic](https://huggingface.co/datasets/google/fleurs): sentences from Wikipedia, read in Arabic | Arabic | 428 | 244 MB | CC BY 4.0 |
@@ -349,18 +350,29 @@ ECHO/
    - Generate saliency maps to highlight important audio regions
    - Click a word of the transcript to hear it and to see what it is based on
 4. **Apply Perturbations**: Change a file yourself under *Perturbation*, or follow a whole curve under *Robustness*
-5. **Analyze Results**: *Results* scores the model on the dataset, and *Compare* puts a second model next to it. **Report (PDF)** opens a page to print or save as a PDF
+5. **Analyze Results**: *Results* scores the model on the dataset, as a whole and by group, and *Compare* puts a second model next to it. **Report (PDF)** opens a page to print or save as a PDF
 6. **Keep or share it**: *Views* has a link to what is on screen and saves views in your browser. Links can't include your own uploads and datasets, which belong to your browser session
 
 ### Labels for your own datasets
 
-Under *Manage Datasets*, add a CSV file (up to 5 MB) to a dataset to have predictions scored against it. It needs a header with `filename` and at least one of `text` (what is said) and `emotion`; other columns can be used to colour the plot:
+Under *Manage Datasets*, add a CSV file (up to 5 MB) to a dataset to have predictions scored against it. It needs a header with `filename` and at least one of `text` (what is said) and `emotion`; other columns, such as `speaker`, `gender` or `accent`, can colour the plot and split the results into groups:
 
 ```csv
 filename,text,emotion,speaker
 clip1.wav,It's eleven o'clock,angry,anna
 clip2.wav,I'm on my way to the meeting,neutral,ben
 ```
+
+### Results by group
+
+*Results* can be split by any column of the dataset that puts its files into a few groups, and by clip length. Numbers such as ages are put into ranges.
+
+- The line around each value is its 95% range: where the value would probably be with more speakers and files like these.
+- A group is called better or worse only if it differs from all other files by more than chance explains. The more groups a split has, the larger the difference has to be, so that comparing many groups doesn't turn up differences by accident
+- Clips of the same speaker resemble each other, so the ranges depend on the number of speakers rather than clips, if the dataset has a `speaker` column. Without one, each file counts as its own speaker and the ranges can be too narrow
+- For transcripts, a file counts at most as many errors as it has words. Otherwise the few files in which a model repeats itself would decide the result of their group
+
+A difference between groups doesn't say what causes it: speakers with one accent may also have worse microphones or shorter clips.
 
 ## Contributing
 

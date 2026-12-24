@@ -4,10 +4,11 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { datasetLabel } from "@/lib/datasets";
-import { exportEvaluation, type Evaluation } from "@/lib/evaluation";
+import { columnLabel, exportEvaluation, type EmotionResult, type Evaluation, type TranscriptResult } from "@/lib/evaluation";
 import { modelLabel } from "@/lib/models";
 import { EvaluationSummary } from "./EvaluationSummary";
 import { FileResults } from "./FileResults";
+import { GroupResults } from "./GroupResults";
 
 interface ResultsPanelProps {
   model: string;
@@ -23,6 +24,13 @@ export const ResultsPanel = ({ model, dataset, evaluation, error, onFileSelect, 
   const [chosenCell, setCell] = useState<{ reference: string; predicted: string; of: string } | null>(null);
   // A cell belongs to one confusion matrix
   const cell = chosenCell?.of === `${model} ${dataset}` ? chosenCell : null;
+  const [splitColumn, setSplitColumn] = useState<string | null>(null);
+  // By name: the order of the groups changes while predictions come in
+  const [chosenGroup, setGroup] = useState<{ column: string; name: string; of: string } | null>(null);
+  const groupSplit = chosenGroup?.of === `${model} ${dataset}` ? evaluation?.grouped.find(s => s.column === chosenGroup.column) : undefined;
+  const groupIndex = groupSplit ? groupSplit.groups.findIndex(g => g.name === chosenGroup?.name) : -1;
+  const group = groupSplit?.groups[groupIndex];
+  const showAll = () => { setCell(null); setGroup(null); };
 
   const message = (text: string) => (
     <Card><CardContent className="p-6 text-center text-xs text-muted-foreground">{text}</CardContent></Card>
@@ -36,9 +44,11 @@ export const ResultsPanel = ({ model, dataset, evaluation, error, onFileSelect, 
       : "This dataset has no emotion labels to compare with. For a dataset of your own, add them under Manage Datasets.");
   }
 
+  const all: (TranscriptResult | EmotionResult)[] = evaluation.files;
   const files = cell && evaluation.task === "emotion"
     ? evaluation.files.filter(f => f.reference === cell.reference && f.predicted === cell.predicted)
-    : evaluation.files;
+    : group ? all.filter((_, i) => groupSplit?.members[i] === groupIndex)
+    : all;
   const isComplete = evaluation.predicted_files >= evaluation.labelled_files;
 
   return (
@@ -70,23 +80,39 @@ export const ResultsPanel = ({ model, dataset, evaluation, error, onFileSelect, 
           )}
           {evaluation.files.length > 0 && (
             <EvaluationSummary evaluation={evaluation} cell={cell}
-              onCell={(reference, predicted) => setCell(
-                cell?.reference === reference && cell.predicted === predicted ? null : { reference, predicted, of: `${model} ${dataset}` })} />
+              onCell={(reference, predicted) => {
+                showAll();
+                if (cell?.reference !== reference || cell.predicted !== predicted) setCell({ reference, predicted, of: `${model} ${dataset}` });
+              }} />
           )}
         </CardContent>
       </Card>
+      {evaluation.grouped.length > 0 && (
+        <Card>
+          <CardHeader className="pb-2"><CardTitle className="text-sm">Results by group</CardTitle></CardHeader>
+          <CardContent>
+            <GroupResults evaluation={evaluation} column={splitColumn} onColumn={column => { setSplitColumn(column); setGroup(null); }}
+              selected={group ? groupIndex : null}
+              onSelect={(column, index) => {
+                const name = evaluation.grouped.find(s => s.column === column)!.groups[index].name;
+                showAll();
+                if (group?.name !== name) setGroup({ column, name, of: `${model} ${dataset}` });
+              }} />
+          </CardContent>
+        </Card>
+      )}
       {evaluation.files.length > 0 && (
         <Card>
           <CardHeader className="pb-2">
             <div className="flex items-center justify-between">
               <CardTitle className="text-sm">
-                {cell ? `${cell.reference} predicted as ${cell.predicted}` : evaluation.task === "transcription" ? "Worst files first" : "Mistakes first, the most confident at the top"}
+                {cell ? `${cell.reference} predicted as ${cell.predicted}` : group ? `${columnLabel(groupSplit!.column)}: ${group.name}` : evaluation.task === "transcription" ? "Worst files first" : "Mistakes first, the most confident at the top"}
               </CardTitle>
-              {cell && <Button size="sm" variant="ghost" className="h-6 text-xs" onClick={() => setCell(null)}>Show all files</Button>}
+              {(cell || group) && <Button size="sm" variant="ghost" className="h-6 text-xs" onClick={showAll}>Show all files</Button>}
             </div>
           </CardHeader>
           <CardContent className="overflow-x-auto">
-            <FileResults key={`${model} ${dataset} ${cell?.reference} ${cell?.predicted}`} task={evaluation.task} files={files} onSelect={onFileSelect} selected={selectedFile} />
+            <FileResults key={`${model} ${dataset} ${cell?.reference} ${cell?.predicted} ${group?.name}`} task={evaluation.task} files={files} onSelect={onFileSelect} selected={selectedFile} />
           </CardContent>
         </Card>
       )}
