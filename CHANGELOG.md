@@ -50,6 +50,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Users can add a model of their own from Hugging Face, public or private. It is only held in memory, only its owner can use it, and it leaves the memory after an hour without use (`/models/own`; settings `OWN_MODELS_AT_ONCE`, `OWN_MODEL_MAX_MB` and `OWN_MODEL_IDLE_SECONDS`)
 - Emotion models based on HuBERT or Wav2Vec2 whose classifier averages over time first, a common variant
 - A *Layers* tab that shows what a model has learned: how well emotion, speaker, sentence, accent, clip length and other properties can be read from each of its layers, compared with chance and with what length, loudness and pitch alone give away (`/probe`, and jobs of the kind `layers`)
+- A *Voices* tab for speaker identification: whether two clips are of the same person, the clips of a dataset with the most similar voices, and how well that works by gender, accent, emotion or clip length (`/voices/compare`, `/voices/search`, `/voices/accuracy`, and jobs of the kind `voices`). Voices of users' own recordings are only held in memory
 - `GET /datasets` lists the datasets, and `GET /jobs` the unfinished jobs of a session
 
 ### Changed

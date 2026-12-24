@@ -317,6 +317,42 @@
     ],
     "type": "object"
    },
+   "ClipReference": {
+    "description": "A clip of a dataset (`dataset` and `dataset_file`), or an upload (`file_path`)",
+    "properties": {
+     "dataset": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "dataset_file": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "file_path": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "type": "object"
+   },
    "CommonFeature": {
     "properties": {
      "feature": {
@@ -1612,6 +1648,7 @@
        "predictions",
        "embeddings",
        "layers",
+       "voices",
        "audio-features"
       ],
       "type": "string"
@@ -1648,6 +1685,7 @@
        "predictions",
        "embeddings",
        "layers",
+       "voices",
        "audio-features"
       ],
       "type": "string"
@@ -3042,6 +3080,374 @@
      "sample_rate",
      "size",
      "prediction"
+    ],
+    "type": "object"
+   },
+   "VoiceAccuracy": {
+    "properties": {
+     "dataset": {
+      "type": "string"
+     },
+     "files": {
+      "type": "integer"
+     },
+     "grouped": {
+      "items": {
+       "$ref": "#/components/schemas/VoiceGroups"
+      },
+      "type": "array"
+     },
+     "nearest": {
+      "description": "How often the most alike other clip is of the same person",
+      "type": "number"
+     },
+     "overall": {
+      "$ref": "#/components/schemas/VoiceRates"
+     },
+     "scores": {
+      "$ref": "#/components/schemas/VoiceScores"
+     },
+     "speakers": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "dataset",
+     "files",
+     "speakers",
+     "overall",
+     "nearest",
+     "scores",
+     "grouped"
+    ],
+    "type": "object"
+   },
+   "VoiceAccuracyRequest": {
+    "properties": {
+     "dataset": {
+      "type": "string"
+     },
+     "files": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 2000,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "required": [
+     "dataset",
+     "files"
+    ],
+    "type": "object"
+   },
+   "VoiceComparison": {
+    "properties": {
+     "alike": {
+      "description": "How alike the voices are, from -1 to 1. About 0.1 for two people",
+      "type": "number"
+     },
+     "probability": {
+      "description": "That it is the same person, if both were equally likely beforehand",
+      "type": "number"
+     },
+     "seconds": {
+      "description": "Of speech in the two clips",
+      "items": {
+       "type": "number"
+      },
+      "type": "array"
+     },
+     "verdict": {
+      "description": "Unclear between 10% and 90%",
+      "enum": [
+       "same",
+       "different",
+       "unclear"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "alike",
+     "probability",
+     "verdict",
+     "seconds"
+    ],
+    "type": "object"
+   },
+   "VoiceComparisonRequest": {
+    "properties": {
+     "first": {
+      "$ref": "#/components/schemas/ClipReference"
+     },
+     "second": {
+      "$ref": "#/components/schemas/ClipReference"
+     }
+    },
+    "required": [
+     "first",
+     "second"
+    ],
+    "type": "object"
+   },
+   "VoiceGroup": {
+    "properties": {
+     "different": {
+      "$ref": "#/components/schemas/VoiceRate",
+      "description": "Share of pairs of different people that are told apart"
+     },
+     "name": {
+      "type": "string"
+     },
+     "right": {
+      "$ref": "#/components/schemas/VoiceRate",
+      "description": "Average of the two; guessing gives 0.5"
+     },
+     "same": {
+      "$ref": "#/components/schemas/VoiceRate",
+      "description": "Share of pairs of clips of the same person that are recognised as such"
+     },
+     "speakers": {
+      "description": "People with several clips",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "speakers",
+     "same",
+     "different",
+     "right",
+     "name"
+    ],
+    "type": "object"
+   },
+   "VoiceGroups": {
+    "properties": {
+     "across": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/VoiceRates"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The two clips are of different groups, for instance one calm and one angry"
+     },
+     "column": {
+      "type": "string"
+     },
+     "groups": {
+      "description": "Both clips are of the group",
+      "items": {
+       "$ref": "#/components/schemas/VoiceGroup"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "column",
+     "groups",
+     "across"
+    ],
+    "type": "object"
+   },
+   "VoiceMatch": {
+    "properties": {
+     "alike": {
+      "type": "number"
+     },
+     "filename": {
+      "type": "string"
+     },
+     "is_same": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Whether that is who speaks in the clip; null if the dataset doesn't say"
+     },
+     "probability": {
+      "type": "number"
+     },
+     "speaker": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "As the dataset names them"
+     }
+    },
+    "required": [
+     "filename",
+     "alike",
+     "probability",
+     "speaker",
+     "is_same"
+    ],
+    "type": "object"
+   },
+   "VoiceRate": {
+    "properties": {
+     "high": {
+      "type": "number"
+     },
+     "low": {
+      "description": "With high, the range that 95% of similar samples of people fall in",
+      "type": "number"
+     },
+     "value": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "value",
+     "low",
+     "high"
+    ],
+    "type": "object"
+   },
+   "VoiceRates": {
+    "properties": {
+     "different": {
+      "$ref": "#/components/schemas/VoiceRate",
+      "description": "Share of pairs of different people that are told apart"
+     },
+     "right": {
+      "$ref": "#/components/schemas/VoiceRate",
+      "description": "Average of the two; guessing gives 0.5"
+     },
+     "same": {
+      "$ref": "#/components/schemas/VoiceRate",
+      "description": "Share of pairs of clips of the same person that are recognised as such"
+     },
+     "speakers": {
+      "description": "People with several clips",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "speakers",
+     "same",
+     "different",
+     "right"
+    ],
+    "type": "object"
+   },
+   "VoiceScores": {
+    "properties": {
+     "different": {
+      "items": {
+       "type": "number"
+      },
+      "type": "array"
+     },
+     "edges": {
+      "items": {
+       "type": "number"
+      },
+      "type": "array"
+     },
+     "same": {
+      "description": "Share of the pairs of the same person between two edges",
+      "items": {
+       "type": "number"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "edges",
+     "same",
+     "different"
+    ],
+    "type": "object"
+   },
+   "VoiceSearch": {
+    "properties": {
+     "matches": {
+      "description": "The most alike first",
+      "items": {
+       "$ref": "#/components/schemas/VoiceMatch"
+      },
+      "type": "array"
+     },
+     "same_searched": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "How many of the searched clips are of the same person"
+     },
+     "searched": {
+      "type": "integer"
+     },
+     "seconds": {
+      "description": "Of speech in the clip",
+      "type": "number"
+     },
+     "speaker": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Who speaks in the clip, if the dataset says so"
+     }
+    },
+    "required": [
+     "searched",
+     "seconds",
+     "speaker",
+     "same_searched",
+     "matches"
+    ],
+    "type": "object"
+   },
+   "VoiceSearchRequest": {
+    "properties": {
+     "clip": {
+      "$ref": "#/components/schemas/ClipReference"
+     },
+     "count": {
+      "default": 20,
+      "maximum": 200.0,
+      "minimum": 1.0,
+      "type": "integer"
+     },
+     "dataset": {
+      "type": "string"
+     },
+     "files": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 20000,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "required": [
+     "clip",
+     "dataset",
+     "files"
     ],
     "type": "object"
    },
@@ -4778,6 +5184,102 @@
     "summary": "Delete Uploaded File",
     "tags": [
      "Upload"
+    ]
+   }
+  },
+  "/voices/accuracy": {
+   "post": {
+    "description": "How often people are told apart rightly, on a dataset that names its speakers. Needs the job `voices` first.",
+    "operationId": "voice_accuracy_voices_accuracy_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/VoiceAccuracyRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/VoiceAccuracy"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Voice Accuracy",
+    "tags": [
+     "Voices"
+    ]
+   }
+  },
+  "/voices/compare": {
+   "post": {
+    "description": "How likely two clips are of the same person.",
+    "operationId": "compare_voices_voices_compare_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/VoiceComparisonRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/VoiceComparison"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Compare Voices",
+    "tags": [
+     "Voices"
+    ]
+   }
+  },
+  "/voices/search": {
+   "post": {
+    "description": "The clips of a dataset whose voices are most like that of a clip. Looks through the files\nwhose voices are known: a job of the kind `voices` computes them.",
+    "operationId": "search_voices_voices_search_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/VoiceSearchRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/VoiceSearch"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Search Voices",
+    "tags": [
+     "Voices"
     ]
    }
   },

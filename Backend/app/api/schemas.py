@@ -86,7 +86,7 @@ class PerturbRequest(BaseModel):
 
 
 class JobRequest(BaseModel):
-    kind: Literal["predictions", "embeddings", "layers", "audio-features"]
+    kind: Literal["predictions", "embeddings", "layers", "voices", "audio-features"]
     model: str
     dataset: str
     files: list[str] = Field(min_length=1)
@@ -479,6 +479,92 @@ class Probe(BaseModel):
     properties: list[ProbedProperty]
 
 
+class ClipReference(BaseModel):
+    """A clip of a dataset (`dataset` and `dataset_file`), or an upload (`file_path`)"""
+    file_path: Optional[str] = None
+    dataset: Optional[str] = None
+    dataset_file: Optional[str] = None
+
+
+class VoiceComparisonRequest(BaseModel):
+    first: ClipReference
+    second: ClipReference
+
+
+class VoiceComparison(BaseModel):
+    alike: float = Field(description="How alike the voices are, from -1 to 1. About 0.1 for two people")
+    probability: float = Field(description="That it is the same person, if both were equally likely beforehand")
+    verdict: Literal["same", "different", "unclear"] = Field(description="Unclear between 10% and 90%")
+    seconds: list[float] = Field(description="Of speech in the two clips")
+
+
+class VoiceSearchRequest(BaseModel):
+    clip: ClipReference
+    dataset: str
+    files: list[str] = Field(min_length=1, max_length=20000)
+    count: int = Field(20, ge=1, le=200)
+
+
+class VoiceMatch(BaseModel):
+    filename: str
+    alike: float
+    probability: float
+    speaker: Optional[str] = Field(description="As the dataset names them")
+    is_same: Optional[bool] = Field(description="Whether that is who speaks in the clip; null if the dataset doesn't say")
+
+
+class VoiceSearch(BaseModel):
+    searched: int
+    seconds: float = Field(description="Of speech in the clip")
+    speaker: Optional[str] = Field(description="Who speaks in the clip, if the dataset says so")
+    same_searched: Optional[int] = Field(description="How many of the searched clips are of the same person")
+    matches: list[VoiceMatch] = Field(description="The most alike first")
+
+
+class VoiceAccuracyRequest(BaseModel):
+    dataset: str
+    files: list[str] = Field(min_length=1, max_length=2000)
+
+
+class VoiceRate(BaseModel):
+    value: float
+    low: float = Field(description="With high, the range that 95% of similar samples of people fall in")
+    high: float
+
+
+class VoiceRates(BaseModel):
+    speakers: int = Field(description="People with several clips")
+    same: VoiceRate = Field(description="Share of pairs of clips of the same person that are recognised as such")
+    different: VoiceRate = Field(description="Share of pairs of different people that are told apart")
+    right: VoiceRate = Field(description="Average of the two; guessing gives 0.5")
+
+
+class VoiceGroup(VoiceRates):
+    name: str
+
+
+class VoiceGroups(BaseModel):
+    column: str
+    groups: list[VoiceGroup] = Field(description="Both clips are of the group")
+    across: Optional[VoiceRates] = Field(description="The two clips are of different groups, for instance one calm and one angry")
+
+
+class VoiceScores(BaseModel):
+    edges: list[float]
+    same: list[float] = Field(description="Share of the pairs of the same person between two edges")
+    different: list[float]
+
+
+class VoiceAccuracy(BaseModel):
+    dataset: str
+    files: int
+    speakers: int
+    overall: VoiceRates
+    nearest: float = Field(description="How often the most alike other clip is of the same person")
+    scores: VoiceScores
+    grouped: list[VoiceGroups]
+
+
 class GroupResult(BaseModel):
     name: str
     files: int
@@ -662,7 +748,7 @@ class JobOutcome(BaseModel):
 
 class JobStatus(BaseModel):
     id: str
-    kind: Literal["predictions", "embeddings", "layers", "audio-features"]
+    kind: Literal["predictions", "embeddings", "layers", "voices", "audio-features"]
     model: str
     dataset: str
     state: Literal["running", "paused", "done", "cancelled"]

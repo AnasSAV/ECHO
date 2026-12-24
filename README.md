@@ -40,6 +40,7 @@ ECHO extends the interpretability paradigm to audio models, providing researcher
 * **Dataset Results**: Word error rate or accuracy, confusion matrix and the worst files first, also as a CSV file or a PDF report
 * **Results by Group**: Whether a model does worse for some speakers, accents, ages or clip lengths, and whether the difference is larger than chance
 * **What the Model Has Learned**: From which layers emotion, speaker, sentence, accent, loudness and more can be read
+* **Speaker Identification**: Whether two clips are of the same person, which clips have the same voice, and how reliable that is for different groups of people
 * **Model Comparison**: Two models side by side, on one file and on a whole dataset
 * **Perturbation Tools**: Add noise, mask time or frequencies, and change pitch or speed
 * **Robustness Curves**: Follow the prediction as noise, pitch or speed changes step by step
@@ -268,7 +269,7 @@ A model's id is its repository name without the owner, such as `whisper-small`. 
 
 **One line of work per model.** Each model computes one thing at a time, in a thread of its own, so the server keeps answering while models work. What someone waits for in front of the screen goes before work on whole datasets. Identical requests that come in together are computed once, and work nobody waits for any more is dropped before it starts.
 
-**Jobs.** Work on many files (predictions, embeddings, audio features or layers of a dataset) is a job of the backend. It goes on when the page is closed or reloaded, can be paused, and is picked up again after a restart:
+**Jobs.** Work on many files (predictions, embeddings, audio features, layers or voices of a dataset) is a job of the backend. It goes on when the page is closed or reloaded, can be paused, and is picked up again after a restart:
 
 | Request | Purpose |
 | --- | --- |
@@ -358,7 +359,8 @@ ECHO/
 4. **Apply Perturbations**: Change a file yourself under *Perturbation*, or follow a whole curve under *Robustness*
 5. **Analyze Results**: *Results* scores the model on the dataset, as a whole and by group, and *Compare* puts a second model next to it. **Report (PDF)** opens a page to print or save as a PDF
 6. **Look inside the model**: *Layers* shows what the model knows about a clip after each of its layers
-7. **Keep or share it**: *Views* has a link to what is on screen and saves views in your browser. Links can't include your own uploads and datasets, which belong to your browser session
+7. **Find out who speaks**: *Voices* compares the voices of two clips, and finds the clips of a dataset that sound like the selected one
+8. **Keep or share it**: *Views* has a link to what is on screen and saves views in your browser. Links can't include your own uploads and datasets, which belong to your browser session
 
 ### Labels for your own datasets
 
@@ -407,6 +409,27 @@ A difference between groups doesn't say what causes it: speakers with one accent
 
 That something can be read from a layer doesn't mean that the model uses it for its answer.
 
+### Speaker identification
+
+*Voices* uses a model of its own, whichever one is chosen in the menu: [ResNet293 by WeSpeaker](https://huggingface.co/Wespeaker/wespeaker-voxceleb-resnet293-LM), trained on 5,994 speakers. Of four models it confused the fewest voices on our datasets. It needs 130 MB of disk space and is downloaded on first use.
+
+- **Same person or not?** gives the chance that two clips are of the same person. Between 10% and 90% it doesn't decide. On datasets that weren't used to work out these percentages, it was right as often as it said: 98% of the time where it said 98%, 39% where it said 40%
+- **Find this voice** lists the clips of a dataset that sound most like the selected one. There is always a first place, also when the person isn't in the dataset
+- **How well this works** measures it on datasets with a `speaker` column, as a whole and for groups such as gender, accent or emotion
+
+What to expect, as the share of right answers to "same person or not?" (guessing gives 50%) for 600 clips each:
+
+| | Right |
+| --- | --- |
+| EdAcc, clips of more than 8.5 seconds | 98% |
+| CREMA-D, both clips calm | 98% |
+| CREMA-D, clips with different emotions | 87% |
+| EdAcc, clips of less than 1.5 seconds | 72% |
+
+Noise and different microphones make it harder as well. The answers are no proof of who someone is.
+
+**Privacy:** a voice identifies a person. What ECHO works out about the voices in your own recordings stays in the server's memory, is forgotten an hour after its last use, and is never written to disk. Compare only recordings of people who agree to it; in many countries the law requires that.
+
 ## Contributing
 
 We welcome contributions! Please read our [Contributing Guidelines](CONTRIBUTING.md) for more information.
@@ -427,6 +450,7 @@ For security-related issues, please refer to our [Security Policy](SECURITY.md).
 ## Acknowledgments
 
 - Inspired by Google's [Learning Interpretability Tool (LIT)](https://github.com/PAIR-code/lit)
+- Speaker identification uses the ResNet293 model of [WeSpeaker](https://github.com/wenet-e2e/wespeaker) (CC BY 4.0), trained on VoxCeleb2
 - Built with modern React ecosystem and TypeScript
 - Special thanks to the open-source community for the amazing tools and libraries
 

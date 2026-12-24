@@ -10,6 +10,7 @@ import { RobustnessPanel } from "../analysis/RobustnessPanel";
 import { ResultsPanel } from "../evaluation/ResultsPanel";
 import { WordStrip } from "../predictions/WordStrip";
 import { TimelinePanel } from "../timeline/TimelinePanel";
+import { VoicesPanel } from "../voices/VoicesPanel";
 import { DEFAULT_HEAD, type HeadChoice } from "@/lib/attention";
 import type { SpokenWord } from "@/types/api";
 import type { DatasetRow } from "@/lib/datasetRows";
@@ -26,6 +27,7 @@ const TABS = [
   { id: "compare", label: "Compare" },
   { id: "results", label: "Results" },
   { id: "layers", label: "Layers" },
+  { id: "voices", label: "Voices" },
 ];
 const DEFAULT_TAB = TABS[0].id;
 // Tabs about the words of the selected clip
@@ -125,6 +127,10 @@ export const PredictionPanel = ({
 
           <TabsContent value="layers" className="m-0 p-3">
             <LayersPanel key={`${model} ${dataset}`} model={model} dataset={dataset} rows={rows} />
+          </TabsContent>
+
+          <TabsContent value="voices" className="m-0 p-3">
+            <VoicesPanel selection={selection} model={model} dataset={dataset} rows={rows} onFileSelect={onDatasetFileSelect} />
           </TabsContent>
 
           <TabsContent value="results" className="m-0 p-3">

@@ -18,7 +18,7 @@ const STEPS: Step[] = [
   { target: "model", title: "1. Choose a model and a dataset", text: "Whisper models write down what is said. Emotion models name the speaker's emotion. Every panel follows this choice." },
   { target: "files", panel: "files", title: "2. Pick a file", text: "The model works through the dataset by itself, and you can pause it. Click a file to look at it, or add your own with Upload, Record, or by dropping it anywhere." },
   { target: "details", panel: "details", title: "3. Listen, and check the prediction", text: "The selected clip, its prediction, and the right answer where the dataset has one." },
-  { target: "analysis", panel: "analysis", title: "4. Find out why", text: "Timeline shows everything about the clip at once. The other tabs look closer: which sounds mattered, where the model looked, what noise does to it, how models compare, the results for the whole dataset, and what each layer of the model knows." },
+  { target: "analysis", panel: "analysis", title: "4. Find out why", text: "Timeline shows everything about the clip at once. The other tabs look closer: which sounds mattered, where the model looked, what noise does to it, how models compare, the results for the whole dataset, what each layer of the model knows, and who speaks." },
   { target: "embeddings", panel: "embeddings", title: "5. See the dataset from above", text: "Each point is a file; the model hears files that lie close together as alike. Draw a box around points to analyse them as a group." },
   { title: "Not sure what a chart means?", text: "Every chart has “How to read this” next to its title." },
 ];
