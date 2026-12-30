@@ -136,7 +136,7 @@ To talk about something in particular, attach it:
 
 Attachments stay for the next questions until you remove them.
 
-**How far to trust it:** the numbers in square brackets lead to the sources of an answer; click one to see the original. Every number in an answer is compared with the sources. If one is in none of them, the assistant has to correct itself, and if it stays, you are told. That finds numbers that were made up, but not a right number in the wrong place or a wrong explanation, so check what matters. What it reads off a picture is only approximate. Of 98 [questions with known answers](../Backend/scripts/check_assistant.py) it got 91 and 93 right in two runs. The mistakes were mostly wrong conclusions from right numbers, and guesses at causes.
+**How far to trust it:** the numbers in square brackets lead to the sources of an answer; click one to see the original. Every number in an answer is compared with the sources. If one is in none of them, the assistant has to correct itself, and if it stays, you are told. That finds numbers that were made up, but not a right number in the wrong place or a wrong explanation, so check what matters. What it reads off a picture is only approximate. Of 102 [questions with known answers](../Backend/scripts/check_assistant.py) it got 97 right. The mistakes were mostly wrong conclusions from right numbers, and guesses at causes.
 
 **Privacy:** the language model runs on the ECHO server. Questions, attachments and answers aren't sent to other companies, stored or logged. The conversation is gone when you close or reload the page.
 

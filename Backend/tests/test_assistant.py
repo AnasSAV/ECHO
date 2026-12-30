@@ -102,6 +102,7 @@ class TestConversation:
         assert events[-1] == {"type": "done", "unsupported": [], "from_picture": False, "cut_off": False}
         read = json.loads(last_message(model))
         assert read["accuracy"] == "75.0%" and "4 of 10" in read["caution"] and "trained" in read["caution_training"]
+        assert read["other_models_that_do_the_same_and_are_not_part_of_this"] == ["Wav2Vec2"]
         assert (read["files_right"], read["files_wrong"]) == (3, 1)
         assert read["average_confidence"] == "60.0%, 15.0 points below the accuracy: less sure than it could be"
         assert read["accuracy_of_always_guessing_the_most_common_emotion"] == "50.0%; the model is right 1.5 times as often"
@@ -170,6 +171,16 @@ class TestConversation:
         model.says("", look).says("75%.")
         events = await ask(client)
         assert len([e for e in events if e["type"] == "source"]) == 1 and "already" in model.asked[-1]["messages"][-1]["content"]
+
+    async def test_it_knows_what_it_looked_up_before(self, client, model):
+        """Asked whether it had looked at something, it would say yes otherwise"""
+        model.says("No.")
+        await client.post("/assistant/ask", json={"messages": [
+            {"role": "user", "text": "Which is best?"}, {"role": "assistant", "text": "Base [1].", "sources": ["Results of Whisper Base"]},
+            {"role": "user", "text": "And now?"}, {"role": "assistant", "text": "Still."}, {"role": "user", "text": "Did you look at Large?"}]})
+        said = next(m["content"] for m in model.asked[-1]["messages"][::-1] if m["role"] == "user")
+        assert "for “Which is best?”: Results of Whisper Base; for “And now?”: nothing" in said
+        assert "looked up only now. For your earlier answers you had looked up: Results of Whisper Base" in last_message(model)
 
     async def test_earlier_answers_lose_their_source_numbers(self, client, model):
         model.says("Yes.")
@@ -390,6 +401,24 @@ class TestTools:
         assert found["files_both_predicted"] == 50
         assert (found["WavLM"]["accuracy"], found["Wav2Vec2"]["accuracy"]) == ("50.0%", "90.0%")
         assert found["difference_in_percentage_points"] == "40.0" and found["verdict"].startswith("Wav2Vec2 is clearly better")
+
+    @pytest.mark.parametrize("trained, verdict", [(False, "Whisper Large v3 is clearly the best on 1 dataset (Speech)."), (True, "can't tell which one is best")])
+    async def test_the_best_of_all_models(self, monkeypatch, trained, verdict):
+        """On the 30 files that both have; the dataset with too few results is left out"""
+        async def evaluate(request, model, dataset):
+            count = {"whisper-base": 40, "whisper-large": 30}[model] if dataset == "speech" else 5
+            wrong = 2 if model == "whisper-base" else 0
+            files = [{"filename": f"{i}.wav", "words": 10, "word_error_rate": wrong / 10, "wrong_words": wrong + (i > 35) * 9, "missing_words": 0, "extra_words": i % 2}
+                     for i in range(count)]
+            return {"model": model, "dataset": dataset, "task": "transcription", "files": files, "dataset_in_training": trained}
+        monkeypatch.setattr(evaluation, "evaluate_dataset", evaluate)
+        monkeypatch.setattr(tools, "installed_datasets", lambda: [
+            {"id": "speech", "label": "Speech", "emotions": False}, {"id": "few", "label": "Few", "emotions": False}, {"id": "acted", "label": "Acted", "emotions": True}])
+        monkeypatch.setattr(tools, "load_metadata", lambda *_: [])
+        found = await tools.best_model(tools.Context(None), tools.ModelsOfAKind(kind="transcription"))
+        assert verdict in found["verdict"] and found["all_models_of_this_kind"] == ["Whisper Base", "Whisper Large v3"]
+        (row,) = found["results"]
+        assert (row["files"], row["Whisper Base"], row["Whisper Large v3"], row["clearly_best"]) == (30, "25.0%", "5.0%", "Whisper Large v3")
 
     async def test_models_of_different_kinds_are_not_compared(self):
         """That comes first: otherwise people would be told to let both work through the dataset"""

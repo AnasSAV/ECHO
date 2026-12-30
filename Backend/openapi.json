@@ -99,6 +99,16 @@
       ],
       "type": "string"
      },
+     "sources": {
+      "default": [],
+      "description": "Of an answer: titles of what was looked up for it",
+      "items": {
+       "maxLength": 300,
+       "type": "string"
+      },
+      "maxItems": 20,
+      "type": "array"
+     },
      "text": {
       "maxLength": 20000,
       "type": "string"

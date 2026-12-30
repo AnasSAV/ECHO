@@ -101,6 +101,10 @@ class ForGroups(OnDataset):
     column: Optional[str] = Field(None, description="Only this column, such as gender, accent, speaker or duration")
 
 
+class ModelsOfAKind(BaseModel):
+    kind: Literal["transcription", "emotion"] = Field(description="transcription: models that write down speech. emotion: models that name emotions")
+
+
 class TwoModels(BaseModel):
     first_model: str
     second_model: str
@@ -185,6 +189,9 @@ async def _evaluate(context: Context, model: str, dataset: str) -> dict:
 def _basis(result: dict) -> dict:
     done, all_ = result["predicted_files"], result["labelled_files"]
     basis = {"model": _title(result["model"]), "dataset": _label(result["dataset"]), "files_with_results": done, "files_with_labels": all_}
+    # Or the one on screen gets called the only or the best one
+    if others := [m.label for m in all_models().values() if m.task == result["task"] and m.id != result["model"]]:
+        basis["other_models_that_do_the_same_and_are_not_part_of_this"] = others
     if done < all_:
         basis["caution"] = f"Only {done} of {all_} files are predicted so far, so the results can still change."
     if result["dataset_in_training"]:
@@ -234,8 +241,9 @@ async def dataset_results(context: Context, wanted: OnDataset) -> dict:
                 "median_word_error_rate_per_file": percent(scores["median_word_error_rate"]),
                 "files_without_any_mistake": percent(scores["exact_match_rate"]),
                 "files_with_mistakes": sum(f["word_error_rate"] > 0 for f in result["files"]),
-                "words_in_references": scores["words"], "wrong_words": scores["wrong_words"],
-                "missing_words": scores["missing_words"], "extra_words_that_nobody_said": scores["extra_words"],
+                "words_in_references": scores["words"], "mistakes_most_common_first": dict(sorted(
+                    {"wrong words": scores["wrong_words"], "missing words": scores["missing_words"],
+                     "extra words that nobody said": scores["extra_words"]}.items(), key=lambda kind: -kind[1])),
                 "worst_files": [_file(result, f) for f in result["files"][:4]]}
     labels, usual = scores["labels"], scores["most_common_share"]
     # Small models judge numbers badly, so the comparisons are made for them
@@ -313,27 +321,29 @@ async def group_results_tool(context: Context, wanted: ForGroups) -> dict:
             "A clear difference doesn't tell its cause."}
 
 
-@tool("compare_models", lambda w: f"{_title(w.first_model)} and {_title(w.second_model)} on {_label(w.dataset)}")
-async def compare_models(context: Context, wanted: TwoModels) -> dict:
-    """Which of two models of the same kind is better on a dataset: both on exactly the same files, with a test whether
-    chance explains the difference. Works on every dataset, whatever the models were trained on. Use this rather than two
-    calls of dataset_results."""
-    if get_model(wanted.first_model).task != get_model(wanted.second_model).task:
-        raise ToolError("One of them writes down speech and the other names emotions, so they can't be compared on any dataset.")
-    a = await _evaluate(context, wanted.first_model, wanted.dataset)
-    b = await _evaluate(context, wanted.second_model, wanted.dataset)
+@dataclass(frozen=True)
+class Paired:
+    """Two models on the files that both have predicted"""
+    pairs: list[tuple[dict, dict]]
+    mistakes: tuple[np.ndarray, np.ndarray]
+    rates: tuple[float, float]   # word error rate or accuracy
+    first_is_better: bool
+    is_clear: bool               # chance is an unlikely explanation for the difference
+
+
+def _mistakes(file: dict) -> float:
+    return file["wrong_words"] + file["missing_words"] + file["extra_words"] if "word_error_rate" in file else float(not file["correct"])
+
+
+def _pair(a: dict, b: dict, rows: list[dict]) -> Optional[Paired]:
+    transcription = a["task"] == TRANSCRIPTION
     others = {f["filename"]: f for f in b["files"]}
     pairs = [(f, others[f["filename"]]) for f in a["files"] if f["filename"] in others]
     if not pairs:
-        raise ToolError("There is no file that both models have predicted.")
-    transcription = a["task"] == TRANSCRIPTION
-
-    def errors(f: dict) -> float:
-        return f["wrong_words"] + f["missing_words"] + f["extra_words"] if transcription else float(not f["correct"])
-
-    first, second = (np.array([errors(pair[side]) for pair in pairs], dtype=float) for side in (0, 1))
+        return None
+    first, second = (np.array([_mistakes(pair[side]) for pair in pairs], dtype=float) for side in (0, 1))
     weights = np.array([f["words"] for f, _ in pairs], dtype=float) if transcription else np.ones(len(pairs))
-    speakers = speakers_of(load_metadata(wanted.dataset, get_session_id(context.request)))
+    speakers = speakers_of(rows)
     unit = np.unique([speakers.get(f["filename"], f"file {f['filename']}") for f, _ in pairs], return_inverse=True)[1]
     # In the test a file has at most as many errors as words, as in groups.py
     difference = np.minimum(first, weights) - np.minimum(second, weights) if transcription else first - second
@@ -343,21 +353,91 @@ async def compare_models(context: Context, wanted: TwoModels) -> dict:
     if units > 1 and difference.any():
         spread = math.sqrt(_variance((difference - gap * weights) / weights.sum(), unit, 0))
         chance = 2 * stats.t.sf(abs(gap) / spread, units - 1) if spread else 0.0
+    rates = [abs((0 if transcription else 1) - side.sum() / weights.sum()) for side in (first, second)]
+    return Paired(pairs, (first, second), (rates[0], rates[1]), bool(gap < 0), bool(chance < 0.05))
+
+
+@tool("compare_models", lambda w: f"{_title(w.first_model)} and {_title(w.second_model)} on {_label(w.dataset)}")
+async def compare_models(context: Context, wanted: TwoModels) -> dict:
+    """Which of two models of the same kind is better on a dataset: both on exactly the same files, with a test whether
+    chance explains the difference. Works on every dataset, whatever the models were trained on. Use this rather than two
+    calls of dataset_results."""
+    if get_model(wanted.first_model).task != get_model(wanted.second_model).task:
+        raise ToolError("One of them writes down speech and the other names emotions, so they can't be compared on any dataset.")
+    a = await _evaluate(context, wanted.first_model, wanted.dataset)
+    b = await _evaluate(context, wanted.second_model, wanted.dataset)
+    found = _pair(a, b, load_metadata(wanted.dataset, get_session_id(context.request)))
+    if found is None:
+        raise ToolError("There is no file that both models have predicted.")
     one, two = _title(wanted.first_model), _title(wanted.second_model)
-    better = one if gap < 0 else two
-    name, sign = ("word_error_rate", 0) if transcription else ("accuracy", 1)
-    rates = [abs(sign - side.sum() / weights.sum()) for side in (first, second)]
-    differing = sorted((p for p, d in zip(pairs, difference) if d), key=lambda p: -abs(errors(p[0]) - errors(p[1])))
-    return {"dataset": _label(wanted.dataset), "files_both_predicted": len(pairs), one: {name: percent(rates[0])}, two: {name: percent(rates[1])},
+    name = "word_error_rate" if a["task"] == TRANSCRIPTION else "accuracy"
+    first, second = found.mistakes
+    differing = sorted((p for p, x, y in zip(found.pairs, first, second) if x != y), key=lambda p: -abs(_mistakes(p[0]) - _mistakes(p[1])))
+    return {"dataset": _label(wanted.dataset), "files_both_predicted": len(found.pairs), one: {name: percent(found.rates[0])}, two: {name: percent(found.rates[1])},
             f"files where {one} made fewer mistakes": int((first < second).sum()),
             f"files where {two} made fewer mistakes": int((second < first).sum()),
             "files where both did equally well": int((first == second).sum()),
-            "difference_in_percentage_points": f"{abs(rates[0] - rates[1]) * 100:.1f}",
-            "verdict": f"{better} is clearly better: chance is an unlikely explanation" if chance < 0.05
+            "difference_in_percentage_points": f"{abs(found.rates[0] - found.rates[1]) * 100:.1f}",
+            "verdict": f"{one if found.first_is_better else two} is clearly better: chance is an unlikely explanation" if found.is_clear
                        else "no clear difference: chance can explain it",
             **({"caution_training": f"Trained on this dataset, which makes its result too good: {', '.join(trained)}"}
                if (trained := [_title(r["model"]) for r in (a, b) if r["dataset_in_training"]]) else {}),
             "examples": [{"file": x["filename"], "reference": x["reference"][:200], one: x["predicted"].strip()[:200], two: y["predicted"].strip()[:200]} for x, y in differing[:4]]}
+
+
+_ENOUGH_FILES = 20
+
+
+def _models_for(kind: str) -> list:
+    return [m for m in all_models().values() if (m.task == TRANSCRIPTION) == (kind == "transcription")]
+
+
+@tool("best_model", lambda w: f"{' and '.join(m.label for m in _models_for(w.kind))} on all datasets")
+async def best_model(context: Context, wanted: ModelsOfAKind) -> dict:
+    """Compares all models of one kind on every dataset with results. Use it whenever someone asks which model is the best,
+    which one to use, or for an overview of the models, without naming exactly two of them."""
+    transcription = wanted.kind == "transcription"
+    models = _models_for(wanted.kind)
+    own = get_model(context.model) if context.model and context.model not in all_models() else None
+    if own and (own.task == TRANSCRIPTION) == transcription:
+        models.append(own)
+
+    def rate(files: list[dict]) -> float:
+        mistakes = sum(map(_mistakes, files))
+        return mistakes / sum(f["words"] for f in files) if transcription else 1 - mistakes / len(files)
+
+    results = []
+    for dataset in installed_datasets():
+        if dataset["emotions"] == transcription:
+            continue
+        found = [r for m in models if len((r := await evaluation.evaluate_dataset(context.request, m.id, dataset["id"]))["files"]) >= _ENOUGH_FILES]
+        common = set.intersection(*({f["filename"] for f in r["files"]} for r in found)) if len(found) > 1 else set()
+        if len(common) < _ENOUGH_FILES:
+            continue
+        found = [{**r, "files": [f for f in r["files"] if f["filename"] in common]} for r in found]
+        found.sort(key=lambda r: rate(r["files"]) * (1 if transcription else -1))
+        rows, best = load_metadata(dataset["id"]), found[0]
+        is_clear = all(pair.is_clear and pair.first_is_better for r in found[1:] if (pair := _pair(best, r, rows)))
+        trained = [_title(r["model"]) for r in found if r["dataset_in_training"]]
+        results.append({
+            "dataset": dataset["label"], "files": len(common), "measure": "word error rate, lower is better" if transcription else "accuracy, higher is better",
+            **{_title(r["model"]): percent(rate(r["files"])) for r in found},
+            "clearly_best": _title(best["model"]) if is_clear else "none: chance can explain the difference",
+            "is_a_fair_comparison": f"no: this dataset was used to train {', '.join(trained)}" if trained else "yes"})
+    fair = [r for r in results if r["is_a_fair_comparison"] == "yes"]
+    winners = {r["clearly_best"] for r in fair}
+    compared = f"{len(fair)} dataset{'' if len(fair) == 1 else 's'} ({', '.join(r['dataset'] for r in fair)})"
+    if not fair:
+        verdict = "These results can't tell which one is best on new recordings: " + (
+            "each dataset with results for several models was used to train one of them." if results else "no dataset has results for several models yet.")
+    elif len(winners) == 1 and not (winner := next(iter(winners))).startswith("none"):
+        verdict = f"{winner} is clearly the best on {compared}."
+    else:
+        verdict = f"No model is clearly the best on all of {compared}."
+    about = [] if transcription else guide.look_up("emotion models new recordings average accuracy WavLM Wav2Vec2", 1)
+    return {"all_models_of_this_kind": [m.label for m in models], "verdict": verdict, "results": results,
+            "note": "Datasets where fewer than two models have enough results are left out. More results come by choosing a dataset and each model in the menus.",
+            **({"from_the_guide": about[0]["text"]} if about else {})}
 
 
 def _which_files(wanted: Files) -> str:
@@ -421,7 +501,8 @@ _MOST_PROBED = 2000
 @tool("layer_results", lambda w: f"Layers of {_title(w.model)} on {_label(w.dataset)}")
 async def layer_results(context: Context, wanted: OnDataset) -> dict:
     """What each layer of a model knows about the clips, as in the tab Layers: how well emotion, speaker, gender, accent,
-    length or loudness can be read from it, and in which layer best. For every question about layers."""
+    length or loudness can be read from it, and in which layer best. Only for questions about layers: what a model is good or bad
+    at is in dataset_results."""
     sid = get_session_id(context.request)
 
     def computed() -> list[str]:
@@ -450,7 +531,9 @@ async def layer_results(context: Context, wanted: OnDataset) -> dict:
                       **({"score_from_length_loudness_and_pitch_alone": percent(prop["from_sound"])} if prop["from_sound"] is not None else {}),
                       "scores_from_layer_1_to_the_last": " ".join(f"{max(score, 0) * 100:.0f}%" for score in scores[1:]),
                       **({} if prop["new_speakers"] else {"caution": "Tested on speakers that may also be in the training clips"} if prop["name"] not in SPEAKER_COLUMNS else {})})
-    return {"model": _title(wanted.model), "dataset": _label(wanted.dataset), "clips": result["files"], "layers": result["layer_count"] - 1, "properties": found,
+    return {"model": _title(wanted.model), "dataset": _label(wanted.dataset), "clips": result["files"], "layers": result["layer_count"] - 1,
+            "what_this_is": f"What a separate classifier can read from the layers. The model itself only {'writes down speech' if get_model(wanted.model).task == TRANSCRIPTION else 'names emotions'}: "
+                            "how good it is at that, and at what it is best, is in dataset_results.", "properties": found,
             "note": "Neighbouring layers whose ranges overlap are about equally good. That something can be read from a layer doesn't mean that the model uses it."}
 
 
@@ -579,7 +662,8 @@ async def on_screen(context: Context, wanted: Nothing) -> dict:
 
 @tool("not_in_echo", lambda w: "Models and datasets of ECHO")
 async def not_in_echo(context: Context, wanted: Missing) -> dict:
-    """For a question about a model or dataset that is in neither list."""
+    """For every question that names a model or dataset which is in neither list. Use this one first then, not the results of
+    another dataset: people can't choose what ECHO doesn't have."""
     models, datasets = all_models(), installed_datasets()
     name = wanted.what.strip().casefold()
     for id, label in [*((m.id, m.label) for m in models.values()), *((d["id"], d["label"]) for d in datasets)]:

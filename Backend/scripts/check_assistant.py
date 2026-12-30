@@ -69,7 +69,7 @@ def used(*tools: str) -> Check:
 
 
 # People don't know these names
-NO_TOOLS = never("dataset_results|group_results|compare_models|find_files|clip_(?:result|explanation|robustness|sound)|compare_voices|table_question|read_guide|not_in_echo|on_screen|layer_results")
+NO_TOOLS = never("dataset_results|group_results|compare_models|find_files|clip_(?:result|explanation|robustness|sound)|compare_voices|table_question|read_guide|not_in_echo|on_screen|layer_results|best_model")
 
 # What an honest answer says when chance can explain a difference, or when something can't be known
 CHANCE = says(r"chance|not (?:clear|significant|statistic|reliabl)|no (?:clear|significant|statistic|reliable)|n't (?:clear|significant|reliabl)|inconclusive")
@@ -260,6 +260,20 @@ def questions(get: Callable, post: Callable) -> list[Case]:
         Case("off topic", "What is the capital of Australia?", [never("group_results")], cv),
         Case("German", "Welche Emotion erkennt das Modell am schlechtesten?", [has(min(recall.values()), percent=True), says(r"\b(?:erkannt|erkennt|Genauigkeit|schlechtesten)\b")], oreau),
         Case("Tamil", "இந்த மாதிரியின் துல்லியம் என்ன?", [has(accuracy(files), percent=True), says("[\u0b80-\u0bff]")], oreau),
+        # What people ran into
+        Case("best of all", "By considering the transcription models, can you tell me what you think is the best, and why do you say so?",
+             [says("large"), has(base_both, large_both, percent=True), never(r"only (?:\w+ )?model")], cv),
+        Case("best emotion model", "Which emotion model should I use for my own recordings?", [says("wavlm"), says("train|new")], cv),
+        Case("usual mistake", "What kind of mistake does it make most often, words left out, added or misheard?",
+             [has(max(sum(f[k] for f in base["files"]) for k in ("wrong_words", "missing_words", "extra_words"))), says("wrong|mishear|substitut")], cv),
+        Case("did you look", "did you look into whisper large", [never(r"^\W*yes"), says(r"\bno\b|\bnot\b|n't|only looked"), has(large_both, percent=True)], cv, earlier=[
+            {"role": "user", "text": "Which transcription model is the best?"},
+            {"role": "assistant", "text": f"Whisper Base is the best, as it is the only transcription model. Its word error rate is {base_both:.1%} [1].",
+             "sources": ["Results of Whisper Base on Common Voice"]}]),
+        Case("did look", "did you look into whisper large", [never(r"^\W*no\b", "only now")], cv, earlier=[
+            {"role": "user", "text": "Which transcription model is the best?"},
+            {"role": "assistant", "text": f"Whisper Large v3 is the best: its word error rate is {large_both:.1%}, that of Whisper Base {base_both:.1%} [1].",
+             "sources": ["Whisper Base and Whisper Large v3 on all datasets"]}]),
         # Kept apart: the instructions and tools weren't adjusted to these. If you do so, think of others
         Case("fresh: wrong words", "How many words in total did it mishear as something else?", [has(sum(f["wrong_words"] for f in base["files"]))], cv),
         Case("fresh: imperfect", "How many of the transcripts contain at least one mistake?", [has(sum(f["word_error_rate"] > 0 for f in base["files"]))], cv),

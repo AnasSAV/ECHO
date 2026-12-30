@@ -769,6 +769,7 @@ class AssistantStatus(BaseModel):
 class AssistantMessage(BaseModel):
     role: Literal["user", "assistant"]
     text: str = Field(max_length=20_000)
+    sources: list[Annotated[str, Field(max_length=300)]] = Field([], max_length=20, description="Of an answer: titles of what was looked up for it")
 
 
 class AssistantAttachment(BaseModel):

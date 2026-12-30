@@ -109,9 +109,10 @@ export const AssistantProvider = ({ view, children }: { view: AssistantView; chi
     }]);
     try {
       const earlier = exchanges.filter(e => e.state === "done").slice(-EARLIER)
-        .flatMap(e => [{ role: "user" as const, text: e.question }, { role: "assistant" as const, text: e.answer.slice(0, 20_000) }]);
+        .flatMap(e => [{ role: "user" as const, text: e.question, sources: [] },
+          { role: "assistant" as const, text: e.answer.slice(0, 20_000), sources: e.sources.slice(0, 20).map(s => s.title.slice(0, 300)) }]);
       const events = askAssistant({
-        messages: [...earlier, { role: "user", text: question }], view,
+        messages: [...earlier, { role: "user", text: question, sources: [] }], view,
         attachments: attached.current.map(({ id: _, ...attachment }) => attachment),
       }, signal);
       let isFinished = false;

@@ -1075,6 +1075,11 @@ export interface components {
         AssistantMessage: {
             /** @enum {string} */
             role: "user" | "assistant";
+            /**
+             * @description Of an answer: titles of what was looked up for it
+             * @default []
+             */
+            sources?: string[];
             text: string;
         };
         AssistantQuestion: {
