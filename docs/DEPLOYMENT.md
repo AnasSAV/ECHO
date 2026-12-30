@@ -11,6 +11,7 @@ How to run ECHO for more people than yourself.
 - [What a server needs](#what-a-server-needs)
 - [Settings](#settings)
 - [Limits for a public server](#limits-for-a-public-server)
+- [The assistant](#the-assistant)
 - [More models](#more-models)
 - [Frontend and backend on different sites](#frontend-and-backend-on-different-sites)
 
@@ -116,6 +117,11 @@ The backend reads these environment variables. With Docker Compose, `COOKIE_SECU
 | `ALLOWED_ORIGINS` | local dev origins | Origins allowed to call the API from another site, comma-separated |
 | `COOKIE_SECURE` / `COOKIE_SAMESITE` / `COOKIE_DOMAIN` | `false` / `lax` / unset | Session cookie attributes |
 | `LOG_LEVEL` | `INFO` | Detail of the backend's logs |
+| `ASSISTANT_URL` | empty | Address of the language model behind [the assistant](#the-assistant); without it there is none |
+| `ASSISTANT_NAME` | `Qwen3.5 9B` | What the page calls that model |
+| `ASSISTANT_THINKS` | `false` | Lets it think before it answers, which takes several times as long |
+| `ASSISTANT_SECONDS` / `ASSISTANT_WAITING` | `240` / `8` | Longest time for an answer / questions being answered or waiting, above which more are refused |
+| `GUIDE_DIR` | `docs` of the repository | Where the assistant finds this documentation |
 
 ## Limits for a public server
 
@@ -130,6 +136,7 @@ All of these are off by default. [`deploy/echo.env.example`](../deploy/echo.env.
 | `VISITOR_JOBS_AT_ONCE` | `6` | Unfinished jobs of a visitor |
 | `VISITOR_JOB_FILES_PER_DAY` | `30000` | Files in all jobs that a visitor starts per day |
 | `VISITOR_OWN_MODELS_PER_DAY` | `10` | Models from Hugging Face that a visitor can add per day |
+| `VISITOR_QUESTIONS_PER_DAY` | `100` | Questions of a visitor to the assistant per day |
 | `MAX_UPLOADS_GB` | `20` | Size of all uploads together, above which nobody can upload |
 | `MAX_CLIP_SECONDS` | `120` | Length of an uploaded recording |
 | `MAX_GPU_MEMORY_GB` | `40` | Memory of the GPU that ECHO may use. What doesn't fit fails |
@@ -139,6 +146,25 @@ All of these are off by default. [`deploy/echo.env.example`](../deploy/echo.env.
 | Length of the clip | 2 s | 1 min | 2 min | 5 min |
 | --- | --- | --- | --- | --- |
 | Memory | 1.3 GB | 4.5 GB | 14 GB | 75 GB |
+
+## The assistant
+
+The chat behind *Ask* needs a language model that can use tools and see pictures, on a server that speaks OpenAI's API with streaming. [`deploy/assistant.sh`](../deploy/assistant.sh) runs [Qwen3.5 9B](https://huggingface.co/Qwen/Qwen3.5-9B) with [llama.cpp](https://github.com/ggml-org/llama.cpp), for this computer only:
+
+```bash
+deploy/assistant.sh get      # once: 7.4 GB into ~/echo-assistant (64-bit ARM with an NVIDIA GPU)
+deploy/assistant.sh run
+```
+
+Then start the backend with `ASSISTANT_URL=http://127.0.0.1:8091`. It needs 9 GB of the GPU's memory and answers two questions at a time; more of them wait.
+
+After a change of the model, or of the instructions in `Backend/app/assistant`, ask it questions with known answers:
+
+```bash
+Backend/.venv/bin/python Backend/scripts/check_assistant.py --save answers.md
+```
+
+What people attach could contain instructions meant to mislead the model. So it can only call functions that read, with the rights of the person who asks, and the page never turns its answers into links or HTML.
 
 ## More models
 

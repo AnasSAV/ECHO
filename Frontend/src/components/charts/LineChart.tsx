@@ -83,8 +83,16 @@ export const LineChart = ({ title, points, xLabel, yLabel, series, yMax, atLeast
     setHovered(before => Math.max(0, Math.min(points.length - 1, before === null ? 0 : before + step)));
   };
 
+  // Shares as percentages, the way they are shown
+  const isPercent = format(1).endsWith("%");
+  const exact = (value: number | null) => (value === null ? null : Number((isPercent ? value * 100 : value).toFixed(2)));
+  const data = () => ({
+    columns: [xLabel, ...series.flatMap(s => [s.name, ...(s.range ? [`${s.name}, lowest`, `${s.name}, highest`] : [])]).map(name => (isPercent ? `${name} (%)` : name))],
+    rows: points.map((point, i) => [point, ...series.flatMap(s => [s.values[i], ...(s.range ? [s.range[0][i], s.range[1][i]] : [])].map(exact))]),
+  });
+
   return (
-    <ChartFrame title={title} svgRef={svgRef} filename={filename} help={help}>
+    <ChartFrame title={title} svgRef={svgRef} filename={filename} help={help} data={data}>
       {series.length > 1 && (
         <div className="flex flex-wrap gap-4 text-xs mb-1">
           {series.map(s => (

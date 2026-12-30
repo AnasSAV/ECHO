@@ -256,6 +256,7 @@ export const DatapointEditorPanel = ({
           selectedFile={selectedFile}
           selectedEmbeddingFile={selectedEmbeddingFile}
           model={model}
+          dataset={dataset}
           wav2vecPrediction={wav2vecPrediction}
           whisperPrediction={whisperPrediction}
           perturbedPredictions={perturbedPredictions}

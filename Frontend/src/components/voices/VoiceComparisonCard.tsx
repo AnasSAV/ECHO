@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
+import { AskButton } from "@/components/assistant/AskButton";
 import { HowToRead } from "@/components/common/HelpTip";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { postJson } from "@/lib/api";
+import { resultAttachment } from "@/lib/assistant";
 import type { AudioSelection } from "@/lib/audioFiles";
 import { clipOf, likelihood, SHORT_SECONDS, VERDICTS, type Clip, type VoiceComparison } from "@/lib/voices";
 
@@ -79,6 +81,18 @@ export const VoiceComparisonCard = ({ selection, dataset }: { selection: AudioSe
         </div>
         {error && <p className="text-xs text-destructive" role="alert">{error}</p>}
         {result && <Answer {...result} />}
+        {result && first && second && (
+          <AskButton about="these two voices" attachment={() => {
+            const uploads: Record<string, string> = {};
+            const args = Object.fromEntries((["first", "second"] as const).flatMap((place, i) => {
+              const { name, reference } = [first, second][i];
+              if ("dataset" in reference) return [[`${place}_file`, reference.dataset_file], [`${place}_dataset`, reference.dataset]];
+              uploads[name] = reference.file_path;
+              return [[`${place}_file`, name]];
+            }));
+            return resultAttachment(`Voices of ${first.name} and ${second.name}`, "compare_voices", args, uploads);
+          }} />
+        )}
         {first && second && !result && !error && <p className="text-xs text-muted-foreground" role="status">Listening to the two voices…</p>}
         <HowToRead chart="Same person or not">
           <p>A model that was trained on the voices of 5,994 people turns each clip into numbers that describe the voice. The more alike these are, the more likely it is the same person. It listens to the voice, not to the words, and was tested in six languages.</p>

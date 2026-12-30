@@ -1,8 +1,10 @@
 import { useState } from "react";
 import { Download, FileText } from "lucide-react";
+import { AskButton } from "@/components/assistant/AskButton";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
+import { resultAttachment } from "@/lib/assistant";
 import { datasetLabel } from "@/lib/datasets";
 import { columnLabel, exportEvaluation, type EmotionResult, type Evaluation, type TranscriptResult } from "@/lib/evaluation";
 import { modelLabel } from "@/lib/models";
@@ -58,6 +60,10 @@ export const ResultsPanel = ({ model, dataset, evaluation, error, onFileSelect, 
           <div className="flex items-center justify-between gap-2">
             <CardTitle className="text-sm">{modelLabel(model)} on {datasetLabel(dataset)}</CardTitle>
             <div className="flex gap-1.5">
+              {evaluation.files.length > 0 && (
+                <AskButton about="these results" attachment={() => resultAttachment(
+                  `Results of ${modelLabel(model)} on ${datasetLabel(dataset)}`, "dataset_results", { model, dataset })} />
+              )}
               <Button size="sm" variant="outline" className="h-6 text-xs" disabled={evaluation.files.length === 0} onClick={() => exportEvaluation(evaluation)}>
                 <Download className="h-3 w-3 mr-1" />CSV
               </Button>

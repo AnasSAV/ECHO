@@ -1,6 +1,7 @@
-import { useEffect, useLayoutEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { Button } from "@/components/ui/button";
+import { useAssistant } from "@/contexts/AssistantContext";
 import { rememberTour } from "@/lib/tour";
 import type { PanelId } from "@/components/layout/panels";
 
@@ -13,6 +14,8 @@ interface Step {
   text: string;
 }
 
+// Only on servers that have one
+const ASSISTANT: Step = { target: "assistant", title: "6. Ask", text: "The assistant explains results, charts and clips, and shows where its numbers come from. The Ask buttons on the page attach what you want to talk about." };
 const STEPS: Step[] = [
   { title: "Welcome to ECHO", text: "ECHO shows what speech models do with audio, and why. This tour takes about a minute. You can open it again with the question mark at the top right." },
   { target: "model", title: "1. Choose a model and a dataset", text: "Whisper models write down what is said. Emotion models name the speaker's emotion. Every panel follows this choice." },
@@ -45,8 +48,10 @@ interface TourProps {
 export const Tour = ({ isOpen, onClose, onShowPanel }: TourProps) => {
   const [index, setIndex] = useState(0);
   const [box, setBox] = useState<DOMRect | null>(null);
-  const step = STEPS[index];
-  const isLast = index === STEPS.length - 1;
+  const hasAssistant = useAssistant().status !== null;
+  const steps = useMemo(() => (hasAssistant ? [...STEPS.slice(0, -1), ASSISTANT, STEPS[STEPS.length - 1]] : STEPS), [hasAssistant]);
+  const step = steps[index];
+  const isLast = index === steps.length - 1;
 
   useEffect(() => { if (isOpen) setIndex(0); }, [isOpen]);
 
@@ -89,7 +94,7 @@ export const Tour = ({ isOpen, onClose, onShowPanel }: TourProps) => {
           <Dialog.Title className="text-base font-semibold">{step.title}</Dialog.Title>
           <Dialog.Description className="mb-0 text-sm" aria-live="polite">{step.text}</Dialog.Description>
           <div className="flex items-center gap-2">
-            <span className="mr-auto text-xs text-muted-foreground">{index + 1} of {STEPS.length}</span>
+            <span className="mr-auto text-xs text-muted-foreground">{index + 1} of {steps.length}</span>
             {!isLast && <Button size="sm" variant="ghost" onClick={close}>Skip</Button>}
             {index > 0 && <Button size="sm" variant="outline" onClick={() => setIndex(index - 1)}>Back</Button>}
             <Button size="sm" onClick={() => (isLast ? close() : setIndex(index + 1))}>{isLast ? "Done" : "Next"}</Button>

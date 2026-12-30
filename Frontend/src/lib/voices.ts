@@ -2,7 +2,7 @@ import type { Schema } from "./api";
 import { audioReference, type AudioReference, type AudioSelection } from "./audioFiles";
 import { rowFilename, rowValue, type DatasetRow } from "./datasetRows";
 import { columnLabel } from "./evaluation";
-import { downloadCsv } from "./exports";
+import { downloadCsv, type Table } from "./exports";
 
 export type VoiceComparison = Schema["VoiceComparison"];
 export type VoiceSearch = Schema["VoiceSearch"];
@@ -66,18 +66,24 @@ export function exportSearch(search: VoiceSearch, clip: string, dataset: string)
     search.matches.map(({ filename, alike, speaker, is_same }) => [filename, alike, speaker, is_same === null ? null : String(is_same)]));
 }
 
-export function exportAccuracy(result: VoiceAccuracy) {
+export function accuracyTable(result: VoiceAccuracy): Table {
   const line = (column: string, group: string, { speakers, same, different, right }: VoiceRates) =>
     [column, group, speakers, ...[same, different, right].flatMap(({ value, low, high }) => [value, low, high])];
-  downloadCsv(`voices_${result.dataset}.csv`,
-    ["split", "group", "people", ...["same_recognised", "different_told_apart", "right"].flatMap(name => [name, `${name}_low`, `${name}_high`])],
-    [
+  return {
+    columns: ["split", "group", "people", ...["same_recognised", "different_told_apart", "right"].flatMap(name => [name, `${name}_low`, `${name}_high`])],
+    rows: [
       line("", "all", result.overall),
       ...result.grouped.flatMap(({ column, groups, across }) => [
         ...groups.map(group => line(column, group.name, group)),
         ...(across ? [line(column, acrossLabel(column), across)] : []),
       ]),
-    ]);
+    ],
+  };
+}
+
+export function exportAccuracy(result: VoiceAccuracy) {
+  const { columns, rows } = accuracyTable(result);
+  downloadCsv(`voices_${result.dataset}.csv`, columns, rows);
 }
 
 /** For pairs of clips from two groups */

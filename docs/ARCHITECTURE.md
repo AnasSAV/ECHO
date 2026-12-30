@@ -8,6 +8,7 @@ The [README](../README.md#architecture) has a diagram of the parts.
 - [Jobs](#jobs)
 - [Storage](#storage)
 - [A public server](#a-public-server)
+- [The assistant](#the-assistant)
 - [Types of the API](#types-of-the-api)
 - [Project structure](#project-structure)
 
@@ -39,6 +40,17 @@ A session is a random id in an `HttpOnly` cookie, kept in Redis, and decides whi
 
 `deploy/install.sh` runs `app/site.py` instead of `app/main.py`: the page and the API in one process, with the API under `/api`, as nginx does in Docker. `core/visitors.py` counts what each visitor uses up, in memory. [Deployment](DEPLOYMENT.md#without-docker-behind-a-cloudflare-tunnel) covers the rest.
 
+## The assistant
+
+A language model on a server of its own (`ASSISTANT_URL`) answers questions in a loop: it asks for a lookup, reads the result, and asks again or answers. The code is in `Backend/app/assistant`:
+
+- `tools.py` has what it can look up. The tools call the same functions as the page, with the request of the person who asks, so they see no more than that person and use the stored results. All of them only read.
+- `conversation.py` has the instructions and the loop, with limits on rounds, lookups and time. The answer is sent as events: what is being looked up, numbered sources, and the text piece by piece.
+- `numbers.py` looks for numbers in the answer that none of the sources has. The model gets one chance to correct them, and what stays is pointed out.
+- `files.py` reads attachments. Pictures are drawn anew, so only their pixels reach the model.
+
+The conversation lives in the browser, which sends it along with each question. The server stores and logs nothing of it.
+
 ## Types of the API
 
 `Backend/app/api/schemas.py` describes every request and response. The interface's TypeScript types are generated from it, so a change on one side that the other side doesn't know is a type error. After changing a route or a schema:
@@ -56,8 +68,8 @@ CI fails if either file is out of date. While the backend runs, the API can be r
 ECHO/
 ├── Frontend/                # React frontend application
 │   ├── src/
-│   │   ├── components/      # analysis, audio, charts, common, dataset, evaluation, layout, models, panels, predictions, timeline, tour, ui, visualization, voices
-│   │   ├── contexts/        # Shared embedding state
+│   │   ├── components/      # analysis, assistant, audio, charts, common, dataset, evaluation, layout, models, panels, predictions, timeline, tour, ui, visualization, voices
+│   │   ├── contexts/        # Shared state: embeddings, the assistant
 │   │   ├── hooks/           # Custom React hooks
 │   │   ├── lib/             # API access and helpers
 │   │   ├── pages/           # Page components
@@ -68,11 +80,12 @@ ECHO/
 ├── Backend/                 # FastAPI backend application
 │   ├── app/
 │   │   ├── api/routes/      # Endpoints, one module per feature
+│   │   ├── assistant/       # Answers questions with a language model and lookups
 │   │   ├── core/            # Settings, sessions, security, database, lines of work
 │   │   ├── services/        # Models, results, jobs, datasets, perturbations, upload cleanup
 │   │   └── weights/         # Our emotion classifier for WavLM (1 MB)
 │   ├── data/                # Sample datasets (not tracked; see scripts/get_datasets.sh and .py)
-│   ├── scripts/             # Datasets, training of the emotion classifier, description of the API
+│   ├── scripts/             # Datasets, training of the emotion classifier, description of the API, test questions for the assistant
 │   ├── tests/               # Backend tests
 │   ├── uploads/             # User-uploaded audio files (not tracked)
 │   ├── storage/             # The database (not tracked)

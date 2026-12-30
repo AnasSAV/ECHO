@@ -5,6 +5,8 @@ import { AudioDatasetPanel } from "../panels/AudioDatasetPanel";
 import { DatapointEditorPanel } from "../panels/DatapointEditorPanel";
 import { PredictionPanel } from "../panels/PredictionPanel";
 import { EmbeddingProvider } from "../../contexts/EmbeddingContext";
+import { AssistantProvider } from "../../contexts/AssistantContext";
+import { AssistantPanel } from "../assistant/AssistantPanel";
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useEvaluation } from "@/hooks/useEvaluation";
 import { usePredictions } from "@/hooks/usePredictions";
@@ -275,10 +277,16 @@ export const MainLayout = () => {
       />
     ),
   };
+  // What the assistant is told about the screen
+  const viewedFile = selectedName ? selectedFile?.filename ?? selectedName : undefined;
+  const uploadPath = isUpload ? selectedFile?.file_path : undefined;
+  const assistantView = useMemo(() => ({ model, dataset, tab: tab ?? "timeline", file: viewedFile, file_path: uploadPath }),
+    [model, dataset, tab, viewedFile, uploadPath]);
   const sideways = <PanelResizeHandle aria-label="Resize the panels" className="w-1 bg-border transition-colors hover:bg-primary/40 focus-visible:bg-primary focus-visible:outline-none" />;
 
   return (
     <EmbeddingProvider>
+      <AssistantProvider view={assistantView}>
       <div className="flex h-screen flex-col bg-background supports-[height:100dvh]:h-dvh">
         <Toolbar
           apiData={apiData}
@@ -305,7 +313,8 @@ export const MainLayout = () => {
           onStartTour={() => setIsTourOpen(true)}
         />
 
-        <main className="min-h-0 flex-1 overflow-hidden bg-background">
+        <div className="flex min-h-0 flex-1">
+        <main className="min-w-0 flex-1 overflow-hidden bg-background">
           {isNarrow ? (
             // Hidden panels stay alive: the clip keeps playing and choices are kept
             PANELS.map(({ id, label }) => (
@@ -327,6 +336,11 @@ export const MainLayout = () => {
             </PanelGroup>
           )}
         </main>
+        <AssistantPanel view={assistantView} onOpenView={query => {
+          openView(query);
+          if (isNarrow) setShownPanel("analysis");
+        }} />
+        </div>
 
         {isNarrow && (
           <nav aria-label="Panels" className="grid grid-cols-4 border-t border-border bg-card">
@@ -343,6 +357,7 @@ export const MainLayout = () => {
       </div>
       <AudioUploader onUploadSuccess={handleUploadSuccess} model={model} />
       <Tour isOpen={isTourOpen} onClose={closeTour} onShowPanel={setShownPanel} />
+      </AssistantProvider>
     </EmbeddingProvider>
   );
 };

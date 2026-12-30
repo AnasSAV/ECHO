@@ -30,8 +30,11 @@ services:
       WHISPER_LANGUAGE: ${WHISPER_LANGUAGE-en}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       MAX_RESULTS_MB: ${MAX_RESULTS_MB:-2048}
+      ASSISTANT_URL: ${ASSISTANT_URL:-}
+      GUIDE_DIR: /app/docs
     volumes:
       - ./Backend/data:/app/data:ro
+      - ./docs:/app/docs:ro
       - uploads:/app/uploads
       - storage:/app/storage
       - models:/cache/huggingface

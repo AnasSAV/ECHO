@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Play } from "lucide-react";
+import { AskButton } from "@/components/assistant/AskButton";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { JobStatus } from "@/components/common/JobStatus";
@@ -9,6 +10,7 @@ import { StatTile } from "@/components/evaluation/StatTile";
 import { useEvaluation } from "@/hooks/useEvaluation";
 import { usePredictions } from "@/hooks/usePredictions";
 import { postJson } from "@/lib/api";
+import { resultAttachment } from "@/lib/assistant";
 import { runJob } from "@/lib/jobs";
 import type { AudioSelection } from "@/lib/audioFiles";
 import { datasetLabel } from "@/lib/datasets";
@@ -184,6 +186,10 @@ const Comparison = ({ selection, model, second, dataset, rows, prediction, evalu
           <CardHeader className="pb-2">
             <div className="flex items-center justify-between gap-2">
               <CardTitle className="text-sm">On {datasetLabel(dataset)}</CardTitle>
+              {comparison && (
+                <AskButton about="this comparison" className="ml-auto" attachment={() => resultAttachment(
+                  `${modelLabel(model)} and ${modelLabel(second)} on ${datasetLabel(dataset)}`, "compare_models", { first_model: model, second_model: second, dataset })} />
+              )}
               {!progress && missing > 0 && (
                 <Button size="sm" variant="outline" onClick={runDataset}><Play className="h-3 w-3" />Run {modelLabel(second)} on {missing} files</Button>
               )}

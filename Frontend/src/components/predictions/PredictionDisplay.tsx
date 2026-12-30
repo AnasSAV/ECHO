@@ -1,6 +1,8 @@
+import { AskButton } from "@/components/assistant/AskButton";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
+import { clipArguments, resultAttachment } from "@/lib/assistant";
 import { isEmotion, isTranscription, modelLabel } from "@/lib/models";
 import { diffWords } from "@/lib/wordDiff";
 import { TranscriptDiff } from "./TranscriptDiff";
@@ -10,6 +12,7 @@ interface PredictionDisplayProps {
   selectedFile?: UploadedFile | null;
   selectedEmbeddingFile?: string | null;
   model?: string;
+  dataset?: string;
   wav2vecPrediction?: Wav2Vec2Prediction | null;
   whisperPrediction?: WhisperPrediction | null;
   perturbedPredictions?: Wav2Vec2Prediction | WhisperPrediction | null;
@@ -47,6 +50,7 @@ export const PredictionDisplay = ({
   selectedFile,
   selectedEmbeddingFile,
   model,
+  dataset,
   wav2vecPrediction,
   whisperPrediction,
   perturbedPredictions,
@@ -68,6 +72,7 @@ export const PredictionDisplay = ({
   return (
     <Card>
       <CardHeader className="bg-panel-header">
+        <div className="flex items-center justify-between gap-2">
         <CardTitle className="text-xs">
           {isEmotion(model) ? "Classification Results" : isTranscription(model) ? "Transcription Results" : "Prediction Results"}
           {model && (
@@ -76,6 +81,13 @@ export const PredictionDisplay = ({
             </Badge>
           )}
         </CardTitle>
+        {model && dataset && !isLoading && !error && !showPerturbed && (whisperPrediction || wav2vecPrediction) && (
+          <AskButton about="this prediction" attachment={() => {
+            const clip = clipArguments(selectedFile ?? selectedEmbeddingFile, dataset);
+            return clip && resultAttachment(`${modelLabel(model)} on ${clip.args.file}`, "clip_result", { model, ...clip.args }, clip.uploads);
+          }} />
+        )}
+        </div>
       </CardHeader>
       <CardContent className="space-y-1.5">
         {isLoading && (

@@ -1,9 +1,13 @@
 import { useState } from "react";
 import { Check, Download, Minus, TriangleAlert } from "lucide-react";
+import { AskButton } from "@/components/assistant/AskButton";
 import { HowToRead } from "@/components/common/HelpTip";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { resultAttachment } from "@/lib/assistant";
+import { datasetLabel } from "@/lib/datasets";
 import { columnLabel, defaultSplit, exportGroups, groupHeadline, hasClearDifference, measured, percent, type Evaluation, type GroupResult, type GroupedResults } from "@/lib/evaluation";
+import { modelLabel } from "@/lib/models";
 
 const VERDICTS = {
   worse: { text: "Worse than the others", icon: TriangleAlert, style: "text-red-700 font-medium" },
@@ -119,7 +123,10 @@ export const GroupResults = ({ evaluation, column, onColumn, selected, onSelect 
           {evaluation.task === "transcription" && <p>Here a file has at most as many errors as words. Otherwise the few files where a model repeats itself endlessly would decide every comparison, so these rates can be lower than the overall word error rate.</p>}
           <p>Click a group to list its files.</p>
         </HowToRead>
-        <Button size="sm" variant="outline" className="ml-auto h-6 text-xs" onClick={() => exportGroups(evaluation)}>
+        <AskButton about="these groups" className="ml-auto" attachment={() => resultAttachment(
+          `${modelLabel(evaluation.model)} on ${datasetLabel(evaluation.dataset)} by ${columnLabel(split.column).toLowerCase()}`, "group_results",
+          { model: evaluation.model, dataset: evaluation.dataset, column: split.column })} />
+        <Button size="sm" variant="outline" className="h-6 text-xs" onClick={() => exportGroups(evaluation)}>
           <Download className="mr-1 h-3 w-3" />CSV
         </Button>
       </div>

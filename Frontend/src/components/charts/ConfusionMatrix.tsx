@@ -29,7 +29,7 @@ export const ConfusionMatrix = ({ labels, counts, onSelect, selected, filename }
     (totals[r] ? ` (${Math.round((counts[r][c] / totals[r]) * 100)}%)` : "");
 
   return (
-    <ChartFrame title="Confusion matrix" svgRef={svgRef} filename={filename} help={
+    <ChartFrame title="Confusion matrix" svgRef={svgRef} filename={filename} data={() => ({ columns: ["files with this label", ...labels.map(label => `predicted as ${label}`)], rows: counts.map((row, r) => [labels[r], ...row]) })} help={
       <>
         <p>Each row holds the files with one label; the columns are what the model answered. The outlined diagonal is right, everything else is a mix-up.</p>
         <p>A stronger colour means a larger share of the row. A column that is coloured from top to bottom is an answer the model gives too often.</p>

@@ -48,6 +48,7 @@ Tools such as Google's [Learning Interpretability Tool](https://github.com/PAIR-
 | **Voices** | Whether two clips are of the same person, who sounds alike, and how reliable that is |
 | **Models** | Whisper Base and Large v3, WavLM and Wav2Vec2, plus your own from Hugging Face, which the server only holds in memory |
 | **Data** | 24 datasets with about 63,000 clips in 11 languages to download, your own uploads, or the microphone |
+| **Assistant** | A chat about results, charts and clips that looks things up and names its sources, on [a language model of your own](docs/DEPLOYMENT.md#the-assistant) |
 | **Interface** | A tour, a "How to read this" note on every chart, dark mode, keyboard access, small screens, and links to what is on screen |
 
 ## Screenshots

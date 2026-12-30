@@ -32,6 +32,191 @@
     ],
     "type": "object"
    },
+   "AssistantAttachment": {
+    "description": "What a question is about. `result`: something ECHO can look up, as the tool and its arguments.\n`file`: the text of a table, or of what is on screen. `picture`: a data URL.",
+    "properties": {
+     "arguments": {
+      "additionalProperties": true,
+      "default": {},
+      "type": "object"
+     },
+     "content": {
+      "default": "",
+      "maxLength": 12000000,
+      "type": "string"
+     },
+     "kind": {
+      "enum": [
+       "result",
+       "file",
+       "picture"
+      ],
+      "type": "string"
+     },
+     "name": {
+      "maxLength": 200,
+      "minLength": 1,
+      "type": "string"
+     },
+     "note": {
+      "default": "",
+      "description": "Where a file or picture comes from, if it was taken from ECHO",
+      "maxLength": 500,
+      "type": "string"
+     },
+     "tool": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "uploads": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "default": {},
+      "description": "Paths of the uploaded clips among the arguments, by name",
+      "maxProperties": 2,
+      "type": "object"
+     }
+    },
+    "required": [
+     "kind",
+     "name"
+    ],
+    "type": "object"
+   },
+   "AssistantMessage": {
+    "properties": {
+     "role": {
+      "enum": [
+       "user",
+       "assistant"
+      ],
+      "type": "string"
+     },
+     "text": {
+      "maxLength": 20000,
+      "type": "string"
+     }
+    },
+    "required": [
+     "role",
+     "text"
+    ],
+    "type": "object"
+   },
+   "AssistantQuestion": {
+    "properties": {
+     "attachments": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/AssistantAttachment"
+      },
+      "maxItems": 8,
+      "type": "array"
+     },
+     "messages": {
+      "description": "The conversation; the question comes last",
+      "items": {
+       "$ref": "#/components/schemas/AssistantMessage"
+      },
+      "maxItems": 100,
+      "minItems": 1,
+      "type": "array"
+     },
+     "view": {
+      "$ref": "#/components/schemas/AssistantView",
+      "default": {}
+     }
+    },
+    "required": [
+     "messages"
+    ],
+    "type": "object"
+   },
+   "AssistantStatus": {
+    "properties": {
+     "model": {
+      "type": "string"
+     },
+     "offered": {
+      "type": "boolean"
+     },
+     "ready": {
+      "description": "Its language model is loaded and answers",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "offered",
+     "ready",
+     "model"
+    ],
+    "type": "object"
+   },
+   "AssistantView": {
+    "description": "What the person has on screen",
+    "properties": {
+     "dataset": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "file": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Name of the selected clip"
+     },
+     "file_path": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Only for uploads"
+     },
+     "model": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "tab": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "type": "object"
+   },
    "AttentionMoment": {
     "properties": {
      "attention": {
@@ -3564,6 +3749,55 @@
  },
  "openapi": "3.1.0",
  "paths": {
+  "/assistant": {
+   "get": {
+    "operationId": "assistant_status_assistant_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AssistantStatus"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Assistant Status",
+    "tags": [
+     "Assistant"
+    ]
+   }
+  },
+  "/assistant/ask": {
+   "post": {
+    "description": "Answers the last message. What is looked up, the sources and the text arrive one by one.",
+    "operationId": "ask_assistant_assistant_ask_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AssistantQuestion"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "text/event-stream": {}
+      },
+      "description": "Events, each a line of JSON after `data:`"
+     }
+    },
+    "summary": "Ask Assistant",
+    "tags": [
+     "Assistant"
+    ]
+   }
+  },
   "/datasets": {
    "get": {
     "description": "The built-in datasets that have been downloaded",

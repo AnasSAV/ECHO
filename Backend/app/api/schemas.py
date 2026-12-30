@@ -756,3 +756,45 @@ class JobStatus(BaseModel):
     done: int = Field(description="Files that are finished, including the failed ones")
     failed: int
     outcomes: list[JobOutcome] = Field(description="The finished files, without the first `after`")
+
+
+# --- The assistant ---
+
+class AssistantStatus(BaseModel):
+    offered: bool
+    ready: bool = Field(description="Its language model is loaded and answers")
+    model: str
+
+
+class AssistantMessage(BaseModel):
+    role: Literal["user", "assistant"]
+    text: str = Field(max_length=20_000)
+
+
+class AssistantAttachment(BaseModel):
+    """
+    What a question is about. `result`: something ECHO can look up, as the tool and its arguments.
+    `file`: the text of a table, or of what is on screen. `picture`: a data URL.
+    """
+    kind: Literal["result", "file", "picture"]
+    name: str = Field(min_length=1, max_length=200)
+    tool: Optional[str] = None
+    arguments: dict[str, Any] = {}
+    note: str = Field("", max_length=500, description="Where a file or picture comes from, if it was taken from ECHO")
+    uploads: dict[str, str] = Field({}, max_length=2, description="Paths of the uploaded clips among the arguments, by name")
+    content: str = Field("", max_length=12_000_000)
+
+
+class AssistantView(BaseModel):
+    """What the person has on screen"""
+    model: Optional[str] = None
+    dataset: Optional[str] = None
+    tab: Optional[str] = None
+    file: Optional[str] = Field(None, description="Name of the selected clip")
+    file_path: Optional[str] = Field(None, description="Only for uploads")
+
+
+class AssistantQuestion(BaseModel):
+    messages: list[AssistantMessage] = Field(min_length=1, max_length=100, description="The conversation; the question comes last")
+    attachments: list[AssistantAttachment] = Field([], max_length=8)
+    view: AssistantView = AssistantView()

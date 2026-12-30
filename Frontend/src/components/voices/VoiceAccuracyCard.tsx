@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Download } from "lucide-react";
+import { AskButton } from "@/components/assistant/AskButton";
 import { LineChart } from "@/components/charts/LineChart";
 import { HowToRead } from "@/components/common/HelpTip";
 import { JobStatus } from "@/components/common/JobStatus";
@@ -7,11 +8,12 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { postJson } from "@/lib/api";
+import { tableAttachment } from "@/lib/assistant";
 import { useChartColors } from "@/lib/chartColors";
 import type { DatasetRow } from "@/lib/datasetRows";
 import { datasetLabel, variedSample } from "@/lib/datasets";
 import { columnLabel, percent } from "@/lib/evaluation";
-import { acrossLabel, describeAccuracy, exportAccuracy, filesOf, namesSpeakers, type VoiceAccuracy, type VoiceRates } from "@/lib/voices";
+import { accuracyTable, acrossLabel, describeAccuracy, exportAccuracy, filesOf, namesSpeakers, type VoiceAccuracy, type VoiceRates } from "@/lib/voices";
 import { SizeSelect } from "./SizeSelect";
 import { useVoiceJob } from "./useVoiceJob";
 
@@ -156,9 +158,13 @@ export const VoiceAccuracyCard = ({ model, dataset, rows }: { model: string; dat
               {measured ? "Measure again" : "Measure"}
             </Button>
             {measured && (
-              <Button size="sm" variant="outline" className="ml-auto h-7 text-xs" onClick={() => exportAccuracy(measured.accuracy)}>
-                <Download className="mr-1 h-3 w-3" />CSV
-              </Button>
+              <>
+                <AskButton about="how well voices are told apart" className="ml-auto" attachment={() => tableAttachment(
+                  `How well voices are recognised in ${datasetLabel(dataset)}`, accuracyTable(measured.accuracy))} />
+                <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => exportAccuracy(measured.accuracy)}>
+                  <Download className="mr-1 h-3 w-3" />CSV
+                </Button>
+              </>
             )}
           </div>
         )}

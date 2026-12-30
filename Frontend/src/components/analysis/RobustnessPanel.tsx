@@ -1,16 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { AskButton } from "@/components/assistant/AskButton";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { JobStatus } from "@/components/common/JobStatus";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { LineChart, type Series } from "@/components/charts/LineChart";
 import { postJson } from "@/lib/api";
+import { clipArguments, resultAttachment } from "@/lib/assistant";
 import type { AudioReference } from "@/lib/audioFiles";
 import { audioReference, type AudioSelection } from "@/lib/audioFiles";
 import { rowFilename, type DatasetRow } from "@/lib/datasetRows";
 import { useChartColors } from "@/lib/chartColors";
 import { percent } from "@/lib/evaluation";
-import { isTranscription } from "@/lib/models";
+import { isTranscription, modelLabel } from "@/lib/models";
 import { averageRobustness, type RobustnessResult } from "@/lib/robustness";
 
 type Kind = "noise" | "pitch" | "speed";
@@ -100,7 +102,15 @@ export const RobustnessPanel = ({ selectedFile, model, dataset, rows }: Robustne
   return (
     <Card>
       <CardHeader className="pb-2">
-        <CardTitle className="text-sm">Robustness</CardTitle>
+        <div className="flex items-center justify-between gap-2">
+          <CardTitle className="text-sm">Robustness</CardTitle>
+          {single && !isRunning && (
+            <AskButton about="this test" attachment={() => {
+              const clip = clipArguments(selectedFile, dataset);
+              return clip && resultAttachment(`${modelLabel(model)} with changed ${kind}: ${clip.args.file}`, "clip_robustness", { model, change: kind, ...clip.args }, clip.uploads);
+            }} />
+          )}
+        </div>
         <p className="text-xs text-muted-foreground">What happens to the prediction as the audio gets noisier, higher, lower, faster or slower.</p>
       </CardHeader>
       <CardContent className="space-y-4">
