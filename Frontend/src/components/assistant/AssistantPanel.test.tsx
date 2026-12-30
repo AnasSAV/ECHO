@@ -47,6 +47,7 @@ beforeEach(() => {
   vi.stubGlobal("fetch", fetched);
   fetched.mockReset();
   onOpenView.mockReset();
+  localStorage.clear();
   vi.mocked(getJson).mockResolvedValue({ offered: true, ready: true, model: "A model" } as never);
 });
 
@@ -55,6 +56,44 @@ it("shows nothing on servers without an assistant", async () => {
   render(<AssistantProvider view={view}><AskButton about="x" attachment={() => null} /><AssistantPanel view={view} onOpenView={onOpenView} /></AssistantProvider>);
   await waitFor(() => expect(getJson).toHaveBeenCalled());
   expect(screen.queryByRole("button")).toBeNull();
+});
+
+it("opens from the corner, and says when an answer came in the meantime", async () => {
+  render(<AssistantProvider view={view}><AssistantPanel view={view} onOpenView={onOpenView} /></AssistantProvider>);
+  fireEvent.click(await screen.findByRole("button", { name: "Open the assistant" }));
+  const panel = screen.getByRole("complementary", { name: "Assistant" });
+  let finish = () => {};
+  fetched.mockResolvedValueOnce(new Response(new ReadableStream({
+    start(controller) {
+      finish = () => {
+        controller.enqueue(new TextEncoder().encode(`data: ${JSON.stringify({ type: "text", text: "Here it is." })}\n\ndata: ${JSON.stringify(DONE)}\n\n`));
+        controller.close();
+      };
+    },
+  })));
+  askFor("How good is it?");
+  fireEvent.keyDown(panel, { key: "Escape" });
+  expect(await screen.findByRole("button", { name: "Open the assistant: it is answering" })).toHaveFocus();
+  finish();
+  fireEvent.click(await screen.findByRole("button", { name: "Open the assistant: there is a new answer" }));
+  expect(screen.getByText("Here it is.")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Close the assistant" }));
+  expect(screen.getByRole("button", { name: "Open the assistant" })).toBeInTheDocument();
+});
+
+it("can be made larger and smaller, and remembers it", async () => {
+  const panel = await openPanel();
+  expect(panel).toHaveStyle({ width: "400px", height: "600px" });
+  const width = screen.getByRole("separator", { name: "Width of the assistant" });
+  const height = screen.getByRole("separator", { name: "Height of the assistant" });
+  fireEvent.keyDown(width, { key: "ArrowLeft" });
+  fireEvent.keyDown(height, { key: "ArrowDown" });
+  expect(panel).toHaveStyle({ width: "424px", height: "576px" });
+  expect(JSON.parse(localStorage.getItem("echo.assistantSize")!)).toEqual({ width: 424, height: 576 });
+  for (let i = 0; i < 40; i++) fireEvent.keyDown(width, { key: "ArrowRight" });
+  expect(panel).toHaveStyle({ width: "300px" }); // still usable
+  fireEvent.doubleClick(width);
+  expect(panel).toHaveStyle({ width: "400px", height: "600px" });
 });
 
 it("answers with sources that open what they are about", async () => {

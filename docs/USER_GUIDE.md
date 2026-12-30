@@ -125,7 +125,7 @@ Noise and different microphones make it harder as well. The answers are no proof
 
 ## The assistant
 
-*Ask* at the top opens a chat about what is on screen. It is only there on servers that [run one](DEPLOYMENT.md#the-assistant).
+The round button at the bottom right opens a chat about what is on screen. Drag the window's left or top edge, or its corner, to resize it; a double click brings back the usual size. The button is only there on servers that [run one](DEPLOYMENT.md#the-assistant).
 
 Ask how good a model is, whether a difference between groups is real, why a clip was misheard, or how to read a chart. The assistant looks up the results in ECHO, and can compute what is missing for a clip, such as its saliency or how it holds up against noise. It only reads: it can't start work on a whole dataset, change or delete anything.
 

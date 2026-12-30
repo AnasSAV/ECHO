@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type ClipboardEvent, type DragEvent, type FormEvent } from "react";
-import { ArrowUp, ChartNoAxesColumn, Check, Copy, FileText, Image, Loader2, Paperclip, Plus, Square, TriangleAlert, X } from "lucide-react";
+import { ArrowUp, ChartNoAxesColumn, Check, Copy, FileText, Image, Loader2, MessageCircleQuestion, Paperclip, Plus, Square, TriangleAlert, X } from "lucide-react";
 import { toast } from "sonner";
 import { HelpTip } from "@/components/common/HelpTip";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { useAssistant, type Exchange } from "@/contexts/AssistantContext";
-import { useIsNarrow } from "@/hooks/useMediaQuery";
+import { useCornerSize } from "@/hooks/useCornerSize";
+import { useIsNarrow, useMediaQuery } from "@/hooks/useMediaQuery";
 import { ACCEPTED_FILES, fileAttachment, sourceView, type AssistantView, type Attachment, type Source } from "@/lib/assistant";
 import { isTranscription } from "@/lib/models";
 import { AnswerText } from "./AnswerText";
@@ -102,10 +103,23 @@ const Answer = ({ exchange, onOpenView }: { exchange: Exchange; onOpenView: (que
   );
 };
 
-/** Questions and answers next to everything else. Things are attached here, or with the Ask buttons all over the page. */
+const USUAL_SIZE = { width: 400, height: 600 };
+const LEAST_SIZE = { width: 300, height: 320 };
+/** On narrow screens it sits above the menu of the panels */
+const CORNER = "fixed bottom-4 right-4 z-40 max-[1099px]:bottom-[4.5rem] print:hidden";
+const EDGE = "absolute z-10 touch-none transition-colors hover:bg-primary/40 focus-visible:bg-primary focus-visible:outline-none";
+
+/**
+ * A button in the bottom right corner, and the chat window it opens. Things are attached there, or with the Ask buttons
+ * all over the page.
+ */
 export const AssistantPanel = ({ view, onOpenView }: { view: AssistantView; onOpenView: (query: string) => void }) => {
-  const { status, isOpen, focusRequest, close, attachments, attach, detach, exchanges, ask, stop, startOver } = useAssistant();
+  const { status, isOpen, focusRequest, open, close, attachments, attach, detach, exchanges, ask, stop, startOver } = useAssistant();
   const isNarrow = useIsNarrow();
+  const fillsScreen = useMediaQuery("(max-width: 639px)");
+  const { size, element, handle, separator } = useCornerSize("echo.assistantSize", USUAL_SIZE, LEAST_SIZE);
+  const launcher = useRef<HTMLButtonElement>(null);
+  const [seen, setSeen] = useState(0);
   const [question, setQuestion] = useState("");
   const [isDragging, setIsDragging] = useState(false);
   const field = useRef<HTMLTextAreaElement>(null);
@@ -115,13 +129,35 @@ export const AssistantPanel = ({ view, onOpenView }: { view: AssistantView; onOp
   const last = exchanges[exchanges.length - 1];
   const isRunning = last?.state === "running";
 
+  const lastFinished = last && !isRunning ? last.id : 0;
+
   useEffect(() => { if (isOpen) field.current?.focus(); }, [isOpen, focusRequest]);
+  useEffect(() => { if (isOpen && lastFinished) setSeen(lastFinished); }, [isOpen, lastFinished]);
+  // Back to the button that takes the window's place
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    if (wasOpen.current && !isOpen) launcher.current?.focus();
+    wasOpen.current = isOpen;
+  }, [isOpen]);
   // Stays at the end while an answer is written, unless the reader has scrolled up
   useEffect(() => {
     if (followsEnd.current && list.current) list.current.scrollTop = list.current.scrollHeight;
-  }, [exchanges]);
+  }, [exchanges, isOpen]);
 
-  if (!isOpen || !status) return null;
+  if (!status) return null;
+  if (!isOpen) {
+    const hasNews = lastFinished > seen;
+    return (
+      <button
+        ref={launcher} type="button" data-tour="assistant" onClick={open} title="Ask the assistant"
+        aria-label={hasNews ? "Open the assistant: there is a new answer" : isRunning ? "Open the assistant: it is answering" : "Open the assistant"}
+        className={`${CORNER} flex h-12 w-12 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2`}
+      >
+        {isRunning ? <Loader2 className="h-6 w-6 animate-spin" aria-hidden /> : <MessageCircleQuestion className="h-6 w-6" aria-hidden />}
+        {hasNews && <span className="absolute right-0 top-0 h-3.5 w-3.5 rounded-full border-2 border-background bg-destructive" aria-hidden />}
+      </button>
+    );
+  }
 
   const add = async (chosen: Iterable<File>) => {
     for (const file of chosen) {
@@ -157,15 +193,27 @@ export const AssistantPanel = ({ view, onOpenView }: { view: AssistantView; onOp
 
   return (
     <aside
-      aria-label="Assistant"
-      className="fixed inset-y-0 right-0 z-40 flex w-full flex-col border-l border-border bg-card shadow-lg sm:w-[25rem] min-[1500px]:static min-[1500px]:z-auto min-[1500px]:shrink-0 min-[1500px]:shadow-none"
+      ref={element} aria-label="Assistant" data-tour="assistant"
+      className={fillsScreen ? "fixed inset-0 z-40 flex flex-col bg-card print:hidden"
+        : `${CORNER} flex max-h-[calc(100dvh-2rem)] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-lg border border-border bg-card shadow-2xl max-[1099px]:max-h-[calc(100dvh-5.5rem)]`}
+      style={fillsScreen ? undefined : size}
       onKeyDown={event => { if (event.key === "Escape") close(); }}
       onDragEnter={event => { event.stopPropagation(); setIsDragging(true); }}
       onDragOver={event => { event.preventDefault(); event.stopPropagation(); }}
       onDragLeave={event => { event.stopPropagation(); if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setIsDragging(false); }}
       onDrop={onDrop}
     >
-      <div className="flex items-center gap-2 border-b border-border bg-panel-header px-3 py-2">
+      {!fillsScreen && (
+        <>
+          <div {...separator("left")} aria-label="Width of the assistant" title="Drag to resize, double-click for the usual size" className={`${EDGE} inset-y-0 left-0 w-1.5 cursor-ew-resize`} />
+          <div {...separator("top")} aria-label="Height of the assistant" title="Drag to resize, double-click for the usual size" className={`${EDGE} inset-x-0 top-0 h-1.5 cursor-ns-resize`} />
+          {/* Both at once, for the mouse only */}
+          <div {...handle("corner")} aria-hidden title="Drag to resize, double-click for the usual size" className="absolute left-0 top-0 z-20 h-5 w-5 cursor-nwse-resize touch-none text-muted-foreground hover:text-primary">
+            <svg viewBox="0 0 20 20" className="h-full w-full" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"><path d="M4 11 11 4M4 15 15 4" /></svg>
+          </div>
+        </>
+      )}
+      <div className="flex items-center gap-2 border-b border-border bg-panel-header py-2 pl-5 pr-3">
         <h2 className="text-sm font-semibold">Assistant</h2>
         <HelpTip about="the assistant">
           <p>Ask about results, charts, clips, or how something works. The assistant looks things up in ECHO and shows its sources; click a number to see where it comes from.</p>
@@ -201,7 +249,7 @@ export const AssistantPanel = ({ view, onOpenView }: { view: AssistantView; onOp
         )}
         {exchanges.map(exchange => (
           <div key={exchange.id} className="space-y-2">
-            <div className="ml-6 rounded-md bg-primary/10 px-2.5 py-1.5">
+            <div className="ml-auto w-fit max-w-[85%] rounded-2xl rounded-br-sm bg-primary/10 px-3 py-2">
               <p className="mb-0 whitespace-pre-line break-words text-xs">{exchange.question}</p>
               {exchange.attached.length > 0 && <p className="mb-0 mt-1 truncate text-xs text-muted-foreground" title={exchange.attached.join("\n")}>With {exchange.attached.join(", ")}</p>}
             </div>

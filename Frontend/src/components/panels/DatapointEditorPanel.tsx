@@ -139,7 +139,7 @@ export const DatapointEditorPanel = ({
           </h2>
         </div>
 
-      <div className="flex-1 p-3 overflow-auto space-y-3">
+      <div className="flex-1 p-3 pb-20 overflow-auto space-y-3">
         {/* Sample Info - Top */}
         <Card>
           <CardHeader className="bg-panel-header">

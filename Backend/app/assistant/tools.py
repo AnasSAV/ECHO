@@ -254,6 +254,16 @@ async def dataset_results(context: Context, wanted: OnDataset) -> dict:
             **({"files_left_out": f"{result['unknown_labels']} files have an emotion the model doesn't know"} if result["unknown_labels"] else {})}
 
 
+def _given(rows: dict[str, dict], files: list[dict], column: str) -> dict:
+    """How many files a column of the dataset says something about. The length is known of all."""
+    if column == "duration":
+        return {}
+    known = sum(any(key.lower() == column and str(value or "").strip().lower() not in NOT_GIVEN for key, value in rows.get(f["filename"], {}).items())
+                for f in files)
+    name = column.replace("_", " ")
+    return {f"files_that_say_the_{name}": known, f"files_that_don't_say_the_{name}": len(files) - known}
+
+
 _VERDICTS = {"worse": "clearly worse than the others", "better": "clearly better than the others",
              "unclear": "not clearly different, chance can explain it", "too_few": "too few speakers to tell"}
 
@@ -277,6 +287,7 @@ async def group_results_tool(context: Context, wanted: ForGroups) -> dict:
         grouped = [split for split in grouped if split["column"] == column]
         if not grouped:
             raise ToolError(f"The results can't be split by {wanted.column}. Possible: {', '.join(names)}")
+    rows = {Path(row.get("filename") or "").name: row for row in load_metadata(wanted.dataset, get_session_id(context.request))}
     shown = []
     for split in grouped:
         groups = []
@@ -293,9 +304,11 @@ async def group_results_tool(context: Context, wanted: ForGroups) -> dict:
             clear = [g for g, raw in zip(groups, split["groups"]) if raw["verdict"] in ("worse", "better")]
             groups = (clear + [g for g in groups if g not in clear])[:most]
         shown.append({"split_by": "clip length" if split["column"] == "duration" else split["column"], "number_of_groups": len(split["groups"]),
-                      "files_in_these_groups": f"{sum(g['files'] for g in split['groups'])} of {len(result['files'])}; for the others this isn't known, or their group is too small",
+                      **_given(rows, result["files"], split["column"]),
                       "groups": groups})
-    return {**_basis(result), "splits": shown, "note": "A clear difference doesn't tell its cause. In transcripts, a file counts at "
+    # Or one of the groups gets taken for all of them
+    measure = "word_error_rate" if transcription else "accuracy"
+    return {**_basis(result), f"overall_{measure}_of_all_files": percent(result["scores"][measure]), "splits": shown, "note": "A clear difference doesn't tell its cause. In transcripts, a file counts at "
             "most as many errors as it has words, so these rates can be lower than the overall one." if transcription else
             "A clear difference doesn't tell its cause."}
 

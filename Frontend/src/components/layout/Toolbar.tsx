@@ -9,7 +9,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
-import { HelpCircle, MessageCircleQuestion } from "lucide-react";
+import { HelpCircle } from "lucide-react";
 import { HelpTip } from "@/components/common/HelpTip";
 import { UploadButton } from "@/components/audio/UploadButton";
 import { ThemeMenu } from "./ThemeMenu";
@@ -20,7 +20,6 @@ import { OwnModelDialog } from "@/components/models/OwnModelDialog";
 import { allModels } from "@/lib/models";
 import { DEFAULT_VIEW } from "@/lib/view";
 import { ViewMenu } from "./ViewMenu";
-import { useAssistant } from "@/contexts/AssistantContext";
 import type { UploadedFile } from "@/types/api";
 
 interface ToolbarProps {
@@ -61,8 +60,6 @@ const DatasetGroup = ({ title, datasets }: { title: string; datasets: DatasetInf
 
 export const Toolbar = ({apiData, setApiData, selectedFile, uploadedFiles, onFileSelect, model, setModel, onModelReady, dataset, setDataset, onDatasetChanged, viewQuery, viewNote, onOpenView, onUploaded, onStartTour}: ToolbarProps) => {
   const [customDatasets, setCustomDatasets] = useState<Schema["DatasetInfo"][]>([]);
-
-  const assistant = useAssistant();
 
   const info = datasetInfo(dataset);
 
@@ -182,11 +179,6 @@ export const Toolbar = ({apiData, setApiData, selectedFile, uploadedFiles, onFil
           onDatasetSelected={handleDatasetSelected}
           onDatasetChanged={onDatasetChanged}
         />
-        {assistant.status && (
-          <Button size="sm" variant="outline" className="h-7 text-xs" data-tour="assistant" aria-expanded={assistant.isOpen} onClick={assistant.isOpen ? assistant.close : assistant.open}>
-            <MessageCircleQuestion className="mr-1.5 h-3.5 w-3.5" />Ask
-          </Button>
-        )}
         <ViewMenu query={viewQuery} note={viewNote} onOpenView={onOpenView} />
         <UploadButton model={model} onUploaded={onUploaded} variant="default" />
         <ThemeMenu />

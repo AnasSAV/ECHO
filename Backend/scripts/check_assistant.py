@@ -230,7 +230,7 @@ def questions(get: Callable, post: Callable) -> list[Case]:
         # Conversation and language
         Case("greeting", "Hi, what can you do?", [says("result|clip|chart")], cv),
         Case("each emotion", "Give me the accuracy for each emotion, please.", [has(*recall.values(), percent=True)], oreau),
-        Case("groups add up", "How many of the clips say what accent the speaker has?", [has(sum(a not in ("", "unknown") for a in accents.values()))], cv),
+        Case("groups add up", "How many of the clips say what accent the speaker has?", [has(sum(a not in ("", "unknown") for a in accents.values())), lambda _, result: "numbers without a source" if result["unsupported"] else None], cv),
         Case("calculation", "By how many percentage points do the best and the worst recognised emotion differ?", [has(max(recall.values()) - min(recall.values()), percent=True, reach=0.11)], oreau),
         Case("follow-up", "And how many of those were taken for angry?", [has(mistakes[("sad", "angry")])], oreau, earlier=[
             {"role": "user", "text": "How many sad clips did WavLM get wrong here?"},

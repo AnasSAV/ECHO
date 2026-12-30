@@ -313,8 +313,7 @@ export const MainLayout = () => {
           onStartTour={() => setIsTourOpen(true)}
         />
 
-        <div className="flex min-h-0 flex-1">
-        <main className="min-w-0 flex-1 overflow-hidden bg-background">
+        <main className="min-h-0 flex-1 overflow-hidden bg-background">
           {isNarrow ? (
             // Hidden panels stay alive: the clip keeps playing and choices are kept
             PANELS.map(({ id, label }) => (
@@ -336,11 +335,6 @@ export const MainLayout = () => {
             </PanelGroup>
           )}
         </main>
-        <AssistantPanel view={assistantView} onOpenView={query => {
-          openView(query);
-          if (isNarrow) setShownPanel("analysis");
-        }} />
-        </div>
 
         {isNarrow && (
           <nav aria-label="Panels" className="grid grid-cols-4 border-t border-border bg-card">
@@ -356,6 +350,10 @@ export const MainLayout = () => {
         )}
       </div>
       <AudioUploader onUploadSuccess={handleUploadSuccess} model={model} />
+      <AssistantPanel view={assistantView} onOpenView={query => {
+        openView(query);
+        if (isNarrow) setShownPanel("analysis");
+      }} />
       <Tour isOpen={isTourOpen} onClose={closeTour} onShowPanel={setShownPanel} />
       </AssistantProvider>
     </EmbeddingProvider>

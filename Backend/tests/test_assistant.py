@@ -350,6 +350,22 @@ class TestTools:
         with pytest.raises(tools.ToolError, match="The emotions are: angry, happy, sad"):
             await tools.find_files(context, tools.Files(model="wavlm", dataset="tess", label="bored"))
 
+    async def test_groups_come_with_the_overall_result(self, monkeypatch):
+        """Without it, the assistant took one of the groups for all files"""
+        async def evaluate(request, model, dataset):
+            group = {"name": "us", "files": 2, "speakers": None, "error_rate": 0.06, "low": None, "high": None, "verdict": "unclear"}
+            return {"model": model, "dataset": dataset, "task": "transcription", "labelled_files": 4, "predicted_files": 4, "files": [{"filename": f"{i}.wav"} for i in range(4)],
+                    "dataset_in_training": False, "scores": {"word_error_rate": 0.0867}, "grouped": [{"column": "accent", "groups": [group]}]}
+        monkeypatch.setattr(evaluation, "evaluate_dataset", evaluate)
+        monkeypatch.setattr(tools, "get_session_id", lambda _: None)
+        monkeypatch.setattr(tools, "load_metadata", lambda *_: [{"filename": "clips/0.wav", "Accent": "us"}, {"filename": "1.wav", "Accent": "us"},
+                                                                {"filename": "2.wav", "Accent": "india"}, {"filename": "3.wav", "Accent": "unknown"}])
+        found = await tools.group_results_tool(tools.Context(None), tools.ForGroups(model="whisper-base", dataset="any"))
+        assert found["overall_word_error_rate_of_all_files"] == "8.7%"
+        split = found["splits"][0]
+        assert split["groups"][0]["share_of_files"] == "50.0%"
+        assert (split["files_that_say_the_accent"], split["files_that_don't_say_the_accent"]) == (3, 1)
+
     async def test_a_word_is_not_a_group(self, monkeypatch):
         """Asked for clips about a boy, small models look for an age of that name"""
         async def evaluate(request, model, dataset):

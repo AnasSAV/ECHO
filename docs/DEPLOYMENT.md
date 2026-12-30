@@ -149,7 +149,7 @@ All of these are off by default. [`deploy/echo.env.example`](../deploy/echo.env.
 
 ## The assistant
 
-The chat behind *Ask* needs a language model that can use tools and see pictures, on a server that speaks OpenAI's API with streaming. [`deploy/assistant.sh`](../deploy/assistant.sh) runs [Qwen3.5 9B](https://huggingface.co/Qwen/Qwen3.5-9B) with [llama.cpp](https://github.com/ggml-org/llama.cpp), for this computer only:
+The chat at the bottom right needs a language model that can use tools and see pictures, on a server that speaks OpenAI's API with streaming. [`deploy/assistant.sh`](../deploy/assistant.sh) runs [Qwen3.5 9B](https://huggingface.co/Qwen/Qwen3.5-9B) with [llama.cpp](https://github.com/ggml-org/llama.cpp), for this computer only:
 
 ```bash
 deploy/assistant.sh get      # once: 7.4 GB into ~/echo-assistant (64-bit ARM with an NVIDIA GPU)
