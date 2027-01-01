@@ -272,7 +272,13 @@ def _given(rows: dict[str, dict], files: list[dict], column: str) -> dict:
 
 
 _VERDICTS = {"worse": "clearly worse than the others", "better": "clearly better than the others",
-             "unclear": "not clearly different, chance can explain it", "too_few": "too few speakers to tell"}
+             "unclear": "can't be told from these files: not clearly different, as chance can explain it", "too_few": "too few speakers to tell"}
+
+
+def _in_short(groups: list[dict]) -> str:
+    """The small model takes "not clearly different" for "the same", so it gets the conclusion"""
+    clear = [f"{g['name']} is {_VERDICTS[g['verdict']]}" for g in groups if g["verdict"] in ("worse", "better")]
+    return "; ".join(clear[:8]) if clear else "These files can't tell whether it is worse for some groups than for others. That is neither a yes nor a no."
 
 
 @tool("group_results", lambda w: f"{_title(w.model)} on {_label(w.dataset)} by {(w.column or 'group').replace('_', ' ')}")
@@ -311,6 +317,7 @@ async def group_results_tool(context: Context, wanted: ForGroups) -> dict:
             clear = [g for g, raw in zip(groups, split["groups"]) if raw["verdict"] in ("worse", "better")]
             groups = (clear + [g for g in groups if g not in clear])[:most]
         shown.append({"split_by": "clip length" if split["column"] == "duration" else split["column"], "number_of_groups": len(split["groups"]),
+                      "in_short": _in_short(split["groups"]),
                       **_given(rows, result["files"], split["column"]),
                       "groups": groups})
     # Or one of the groups gets taken for all of them
@@ -490,7 +497,9 @@ async def find_files(context: Context, wanted: Files) -> dict:
     if wanted.order == "best_first":
         rows = rows[::-1]
     return {**_basis(result), "counted": f"files: {_which_files(wanted)}", "files_that_match": len(rows),
-            "they_are": f"{percent(len(rows) / compared if compared else 0)} of {compared} files" + (" of that emotion or group" if compared < len(result["files"]) else ""),
+            **({"they_are": f"{percent(len(rows) / compared)} of {compared} files" + (" of that emotion or group" if compared < len(result["files"]) else "")}
+               if len(rows) < compared else {}),   # "100% of 79 files" was taken for the share that is right
+            **({"the_model_was_right_on": f"{sum(map(is_right, rows))} of them, {percent(sum(map(is_right, rows)) / len(rows))}"} if wanted.which == "all" and rows else {}),
             **({"order": f"Those with the most mistakes come first, so the list isn't typical: {sum(map(is_right, rows))} of these {len(rows)} files have no mistake."}
                if wanted.which == "all" and wanted.order == "worst_first" and len(rows) > wanted.count else {}),
             "why_files_go_wrong": "ECHO doesn't know. Say so, and say how they go wrong instead: compare what is correct with what was predicted in the files below. "

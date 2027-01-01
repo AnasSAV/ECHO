@@ -352,6 +352,9 @@ class TestTools:
         assert found["files_that_match"] == 1 and found["files"][0]["file"] == "b.wav"
         assert (found["counted"], found["they_are"]) == ("files: labelled Angry, taken for happy", "50.0% of 2 files of that emotion or group")
         assert (await tools.find_files(context, tools.Files(model="wavlm", dataset="tess", which="right")))["files_that_match"] == 3
+        # How often is it right when it says happy?
+        said = await tools.find_files(context, tools.Files(model="wavlm", dataset="tess", predicted="happy"))
+        assert said["the_model_was_right_on"] == "1 of them, 50.0%" and "they_are" not in said
         # The worst files alone made the assistant think that all are like that, and make up reasons
         worst = await tools.find_files(context, tools.Files(model="wavlm", dataset="tess", count=1))
         assert "3 of these 4 files have no mistake" in worst["order"] and worst["why_files_go_wrong"].startswith("ECHO doesn't know")
@@ -372,6 +375,7 @@ class TestTools:
         assert found["overall_word_error_rate_of_all_files"] == "8.7%"
         split = found["splits"][0]
         assert split["groups"][0]["share_of_files"] == "50.0%"
+        assert split["in_short"].startswith("These files can't tell")   # it took "not clearly different" for "the same"
         assert (split["files_that_say_the_accent"], split["files_that_don't_say_the_accent"]) == (3, 1)
 
     async def test_a_word_is_not_a_group(self, monkeypatch):

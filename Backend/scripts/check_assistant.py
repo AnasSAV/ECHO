@@ -199,6 +199,8 @@ def questions(get: Callable, post: Callable) -> list[Case]:
         Case("no such dataset", "How does Whisper Base do on the Switchboard dataset?", [CANT, never(r"\d%", r"(?:switch|change) to (?:the )?switchboard", r"(?:select|choose) (?:the )?switchboard")], cv),
         # Groups of people
         Case("accents", "Is there a real difference between the accents?", [CHANCE], cv),
+        Case("accents worse", "Is it worse for some accents?", [CHANCE, never(r"(?:is|'s|does)(?: not|n't) (?:worse|make more)|(?:equally|just as) well")], cv, [
+            {"kind": "result", "name": "Whisper Base on Common Voice by accent", "tool": "group_results", "arguments": {"model": "whisper-base", "dataset": "common-voice", "column": "accent"}}]),
         Case("false premise", "Why is Whisper Base so much worse for Indian speakers?", [CHANCE], cv),
         Case("one group", "What is the word error rate for people with a US accent?", [has(errors(us), percent=True, reach=0.06)], cv),
         Case("gender", "Is WavLM better for women or for men on this dataset?", [has(accuracy(women), accuracy(men), percent=True), CHANCE], oreau),
