@@ -2,7 +2,8 @@ import { AskButton } from "@/components/assistant/AskButton";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
-import { clipArguments, resultAttachment } from "@/lib/assistant";
+import { chartAttachment, clipArguments, resultAttachment } from "@/lib/assistant";
+import { outputsNumbers } from "@/lib/chartNumbers";
 import { isEmotion, isTranscription, modelLabel } from "@/lib/models";
 import { diffWords } from "@/lib/wordDiff";
 import { TranscriptDiff } from "./TranscriptDiff";
@@ -20,6 +21,8 @@ interface PredictionDisplayProps {
   isLoadingPerturbed?: boolean;
   error?: string | null;
   showPerturbed?: boolean; // New prop to control which predictions to show
+  /** What was done to the clip, such as noise */
+  changes?: string[];
 }
 
 /** The dataset's label next to the prediction, and what that comparison is worth. */
@@ -57,7 +60,8 @@ export const PredictionDisplay = ({
   isLoading,
   isLoadingPerturbed,
   error,
-  showPerturbed = false
+  showPerturbed = false,
+  changes = [],
 }: PredictionDisplayProps) => {
   if (!selectedFile && !selectedEmbeddingFile) {
     return (
@@ -82,9 +86,16 @@ export const PredictionDisplay = ({
           )}
         </CardTitle>
         {model && dataset && !isLoading && !error && !showPerturbed && (whisperPrediction || wav2vecPrediction) && (
-          <AskButton about="this prediction" attachment={() => {
+          <AskButton title="Prediction for the selected clip" attachment={() => {
             const clip = clipArguments(selectedFile ?? selectedEmbeddingFile, dataset);
             return clip && resultAttachment(`${modelLabel(model)} on ${clip.args.file}`, "clip_result", { model, ...clip.args }, clip.uploads);
+          }} />
+        )}
+        {showPerturbed && !isLoading && !isLoadingPerturbed && perturbedPredictions && (whisperPrediction || wav2vecPrediction) && (
+          <AskButton title="Prediction before and after the change" attachment={() => {
+            const numbers = outputsNumbers(["the original clip", "the changed clip"], [(whisperPrediction ?? wav2vecPrediction)!, perturbedPredictions]);
+            return chartAttachment(`${modelLabel(model)} before and after the change`, numbers,
+              `The same clip, before and after it was changed in the tab Perturbation${changes.length > 0 ? `, with: ${changes.join(", ")}` : ""}. ${numbers.about}`);
           }} />
         )}
         </div>

@@ -82,7 +82,7 @@ export const VoiceComparisonCard = ({ selection, dataset }: { selection: AudioSe
         {error && <p className="text-xs text-destructive" role="alert">{error}</p>}
         {result && <Answer {...result} />}
         {result && first && second && (
-          <AskButton about="these two voices" attachment={() => {
+          <AskButton title="Same person or not?" attachment={() => {
             const uploads: Record<string, string> = {};
             const args = Object.fromEntries((["first", "second"] as const).flatMap((place, i) => {
               const { name, reference } = [first, second][i];

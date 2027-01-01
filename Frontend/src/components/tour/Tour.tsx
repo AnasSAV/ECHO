@@ -15,7 +15,7 @@ interface Step {
 }
 
 // Only on servers that have one
-const ASSISTANT: Step = { target: "assistant", title: "6. Ask", text: "Click here to chat with the assistant. It explains results, charts and clips, and shows where its numbers come from. The Ask buttons on the page attach what you want to talk about." };
+const ASSISTANT: Step = { target: "assistant", title: "6. Ask", text: "Click here to chat with the assistant. It explains results, charts and clips, and shows where its numbers come from. To ask about a chart, click Ask next to it, or choose it in the chat." };
 const STEPS: Step[] = [
   { title: "Welcome to ECHO", text: "ECHO shows what speech models do with audio, and why. This tour takes about a minute. You can open it again with the question mark at the top right." },
   { target: "model", title: "1. Choose a model and a dataset", text: "Whisper models write down what is said. Emotion models name the speaker's emotion. Every panel follows this choice." },

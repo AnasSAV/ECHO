@@ -4,9 +4,10 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { HowToRead } from "@/components/common/HelpTip";
 import { AskButton } from "@/components/assistant/AskButton";
-import { pictureAttachment, tableAttachment } from "@/lib/assistant";
+import { chartAttachment } from "@/lib/assistant";
 import { useChartColors } from "@/lib/chartColors";
-import { downloadPng, drawChart, type Table } from "@/lib/exports";
+import { textOf } from "@/lib/chartNumbers";
+import { downloadPng, type Table } from "@/lib/exports";
 
 interface ChartFrameProps {
   title: string;
@@ -14,8 +15,8 @@ interface ChartFrameProps {
   filename: string;
   /** How to read the chart, in a few plain sentences */
   help?: ReactNode;
-  /** The numbers that are drawn, for questions about them. Without them the picture has to do. */
-  data?: () => Table;
+  /** The numbers that are drawn, for questions about them, and what they come to if that can be said */
+  data: () => Table & { about?: string };
   children: ReactNode;
 }
 
@@ -27,9 +28,10 @@ export const ChartFrame = ({ title, svgRef, filename, help, data, children }: Ch
       <div className="flex flex-wrap items-center gap-x-3">
         <figcaption className="text-xs font-medium">{title}</figcaption>
         {help && <HowToRead chart={title}>{help}</HowToRead>}
-        <AskButton about={title} className="ml-auto" attachment={() => (data
-          ? tableAttachment(title, data())
-          : svgRef.current && drawChart(svgRef.current, surface).then(canvas => pictureAttachment(title, canvas)))} />
+        <AskButton title={title} className="ml-auto" attachment={() => {
+          const numbers = data();
+          return chartAttachment(title, numbers, [numbers.about, help && `How to read it: ${textOf(help)}`].filter(Boolean).join(" "));
+        }} />
         <Button
           size="sm" variant="ghost" className="h-6 px-2 text-muted-foreground print:hidden"
           aria-label={`Save as PNG: ${title}`}

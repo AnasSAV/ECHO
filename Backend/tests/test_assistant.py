@@ -1,16 +1,13 @@
 """The assistant, with a scripted stand-in for its language model."""
 import asyncio
-import base64
-import io
 import json
 
 import httpx
 import pandas as pd
 import pytest
-from PIL import Image, PngImagePlugin
 
 from app.api.routes import assistant as route, evaluation
-from app.assistant import conversation, files, guide, tools
+from app.assistant import charts, conversation, guide, tools
 from app.assistant.numbers import known_numbers, unsupported
 from app.core.settings import settings
 
@@ -85,8 +82,7 @@ def answer_of(events: list[dict]) -> str:
 
 
 def last_message(model: Model) -> str:
-    content = model.asked[-1]["messages"][-1]["content"]
-    return content if isinstance(content, str) else content[-1]["text"]
+    return model.asked[-1]["messages"][-1]["content"]
 
 
 class TestConversation:
@@ -99,7 +95,7 @@ class TestConversation:
         source = next(e for e in events if e["type"] == "source")
         assert source == {"type": "source", "number": 1, "title": "Results of WavLM on TESS", "tool": "dataset_results",
                           "arguments": {"model": "wavlm", "dataset": "tess"}}
-        assert events[-1] == {"type": "done", "unsupported": [], "from_picture": False, "cut_off": False}
+        assert events[-1] == {"type": "done", "unsupported": [], "cut_off": False}
         read = json.loads(last_message(model))
         assert read["accuracy"] == "75.0%" and "4 of 10" in read["caution"] and "trained" in read["caution_training"]
         assert read["other_models_that_do_the_same_and_are_not_part_of_this"] == ["Wav2Vec2"]
@@ -273,44 +269,42 @@ class TestAttachments:
         assert next(e for e in events if e["type"] == "source")["title"] == "My results"
         assert '"accuracy": "75.0%"' in last_message(model)
 
-    async def test_a_table_can_be_asked_about(self, client, model):
-        model.first = ("table_question", {"table": "s.csv"})
+    async def test_a_chart_comes_with_its_numbers_and_what_they_say(self, client, model):
+        model.says("Most of it, 80%, falls on “cat” [1].")
+        chart = {"kind": "chart", "name": "The clip on one timeline", "note": "ECHO with the model Whisper Base", "about": "Most saliency falls on “cat” with 80% of all.",
+                 "content": "words,share (%)\r\nthe,20\r\ncat,80\r\n"}
+        events = await ask(client, view={"model": "wavlm"}, attachments=[chart])
+        read = last_message(model)
+        assert "from ECHO with the model Whisper Base. Most saliency" in read and '{"words": "cat", "share (%)": 80}' in read
+        assert model.chosen is None   # everything is there, so nothing has to be looked up
+        assert [e["title"] for e in events if e["type"] == "source"] == ["The clip on one timeline"] and events[-1]["unsupported"] == []
+
+    async def test_a_long_list_can_be_asked_about(self, client, model):
+        model.first = ("table_question", {"table": "Files"})
         text = "City,Score\n" + "\n".join(f"{'Galle' if i % 2 else 'Kandy'},{i}" for i in range(100))
-        model.says("", ("table_question", {"table": "s.csv", "measure": "mean", "column": "score", "conditions": [
+        model.says("", ("table_question", {"table": "Files", "measure": "mean", "column": "score", "conditions": [
             {"column": "city", "comparison": "is", "value": "galle"}]})).says("50 [3].")
-        events = await ask(client, attachments=[{"kind": "file", "name": "s.csv", "content": text}])
+        events = await ask(client, attachments=[{"kind": "chart", "name": "Files", "content": text}])
         assert json.loads(last_message(model))["mean_of_score"] == 50.0 and events[-1]["type"] == "done"
         assert "table_question" in [t["function"]["name"] for t in model.asked[0]["tools"]]
 
-    async def test_a_picture_arrives_as_pixels_only(self, client, model):
-        info = PngImagePlugin.PngInfo()
-        info.add_text("Comment", "taken at home")
-        out = io.BytesIO()
-        Image.new("RGBA", (3000, 100), (0, 0, 0, 0)).save(out, "PNG", pnginfo=info)
-        model.says("It is empty, at 12%.")
-        events = await ask(client, attachments=[{"kind": "picture", "name": "p.png", "content": "data:image/png;base64," + base64.b64encode(out.getvalue()).decode()}])
-        sent = base64.b64decode(model.asked[0]["messages"][-1]["content"][0]["image_url"]["url"].split(",")[1])
-        picture = Image.open(io.BytesIO(sent))
-        assert picture.width == files._LONGEST_SIDE and picture.getpixel((0, 0)) == (255, 255, 255) and b"at home" not in sent
-        assert events[-1]["from_picture"] is True and events[-1]["unsupported"] == []
+    async def test_a_chart_without_numbers(self, client, model):
+        events = await ask(client, attachments=[{"kind": "chart", "name": "Empty", "content": "a,b\r\n"}])
+        assert events[-1] == {"type": "error", "message": "Empty has no numbers yet."} and not model.asked
 
-    @pytest.mark.parametrize("attachment, message", [
-        ({"kind": "picture", "name": "p.png", "content": "data:image/png;base64,AAAA"}, "can't be read|isn't a picture"),
-        ({"kind": "picture", "name": "p.svg", "content": "data:image/svg+xml;base64,PHN2Zz4="}, "isn't a picture"),
-        ({"kind": "file", "name": "t.csv", "content": ""}, "can't be read"),
-        ({"kind": "file", "name": "t.txt", "content": "x" * (files.MAX_TEXT + 1)}, "too large"),
-    ])
-    async def test_what_cannot_be_read(self, client, model, attachment, message):
-        import re
-        events = await ask(client, attachments=[attachment])
-        assert events[-1]["type"] == "error" and re.search(message, events[-1]["message"]) and not model.asked
+    @pytest.mark.parametrize("attachment", [
+        {"kind": "picture", "name": "p.png", "content": "data:image/png;base64,AAAA"}, {"kind": "file", "name": "t.txt", "content": "Hi"},
+        {"kind": "chart", "name": "Large", "content": "x" * 2_000_001}])
+    async def test_only_charts_and_results_are_taken(self, client, model, attachment):
+        response = await client.post("/assistant/ask", json={"messages": [{"role": "user", "text": "Hi"}], "attachments": [attachment]})
+        assert response.status_code == 422 and not model.asked
 
 
 class TestTables:
     rows = pd.DataFrame({"City": ["Galle", "Kandy", "galle "], "Score": [1, 2, 6]})
 
     def test_queries(self):
-        ask = lambda *a, **k: files.query_table(self.rows, *a, **k)  # noqa: E731
+        ask = lambda *a, **k: charts.query_table(self.rows, *a, **k)  # noqa: E731
         assert ask([], "mean", "score", "city")["groups"][0]["mean_of_score"] in (6.0, 3.5)
         assert ask([{"column": "city", "comparison": "is", "value": "GALLE"}], "sum", "score", None)["sum_of_score"] == 7
         assert ask([{"column": "score", "comparison": "above", "value": "1.5"}], "count", None, None)["rows_that_match"] == 2
@@ -320,11 +314,11 @@ class TestTables:
         (([{"column": "score", "comparison": "above", "value": "many"}], "count", None, None), "isn't a number")])
     def test_mistakes(self, query, message):
         with pytest.raises(ValueError, match=message):
-            files.query_table(self.rows, *query)
+            charts.query_table(self.rows, *query)
 
     def test_small_tables_are_shown_whole(self):
-        assert len(files.describe_table(self.rows)["all_rows"]) == 3
-        assert len(files.describe_table(pd.concat([self.rows] * 40))["first_12_rows"]) == 12
+        assert len(charts.describe_table(self.rows)["all_rows"]) == 3
+        assert len(charts.describe_table(pd.concat([self.rows] * 40))["first_12_rows"]) == 12
 
 
 class TestNumbers:
@@ -358,6 +352,9 @@ class TestTools:
         assert found["files_that_match"] == 1 and found["files"][0]["file"] == "b.wav"
         assert (found["counted"], found["they_are"]) == ("files: labelled Angry, taken for happy", "50.0% of 2 files of that emotion or group")
         assert (await tools.find_files(context, tools.Files(model="wavlm", dataset="tess", which="right")))["files_that_match"] == 3
+        # The worst files alone made the assistant think that all are like that, and make up reasons
+        worst = await tools.find_files(context, tools.Files(model="wavlm", dataset="tess", count=1))
+        assert "3 of these 4 files have no mistake" in worst["order"] and worst["why_files_go_wrong"].startswith("ECHO doesn't know")
         with pytest.raises(tools.ToolError, match="The emotions are: angry, happy, sad"):
             await tools.find_files(context, tools.Files(model="wavlm", dataset="tess", label="bored"))
 
@@ -470,7 +467,7 @@ class TestTools:
 
 
 def test_every_tool_can_be_described():
-    described = tools.offered(tools.Context(None, tables={"t": pd.DataFrame()}, is_apart=True))
+    described = tools.offered(tools.Context(None, tables={"t": pd.DataFrame()}))
     assert {d["function"]["name"] for d in described} == set(tools.TOOLS)
     assert "$" not in json.dumps(described)   # nothing that only makes sense elsewhere
     assert all(d["function"]["description"] and "title" not in d["function"]["parameters"] for d in described)

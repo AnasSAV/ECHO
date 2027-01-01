@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Check, Download, Play, RefreshCw, Search } from "lucide-react";
+import { AskButton } from "@/components/assistant/AskButton";
 import { HelpTip } from "@/components/common/HelpTip";
 import { JobStatus } from "@/components/common/JobStatus";
 import { Progress } from "@/components/ui/progress";
@@ -11,12 +12,13 @@ import { UploadButton } from "../audio/UploadButton";
 import { AudioDataTable, type InferenceStatus } from "../audio/AudioDataTable";
 import { toast } from "sonner";
 import { getJson, postJson } from "@/lib/api";
+import { chartAttachment } from "@/lib/assistant";
 import { predictionToText } from "@/lib/audioFiles";
 import { referenceColumns, rowFilename, rowId, rowValue, type DatasetRow } from "@/lib/datasetRows";
-import { downloadCsv } from "@/lib/exports";
+import { downloadCsv, type Table } from "@/lib/exports";
 import { startJob, type JobHandle, type JobStatus as Job } from "@/lib/jobs";
-import { SAMPLE_SIZE } from "@/lib/datasets";
-import { isTranscription } from "@/lib/models";
+import { datasetLabel, SAMPLE_SIZE } from "@/lib/datasets";
+import { isTranscription, modelLabel } from "@/lib/models";
 import { MicrophoneRecorder } from "../audio/MicrophoneRecorder";
 import type { UploadedFile } from "@/types/api";
 
@@ -39,6 +41,9 @@ interface AudioDatasetPanelProps {
   /** Raising this loads the rows again, e.g. after labels were added */
   reloadKey?: number;
 }
+
+/** Columns that the list has anyway, and those that say nothing about a file */
+const LISTED = new Set(["id", "path", "file", "filepath", "filename", "client_id", "duration", "length"]);
 
 const NO_ROWS: DatasetRow[] = [];
 const NO_UPLOADS: UploadedFile[] = [];
@@ -250,20 +255,27 @@ export const AudioDatasetPanel = ({
   // A job that another window cancelled can be started again
   const proceed = () => (job?.state === "cancelled" ? setAttempt(count => count + 1) : jobHandle.current?.resume());
 
-  const exportTable = () => {
+  /** The list as numbers; with `details` also what the dataset says about each file */
+  const listTable = (details: boolean): Table => {
     const forModel = model ?? "";
     const reference = referenceColumns(forModel);
     const transcripts = isTranscription(forModel);
-    downloadCsv(`${dataset}_${forModel}.csv`,
-      ["filename", "prediction", "reference", transcripts ? "word_error_rate" : "correct", "duration"],
-      [
-        ...uploadedFiles.map(file => [file.filename, predictionMap[file.file_id]?.trim(), "", "", file.duration]),
+    const more = details ? [...new Set(datasetMetadata.flatMap(row => Object.keys(row)))].filter(column => !LISTED.has(column) && !reference.includes(column)) : [];
+    return {
+      columns: ["filename", "prediction", "reference", transcripts ? "word_error_rate" : "correct", "duration", ...more],
+      rows: [
+        ...uploadedFiles.map(file => [file.filename, predictionMap[file.file_id]?.trim(), "", "", file.duration, ...more.map(() => "")]),
         ...datasetMetadata.map(row => {
           const error = errors[rowFilename(row)];
           return [rowFilename(row), predictionMap[rowId(row)]?.trim(), rowValue(row, reference),
-            error === undefined || transcripts ? error : error === 0, rowValue(row, ["duration", "length"])];
+            error === undefined || transcripts ? error : error === 0, rowValue(row, ["duration", "length"]), ...more.map(column => rowValue(row, [column]))];
         }),
-      ]);
+      ],
+    };
+  };
+  const exportTable = () => {
+    const { columns, rows } = listTable(false);
+    downloadCsv(`${dataset}_${model ?? ""}.csv`, columns, rows);
   };
 
   return (
@@ -282,6 +294,12 @@ export const AudioDatasetPanel = ({
             {uploadedFiles.length > 0 && <Badge variant="outline" className="bg-muted">{uploadedFiles.length} uploaded</Badge>}
             {!job && isInferenceComplete && waiting.length === 0 && (
               <Badge variant="outline"><Check className="mr-1 h-3 w-3" />Every file predicted</Badge>
+            )}
+            {datasetMetadata.length + uploadedFiles.length > 0 && (
+              <AskButton title="List of files" attachment={() => chartAttachment(
+                `Files of ${dataset === "custom" ? "the uploads" : datasetLabel(dataset)}`, listTable(true),
+                `One row for each file, with what ${modelLabel(model ?? "")} predicted, the dataset's reference and what else the dataset says about it. ${
+                  isTranscription(model ?? "") ? "A word_error_rate of 0.1 means 10%." : "“correct” is empty for files without a prediction or label."}`)} />
             )}
             <UploadButton model={model ?? "whisper-base"} onUploaded={onUploadSuccess} />
             <MicrophoneRecorder model={model ?? "whisper-base"} onRecorded={onUploadSuccess} />

@@ -105,7 +105,7 @@ export const RobustnessPanel = ({ selectedFile, model, dataset, rows }: Robustne
         <div className="flex items-center justify-between gap-2">
           <CardTitle className="text-sm">Robustness</CardTitle>
           {single && !isRunning && (
-            <AskButton about="this test" attachment={() => {
+            <AskButton title="Robustness, step by step" attachment={() => {
               const clip = clipArguments(selectedFile, dataset);
               return clip && resultAttachment(`${modelLabel(model)} with changed ${kind}: ${clip.args.file}`, "clip_robustness", { model, change: kind, ...clip.args }, clip.uploads);
             }} />

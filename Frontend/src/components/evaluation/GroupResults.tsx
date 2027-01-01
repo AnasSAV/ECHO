@@ -123,7 +123,7 @@ export const GroupResults = ({ evaluation, column, onColumn, selected, onSelect 
           {evaluation.task === "transcription" && <p>Here a file has at most as many errors as words. Otherwise the few files where a model repeats itself endlessly would decide every comparison, so these rates can be lower than the overall word error rate.</p>}
           <p>Click a group to list its files.</p>
         </HowToRead>
-        <AskButton about="these groups" className="ml-auto" attachment={() => resultAttachment(
+        <AskButton title="Results by group" className="ml-auto" attachment={() => resultAttachment(
           `${modelLabel(evaluation.model)} on ${datasetLabel(evaluation.dataset)} by ${columnLabel(split.column).toLowerCase()}`, "group_results",
           { model: evaluation.model, dataset: evaluation.dataset, column: split.column })} />
         <Button size="sm" variant="outline" className="h-6 text-xs" onClick={() => exportGroups(evaluation)}>

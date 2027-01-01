@@ -774,16 +774,17 @@ class AssistantMessage(BaseModel):
 
 class AssistantAttachment(BaseModel):
     """
-    What a question is about. `result`: something ECHO can look up, as the tool and its arguments.
-    `file`: the text of a table, or of what is on screen. `picture`: a data URL.
+    The chart or result of ECHO that a question is about. `result`: the server looks it up again, with a tool and
+    its arguments. `chart`: the numbers behind something that only the page has.
     """
-    kind: Literal["result", "file", "picture"]
+    kind: Literal["result", "chart"]
     name: str = Field(min_length=1, max_length=200)
     tool: Optional[str] = None
     arguments: dict[str, Any] = {}
-    note: str = Field("", max_length=500, description="Where a file or picture comes from, if it was taken from ECHO")
     uploads: dict[str, str] = Field({}, max_length=2, description="Paths of the uploaded clips among the arguments, by name")
-    content: str = Field("", max_length=12_000_000)
+    note: str = Field("", max_length=500, description="Of a chart: where in ECHO it was, with which model and dataset")
+    about: str = Field("", max_length=4_000, description="Of a chart: how to read it, and what it comes to")
+    content: str = Field("", max_length=2_000_000, description="Of a chart: its numbers as CSV")
 
 
 class AssistantView(BaseModel):

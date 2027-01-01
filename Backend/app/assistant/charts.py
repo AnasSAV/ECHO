@@ -1,19 +1,12 @@
-"""What people attach to a question: pictures, tables and text. Nothing of it is stored."""
-import base64
-import binascii
+"""Reads the numbers behind charts that people attach to a question. Nothing of it is stored."""
 import io
 import json
 from typing import Any, Optional
 
 import pandas as pd
-from PIL import Image
 
-MAX_PICTURE_BYTES = 8 * 1024 * 1024
-MAX_PICTURE_PIXELS = 40_000_000
-MAX_TEXT = 2_000_000          # letters
-_LONGEST_SIDE = 1400          # pixels; larger pictures take the model longer without telling it more
 _SHOWN_ROWS = 12
-_SMALL_TABLE = 40             # rows; up to this many are shown in full
+_SMALL_TABLE = 60             # rows; up to this many are shown in full
 _SHOWN_TEXT = 9000
 _MOST_COLUMNS = 40
 
@@ -22,48 +15,21 @@ class BadAttachment(ValueError):
     """With a message for the person who attached it"""
 
 
-def picture(name: str, data_url: str) -> str:
-    """The picture as a new, smaller PNG or JPEG, so that nothing but its pixels gets any further."""
-    head, _, encoded = data_url.partition(",")
-    if not head.startswith("data:image/") or not head.endswith(";base64"):
-        raise BadAttachment(f"{name} isn't a picture that can be read.")
-    if len(encoded) > MAX_PICTURE_BYTES * 4 // 3 + 4:
-        raise BadAttachment(f"{name} is too large. Pictures can have up to {MAX_PICTURE_BYTES // 1024 ** 2} MB.")
+def table(name: str, text: str) -> pd.DataFrame:
     try:
-        image = Image.open(io.BytesIO(base64.b64decode(encoded, validate=True)), formats=("PNG", "JPEG", "WEBP"))
-        if image.width * image.height > MAX_PICTURE_PIXELS:
-            raise BadAttachment(f"{name} has too many pixels.")
-        image.load()
-        image.thumbnail((_LONGEST_SIDE, _LONGEST_SIDE))
-        # Charts with a transparent background would turn black
-        image = image.convert("RGBA")
-        flat = Image.new("RGB", image.size, "white")
-        flat.paste(image, mask=image.getchannel("A"))
-    except (binascii.Error, OSError, SyntaxError, Image.DecompressionBombError) as e:
-        raise BadAttachment(f"{name} isn't a picture that can be read. Use PNG, JPEG or WebP.") from e
-    out = io.BytesIO()
-    flat.save(out, "PNG")
-    return "data:image/png;base64," + base64.b64encode(out.getvalue()).decode()
-
-
-def table(name: str, text: str) -> Optional[pd.DataFrame]:
-    """The rows of a CSV or TSV file, or None if it is something else."""
-    if not name.lower().endswith((".csv", ".tsv")):
-        return None
-    try:
-        rows = pd.read_csv(io.StringIO(text), sep="\t" if name.lower().endswith(".tsv") else ",", nrows=200_000)
+        rows = pd.read_csv(io.StringIO(text), nrows=200_000)
     except (ValueError, pd.errors.ParserError) as e:
-        raise BadAttachment(f"{name} can't be read as a table: {e}") from e
+        raise BadAttachment(f"{name} can't be read. Remove it and attach it again.") from e
     rows.columns = [str(c).strip() for c in rows.columns]
     if rows.empty or not len(rows.columns):
-        raise BadAttachment(f"{name} has no rows.")
+        raise BadAttachment(f"{name} has no numbers yet.")
     return rows
 
 
 def _value(value: Any) -> Any:
     if pd.isna(value):
         return None
-    if isinstance(value, float) or hasattr(value, "dtype"):
+    if isinstance(value, (int, float)) or hasattr(value, "dtype"):
         value = value.item() if hasattr(value, "item") else value
         return round(value, 4) if isinstance(value, float) else value
     return str(value)[:200]

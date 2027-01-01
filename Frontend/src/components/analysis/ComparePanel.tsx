@@ -10,9 +10,10 @@ import { StatTile } from "@/components/evaluation/StatTile";
 import { useEvaluation } from "@/hooks/useEvaluation";
 import { usePredictions } from "@/hooks/usePredictions";
 import { postJson } from "@/lib/api";
-import { resultAttachment } from "@/lib/assistant";
+import { chartAttachment, resultAttachment } from "@/lib/assistant";
 import { runJob } from "@/lib/jobs";
 import type { AudioSelection } from "@/lib/audioFiles";
+import { outputsNumbers } from "@/lib/chartNumbers";
 import { datasetLabel } from "@/lib/datasets";
 import { rowFilename, type DatasetRow } from "@/lib/datasetRows";
 import { compareEvaluations, percent, type Evaluation } from "@/lib/evaluation";
@@ -149,6 +150,8 @@ const Comparison = ({ selection, model, second, dataset, rows, prediction, evalu
 
   const comparison = evaluation && otherEvaluation ? compareEvaluations(evaluation, otherEvaluation) : null;
   const measure = isTranscription(model) ? "Word error rate" : "Accuracy";
+  const mineFull = prediction.whisperPrediction ?? prediction.wav2vecPrediction;
+  const theirsFull = other.whisperPrediction ?? other.wav2vecPrediction;
   const mine = prediction.whisperPrediction?.predicted_transcript;
   const theirs = other.whisperPrediction?.predicted_transcript;
   const missing = otherEvaluation ? otherEvaluation.labelled_files - otherEvaluation.predicted_files : 0;
@@ -165,7 +168,15 @@ const Comparison = ({ selection, model, second, dataset, rows, prediction, evalu
         <CardContent className="space-y-3">
           {selection ? (
             <>
-              <div className="text-xs font-medium">The selected file</div>
+              <div className="flex items-center justify-between gap-2 text-xs font-medium">
+                The selected file
+                {mineFull && theirsFull && !prediction.isLoading && !other.isLoading && (
+                  <AskButton title="The two models on the selected file" attachment={() => {
+                    const numbers = outputsNumbers([modelLabel(model), modelLabel(second)], [mineFull, theirsFull]);
+                    return chartAttachment(`${modelLabel(model)} and ${modelLabel(second)} on ${typeof selection === "string" ? selection : selection.filename}`, numbers, numbers.about);
+                  }} />
+                )}
+              </div>
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-2">
                 <OnePrediction model={model} prediction={prediction} />
                 <OnePrediction model={second} prediction={other} />
@@ -187,7 +198,7 @@ const Comparison = ({ selection, model, second, dataset, rows, prediction, evalu
             <div className="flex items-center justify-between gap-2">
               <CardTitle className="text-sm">On {datasetLabel(dataset)}</CardTitle>
               {comparison && (
-                <AskButton about="this comparison" className="ml-auto" attachment={() => resultAttachment(
+                <AskButton title="The two models on the whole dataset" className="ml-auto" attachment={() => resultAttachment(
                   `${modelLabel(model)} and ${modelLabel(second)} on ${datasetLabel(dataset)}`, "compare_models", { first_model: model, second_model: second, dataset })} />
               )}
               {!progress && missing > 0 && (

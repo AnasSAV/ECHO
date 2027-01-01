@@ -61,9 +61,14 @@ export const describeAccuracy = ({ overall, nearest, speakers }: VoiceAccuracy):
   `Two clips of the same person are recognised as such in ${share(overall.same.value)} of cases, and two different people are told apart in ${share(overall.different.value)}. `
   + `The most alike clip is of the same person for ${share(nearest)} of the clips, among ${speakers} people.`;
 
+export const searchTable = (search: VoiceSearch): Table => ({
+  columns: ["filename", "alike", "speaker", "same_person"],
+  rows: search.matches.map(({ filename, alike, speaker, is_same }) => [filename, alike, speaker, is_same === null ? null : String(is_same)]),
+});
+
 export function exportSearch(search: VoiceSearch, clip: string, dataset: string) {
-  downloadCsv(`voices_like_${clip}_${dataset}.csv`, ["filename", "alike", "speaker", "same_person"],
-    search.matches.map(({ filename, alike, speaker, is_same }) => [filename, alike, speaker, is_same === null ? null : String(is_same)]));
+  const { columns, rows } = searchTable(search);
+  downloadCsv(`voices_like_${clip}_${dataset}.csv`, columns, rows);
 }
 
 export function accuracyTable(result: VoiceAccuracy): Table {

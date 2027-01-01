@@ -129,16 +129,16 @@ The round button at the bottom right opens a chat about what is on screen. Drag 
 
 Ask how good a model is, whether a difference between groups is real, why a clip was misheard, or how to read a chart. The assistant looks up the results in ECHO, and can compute what is missing for a clip, such as its saliency or how it holds up against noise. It only reads: it can't start work on a whole dataset, change or delete anything.
 
-To talk about something in particular, attach it:
+To talk about a particular chart, list or result, choose it:
 
-- The **Ask** buttons next to results, charts, predictions and voices attach what they belong to. Results are looked up again and charts come with their numbers, so both are exact
-- **Attach**, paste or drop pictures (PNG, JPEG, WebP), tables (CSV, TSV) and text files, such as a screenshot or your own measurements. The assistant can count, filter and average the rows of a table
+- Click **Ask** next to it on the page: the plot of the dataset, the timeline, attention, saliency, results, groups, the list of files, a prediction, voices and so on
+- Or click **Add a chart or result** in the chat. It lists everything that is on the page now, and what the other tabs have for the same model, dataset and clip
 
-Attachments stay for the next questions until you remove them.
+Choose several to compare them. What you chose stays for the next questions until you remove it, or choose something else after a question. The assistant gets the numbers behind a chart and not a picture of it, so it doesn't have to guess them. Only ECHO's own charts and results can be added, no files from your computer; upload recordings with **Upload** at the top.
 
-**How far to trust it:** the numbers in square brackets lead to the sources of an answer; click one to see the original. Every number in an answer is compared with the sources. If one is in none of them, the assistant has to correct itself, and if it stays, you are told. That finds numbers that were made up, but not a right number in the wrong place or a wrong explanation, so check what matters. What it reads off a picture is only approximate. Of 102 [questions with known answers](../Backend/scripts/check_assistant.py) it got 97 right. The mistakes were mostly wrong conclusions from right numbers, and guesses at causes.
+**How far to trust it:** the numbers in square brackets lead to the sources of an answer; click one to see the original. Every number in an answer is compared with the sources. If one is in none of them, the assistant has to correct itself, and if it stays, you are told. That finds numbers that were made up, but not a right number in the wrong place or a wrong explanation, so check what matters. Of 112 [questions with known answers](../Backend/scripts/check_assistant.py) it got 110 right. Most of these questions were also used to improve it, so expect somewhat less from your own. What goes wrong most often is a wrong conclusion from right numbers, or a side remark that no source supports.
 
-**Privacy:** the language model runs on the ECHO server. Questions, attachments and answers aren't sent to other companies, stored or logged. The conversation is gone when you close or reload the page.
+**Privacy:** the language model runs on the ECHO server. Questions, charts and answers aren't sent to other companies, stored or logged. The conversation is gone when you close or reload the page.
 
 ## Save and share
 

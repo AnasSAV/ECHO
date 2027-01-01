@@ -263,7 +263,7 @@ export const SaliencyVisualization = ({ selectedFile, model, dataset, wordIndex 
                 </SelectContent>
               </Select>
               {saliencyData && !loading && !error && model && dataset && (
-                <AskButton about="this explanation" attachment={() => {
+                <AskButton title="Saliency: what the output is based on" attachment={() => {
                   const clip = clipArguments(selectedFile, dataset);
                   return clip && resultAttachment(`Saliency of ${modelLabel(model)} for ${clip.args.file}`, "clip_explanation",
                     { model, method: selectedMethod, ...(wordIndex == null ? {} : { word: wordIndex + 1 }), ...clip.args }, clip.uploads);

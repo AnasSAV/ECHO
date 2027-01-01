@@ -30,6 +30,8 @@ interface LineChartProps {
   filename: string;
   /** How to read the chart, in a few plain sentences */
   help?: ReactNode;
+  /** What the chart comes to, if that can be said in a sentence. For questions about it */
+  about?: string;
 }
 
 const MAX_WIDTH = 740;
@@ -46,7 +48,7 @@ function niceStep(max: number): number {
   return [1, 2, 2.5, 5, 10].map(m => m * power).find(step => step >= raw - 1e-12)!;
 }
 
-export const LineChart = ({ title, points, xLabel, yLabel, series, yMax, atLeast = 0.19, format, reference, filename, help }: LineChartProps) => {
+export const LineChart = ({ title, points, xLabel, yLabel, series, yMax, atLeast = 0.19, format, reference, filename, help, about }: LineChartProps) => {
   const { ink: INK, muted: MUTED, grid: GRID, axis, surface } = useChartColors();
   // Drawn at its real width, so the text has the same size on every screen
   const [frameRef, frameWidth] = useWidth(640);
@@ -87,6 +89,7 @@ export const LineChart = ({ title, points, xLabel, yLabel, series, yMax, atLeast
   const isPercent = format(1).endsWith("%");
   const exact = (value: number | null) => (value === null ? null : Number((isPercent ? value * 100 : value).toFixed(2)));
   const data = () => ({
+    about,
     columns: [xLabel, ...series.flatMap(s => [s.name, ...(s.range ? [`${s.name}, lowest`, `${s.name}, highest`] : [])]).map(name => (isPercent ? `${name} (%)` : name))],
     rows: points.map((point, i) => [point, ...series.flatMap(s => [s.values[i], ...(s.range ? [s.range[0][i], s.range[1][i]] : [])].map(exact))]),
   });

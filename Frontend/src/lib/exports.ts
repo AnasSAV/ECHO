@@ -34,7 +34,7 @@ export function downloadCsv(filename: string, columns: string[], rows: Cell[][])
 }
 
 /** An SVG drawing as pixels, at twice its size. Parts marked data-live, such as the pointer's line, are left out. */
-export async function drawChart(svg: SVGSVGElement, background: string): Promise<HTMLCanvasElement> {
+async function drawChart(svg: SVGSVGElement, background: string): Promise<HTMLCanvasElement> {
   const { width, height } = svg.viewBox.baseVal;
   const copy = svg.cloneNode(true) as SVGSVGElement;
   copy.querySelectorAll("[data-live]").forEach(part => part.remove());

@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type ClipboardEvent, type DragEvent, type FormEvent } from "react";
-import { ArrowUp, ChartNoAxesColumn, Check, Copy, FileText, Image, Loader2, MessageCircleQuestion, Paperclip, Plus, Square, TriangleAlert, X } from "lucide-react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { ArrowUp, ChartNoAxesColumn, Check, Copy, Loader2, MessageCircleQuestion, Plus, Square, TriangleAlert, X } from "lucide-react";
 import { toast } from "sonner";
 import { HelpTip } from "@/components/common/HelpTip";
 import { Button } from "@/components/ui/button";
@@ -7,14 +7,13 @@ import { Textarea } from "@/components/ui/textarea";
 import { useAssistant, type Exchange } from "@/contexts/AssistantContext";
 import { useCornerSize } from "@/hooks/useCornerSize";
 import { useIsNarrow, useMediaQuery } from "@/hooks/useMediaQuery";
-import { ACCEPTED_FILES, fileAttachment, sourceView, type AssistantView, type Attachment, type Source } from "@/lib/assistant";
+import { sourceView, type AssistantView, type Source } from "@/lib/assistant";
 import { isTranscription } from "@/lib/models";
 import { AnswerText } from "./AnswerText";
-
-const KIND_ICONS: Record<Attachment["kind"], typeof FileText> = { result: ChartNoAxesColumn, file: FileText, picture: Image };
+import { ChartMenu } from "./ChartMenu";
 
 function suggestions(view: AssistantView, hasAttachments: boolean): string[] {
-  if (hasAttachments) return ["Explain this in simple words", "What stands out here?", "How sure can I be of this?"];
+  if (hasAttachments) return ["Explain this in simple words", "What stands out here?", "What can I conclude from this, and what not?"];
   const hasDataset = !!view.dataset && view.dataset !== "custom";
   return [
     ...(view.file ? ["Why did the model give this output for the selected clip?"] : []),
@@ -36,7 +35,7 @@ const SourceNumber = ({ source, number, onOpen }: { source?: Source; number: num
 };
 
 const Answer = ({ exchange, onOpenView }: { exchange: Exchange; onOpenView: (query: string) => void }) => {
-  const { answer, steps, sources, state, error, unsupported, fromPicture, cutOff, view } = exchange;
+  const { answer, steps, sources, state, error, unsupported, cutOff, view } = exchange;
   const [isCopied, setIsCopied] = useState(false);
   const opener = (source: Source | undefined) => {
     const query = source && sourceView(source, view);
@@ -76,7 +75,6 @@ const Answer = ({ exchange, onOpenView }: { exchange: Exchange; onOpenView: (que
           <span>{unsupported.join(", ")}: {unsupported.length === 1 ? "this number is" : "these numbers are"} in none of the sources. Don't rely on {unsupported.length === 1 ? "it" : "them"}.</span>
         </p>
       )}
-      {state === "done" && fromPicture && <p className="mb-0 text-xs text-muted-foreground">Numbers read from a picture are only approximate.</p>}
       {sources.length > 0 && state !== "running" && (
         <div className="space-y-0.5">
           <div className="text-xs font-medium text-muted-foreground">Sources</div>
@@ -110,20 +108,18 @@ const CORNER = "fixed bottom-4 right-4 z-40 max-[1099px]:bottom-[4.5rem] print:h
 const EDGE = "absolute z-10 touch-none transition-colors hover:bg-primary/40 focus-visible:bg-primary focus-visible:outline-none";
 
 /**
- * A button in the bottom right corner, and the chat window it opens. Things are attached there, or with the Ask buttons
- * all over the page.
+ * A button in the bottom right corner, and the chat window it opens. Charts and results of the page are added there, or
+ * with the Ask buttons next to them.
  */
 export const AssistantPanel = ({ view, onOpenView }: { view: AssistantView; onOpenView: (query: string) => void }) => {
-  const { status, isOpen, focusRequest, open, close, attachments, attach, detach, exchanges, ask, stop, startOver } = useAssistant();
+  const { status, isOpen, focusRequest, open, close, attachments, detach, exchanges, ask, stop, startOver } = useAssistant();
   const isNarrow = useIsNarrow();
   const fillsScreen = useMediaQuery("(max-width: 639px)");
   const { size, element, handle, separator } = useCornerSize("echo.assistantSize", USUAL_SIZE, LEAST_SIZE);
   const launcher = useRef<HTMLButtonElement>(null);
   const [seen, setSeen] = useState(0);
   const [question, setQuestion] = useState("");
-  const [isDragging, setIsDragging] = useState(false);
   const field = useRef<HTMLTextAreaElement>(null);
-  const files = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const followsEnd = useRef(true);
   const last = exchanges[exchanges.length - 1];
@@ -159,15 +155,6 @@ export const AssistantPanel = ({ view, onOpenView }: { view: AssistantView; onOp
     );
   }
 
-  const add = async (chosen: Iterable<File>) => {
-    for (const file of chosen) {
-      try {
-        attach(await fileAttachment(file));
-      } catch (error) {
-        toast.error(error instanceof Error ? error.message : "The file can't be read.");
-      }
-    }
-  };
   const send = (text: string) => {
     if (!text.trim() || isRunning) return;
     followsEnd.current = true;
@@ -178,19 +165,6 @@ export const AssistantPanel = ({ view, onOpenView }: { view: AssistantView; onOp
     event.preventDefault();
     send(question);
   };
-  const onPaste = (event: ClipboardEvent) => {
-    if (event.clipboardData.files.length === 0) return;
-    event.preventDefault();
-    void add([...event.clipboardData.files]);
-  };
-  const onDrop = (event: DragEvent) => {
-    // Otherwise the page takes it for audio
-    event.preventDefault();
-    event.stopPropagation();
-    setIsDragging(false);
-    void add([...event.dataTransfer.files]);
-  };
-
   return (
     <aside
       ref={element} aria-label="Assistant" data-tour="assistant"
@@ -198,10 +172,6 @@ export const AssistantPanel = ({ view, onOpenView }: { view: AssistantView; onOp
         : `${CORNER} flex max-h-[calc(100dvh-2rem)] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-lg border border-border bg-card shadow-2xl max-[1099px]:max-h-[calc(100dvh-5.5rem)]`}
       style={fillsScreen ? undefined : size}
       onKeyDown={event => { if (event.key === "Escape") close(); }}
-      onDragEnter={event => { event.stopPropagation(); setIsDragging(true); }}
-      onDragOver={event => { event.preventDefault(); event.stopPropagation(); }}
-      onDragLeave={event => { event.stopPropagation(); if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setIsDragging(false); }}
-      onDrop={onDrop}
     >
       {!fillsScreen && (
         <>
@@ -217,9 +187,9 @@ export const AssistantPanel = ({ view, onOpenView }: { view: AssistantView; onOp
         <h2 className="text-sm font-semibold">Assistant</h2>
         <HelpTip about="the assistant">
           <p>Ask about results, charts, clips, or how something works. The assistant looks things up in ECHO and shows its sources; click a number to see where it comes from.</p>
-          <p>Attach what you want to talk about with the <b>Ask</b> buttons on the page, or add a picture, a table or a text file. You can paste screenshots.</p>
-          <p>It can be wrong. Numbers are compared with the sources, and those that are in none of them are pointed out, but its explanations aren't checked. Numbers from pictures are only approximate.</p>
-          <p>It runs on this server ({status.model}). Questions and attachments aren't sent to anyone else or stored; the conversation is gone when you close the page.</p>
+          <p>To talk about a chart, a list or a result, click <b>Ask</b> next to it on the page, or choose it here with <b>Add a chart or result</b>. You can add several and compare them.</p>
+          <p>It can be wrong. Numbers are compared with the sources, and those that are in none of them are pointed out, but its explanations aren't checked.</p>
+          <p>It runs on this server ({status.model}). Your questions aren't sent to anyone else or stored; the conversation is gone when you close the page.</p>
         </HelpTip>
         <Button size="sm" variant="ghost" className="ml-auto h-7 px-2 text-xs" onClick={startOver} disabled={exchanges.length === 0 && attachments.length === 0}>
           <Plus className="h-3.5 w-3.5" />New
@@ -237,7 +207,7 @@ export const AssistantPanel = ({ view, onOpenView }: { view: AssistantView; onOp
         {exchanges.length === 0 && (
           <div className="space-y-2">
             <p className="mb-0 text-xs text-muted-foreground">
-              {attachments.length > 0 ? "Ask something about what you attached." : "Ask about what is on screen, or attach something with the Ask buttons on the page."}
+              {attachments.length > 0 ? "Ask something about what you added." : "Ask about what is on screen, or add the chart or result you mean: here below, or with the Ask button next to it on the page."}
             </p>
             {suggestions(view, attachments.length > 0).map(text => (
               <button key={text} type="button" disabled={!status.ready} onClick={() => send(text)}
@@ -263,27 +233,24 @@ export const AssistantPanel = ({ view, onOpenView }: { view: AssistantView; onOp
 
       <form className="space-y-2 border-t border-border p-3" onSubmit={onSubmit}>
         {attachments.length > 0 && (
-          <ul className="flex flex-wrap gap-1.5" aria-label="Attached">
-            {attachments.map(({ id, name, kind }) => {
-              const Icon = KIND_ICONS[kind];
-              return (
+          <ul className="flex flex-wrap gap-1.5" aria-label="What the question is about">
+            {attachments.map(({ id, name }) => (
                 <li key={id} className="flex max-w-full items-center gap-1 rounded border border-border bg-muted/50 py-0.5 pl-1.5 text-xs">
-                  <Icon className="h-3 w-3 shrink-0 text-muted-foreground" aria-hidden />
+                  <ChartNoAxesColumn className="h-3 w-3 shrink-0 text-muted-foreground" aria-hidden />
                   <span className="truncate" title={name}>{name}</span>
                   <button type="button" className="rounded p-1 text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label={`Remove ${name}`} onClick={() => detach(id)}>
                     <X className="h-3 w-3" />
                   </button>
                 </li>
-              );
-            })}
+            ))}
           </ul>
         )}
-        <div className={`rounded-md border bg-background focus-within:ring-2 focus-within:ring-ring ${isDragging ? "border-primary" : "border-input"}`}>
+        <div className="rounded-md border border-input bg-background focus-within:ring-2 focus-within:ring-ring">
           <Textarea
             ref={field} value={question} rows={2} maxLength={8000} aria-label="Your question"
-            placeholder={isDragging ? "Drop it here" : "Ask a question"}
+            placeholder="Ask a question"
             className="min-h-0 resize-none border-0 px-2.5 py-2 text-xs focus-visible:ring-0 focus-visible:ring-offset-0"
-            onChange={event => setQuestion(event.target.value)} onPaste={onPaste}
+            onChange={event => setQuestion(event.target.value)}
             onKeyDown={event => {
               if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
                 event.preventDefault();
@@ -292,11 +259,7 @@ export const AssistantPanel = ({ view, onOpenView }: { view: AssistantView; onOp
             }}
           />
           <div className="flex items-center justify-between p-1.5">
-            <input ref={files} type="file" multiple hidden accept={ACCEPTED_FILES} aria-label="Files to attach"
-              onChange={event => { void add([...(event.target.files ?? [])]); event.target.value = ""; }} />
-            <Button type="button" size="sm" variant="ghost" className="h-7 px-2 text-xs text-muted-foreground" title="Picture, table or text" onClick={() => files.current?.click()}>
-              <Paperclip className="h-3.5 w-3.5" />Attach
-            </Button>
+            <ChartMenu view={view} />
             {isRunning
               ? <Button type="button" size="sm" variant="outline" className="h-7 text-xs" onClick={stop}><Square className="h-3 w-3" />Stop</Button>
               : <Button type="submit" size="sm" className="h-7 w-7 p-0" aria-label="Send" disabled={!question.trim() || !status.ready}><ArrowUp className="h-4 w-4" /></Button>}

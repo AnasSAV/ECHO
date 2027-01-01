@@ -9,16 +9,19 @@ import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
 import { Tooltip, TooltipContent, TooltipTrigger, TooltipProvider } from "@/components/ui/tooltip";
+import { AskButton } from "@/components/assistant/AskButton";
 import { HelpTip, HowToRead } from "@/components/common/HelpTip";
 import { JobStatus } from "@/components/common/JobStatus";
+import { chartAttachment } from "@/lib/assistant";
 import { useChartColors } from "@/lib/chartColors";
+import { plotNumbers, selectionNumbers, textOf } from "@/lib/chartNumbers";
 import { EmbeddingPlot } from "../visualization/EmbeddingPlot";
 import { useEmbedding } from "../../contexts/EmbeddingContext";
 import { Image, RefreshCw, Eye, Box, Square, BarChart3 } from "lucide-react";
 import { getFeatureExplanation } from "@/lib/audioFeatures";
 import { isEmotion, isTranscription, modelLabel } from "@/lib/models";
 import { rowFilename, type DatasetRow } from "@/lib/datasetRows";
-import { evenSample } from "@/lib/datasets";
+import { datasetLabel, evenSample } from "@/lib/datasets";
 import { coloringFor, colorOptions, defaultColor } from "@/lib/plotColors";
 import { PlotLegend } from "../visualization/PlotLegend";
 import { fetchAnalysis, modelAnalysisType, type Analysis, type AnalysisType } from "@/lib/analysis";
@@ -34,6 +37,15 @@ interface EmbeddingPanelProps {
   selectedFile?: string | null;
   onFileSelect?: (filename: string) => void;
 }
+
+const METHODS: Record<string, string> = { pca: "PCA", umap: "UMAP", tsne: "t-SNE" };
+const HELP = (
+  <>
+    <p>Each point is a file. The model turns a file into hundreds of numbers; this plot squeezes them into two or three. Points close together sound alike <i>to the model</i>.</p>
+    <p>Colour the points by a label: if the colours form groups, the model tells those labels apart. Mixed colours mean that it doesn't. The directions of the axes have no meaning.</p>
+    <p>PCA keeps large distances truthful. UMAP and t-SNE show groups more clearly, but the distance between groups and their size mean little.</p>
+  </>
+);
 
 const NO_FILES: string[] = [];
 const NO_ROWS: DatasetRow[] = [];
@@ -131,6 +143,7 @@ export const EmbeddingPanel = ({ model = "whisper-base", dataset = "common-voice
     setAnalysisError(`Cancelled after ${analysedFiles} of ${selectedFiles.length} files. Select the points again to continue; finished files are kept.`);
   };
 
+  const points = embeddingData?.reduced_embeddings;
   const plotRef = useRef<HTMLDivElement>(null);
   const savePlotImage = async () => {
     const plot = plotRef.current?.querySelector<HTMLElement>(".js-plotly-plot");
@@ -156,11 +169,16 @@ export const EmbeddingPanel = ({ model = "whisper-base", dataset = "common-voice
           <h2 className="flex flex-wrap items-center gap-x-3 text-sm font-semibold text-foreground">
             Audio Embeddings
             <HowToRead chart="Audio Embeddings">
-              <p>Each point is a file. The model turns a file into hundreds of numbers; this plot squeezes them into two or three. Points close together sound alike <i>to the model</i>.</p>
-              <p>Colour the points by a label: if the colours form groups, the model tells those labels apart. Mixed colours mean that it doesn't. The directions of the axes have no meaning.</p>
-              <p>PCA keeps large distances truthful. UMAP and t-SNE show groups more clearly, but the distance between groups and their size mean little.</p>
+              {HELP}
               <p>Draw a box or lasso around points to analyse those files. Double-click to undo a zoom.</p>
             </HowToRead>
+            {points && points.length > 0 && !isLoading && (
+              <AskButton title="Audio embeddings (the plot)" className="ml-auto" attachment={() => {
+                const numbers = plotNumbers(points, coloring);
+                return chartAttachment(`Plot of ${datasetLabel(dataset)} by ${modelLabel(model)}${coloring ? `, coloured by ${coloring.label.toLowerCase()}` : ""}`, numbers,
+                  `The points are placed with ${METHODS[reductionMethod]} in ${is3D ? 3 : 2} dimensions. ${numbers.about} How to read it: ${textOf(HELP)}`);
+              }} />
+            )}
           </h2>
         </div>
       
@@ -352,6 +370,12 @@ export const EmbeddingPanel = ({ model = "whisper-base", dataset = "common-voice
                         {selectedFiles.length} files
                       </Badge>
                     </div>
+                    {analysis && !isLoadingAnalysis && (
+                      <AskButton title="Files marked in the plot" attachment={() => {
+                        const numbers = selectionNumbers(analysis, selectedFiles.length);
+                        return chartAttachment(`${selectedFiles.length} files marked in the plot of ${datasetLabel(dataset)}`, numbers, numbers.about);
+                      }} />
+                    )}
                   </div>
                 </div>
                 

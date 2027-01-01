@@ -24,7 +24,7 @@ from app.api.schemas import (
     AudioRequest, ClipReference, DetailedEmotionRequest, ProbeRequest, RobustnessRequest, SaliencyRequest, VoiceComparisonRequest,
 )
 from app.assistant import guide
-from app.assistant.files import query_table
+from app.assistant.charts import query_table
 from app.services import predictions
 from app.services.dataset_service import installed_datasets, load_metadata, resolve_file
 from app.services.groups import NOT_GIVEN, SPEAKER_COLUMNS, speakers_of, _variance
@@ -42,7 +42,6 @@ class Context:
     file: Optional[str] = None                             # name of the selected clip
     uploads: dict[str, str] = field(default_factory=dict)  # name -> path, of uploaded clips
     tables: dict[str, pd.DataFrame] = field(default_factory=dict)
-    is_apart: bool = False   # the question is about something from elsewhere, not about what is on screen
 
 
 class ToolError(Exception):
@@ -158,7 +157,7 @@ class Condition(BaseModel):
 
 
 class TableQuestion(BaseModel):
-    table: str = Field(description="Name of the attached file")
+    table: str = Field(description="Name of the attached chart")
     conditions: list[Condition] = Field([], description="Rows have to meet all of them")
     measure: Literal["count", "mean", "median", "min", "max", "sum"] = "count"
     column: Optional[str] = Field(None, description="Column with the numbers, for everything but count")
@@ -492,6 +491,10 @@ async def find_files(context: Context, wanted: Files) -> dict:
         rows = rows[::-1]
     return {**_basis(result), "counted": f"files: {_which_files(wanted)}", "files_that_match": len(rows),
             "they_are": f"{percent(len(rows) / compared if compared else 0)} of {compared} files" + (" of that emotion or group" if compared < len(result["files"]) else ""),
+            **({"order": f"Those with the most mistakes come first, so the list isn't typical: {sum(map(is_right, rows))} of these {len(rows)} files have no mistake."}
+               if wanted.which == "all" and wanted.order == "worst_first" and len(rows) > wanted.count else {}),
+            "why_files_go_wrong": "ECHO doesn't know. Say so, and say how they go wrong instead: compare what is correct with what was predicted in the files below. "
+                                  "To look for a cause, the person can click a file, listen to it, and open the tabs Saliency and Robustness.",
             "files": [_file(result, f) for f in rows[:wanted.count]]}
 
 
@@ -640,24 +643,12 @@ async def compare_voices(context: Context, wanted: TwoClips) -> dict:
 
 @tool("table_question", lambda w: f"Rows of {w.table}")
 async def table_question(context: Context, wanted: TableQuestion) -> dict:
-    """Counts rows of an attached table, or takes the mean, median, smallest, largest or sum of a column, for rows that meet
+    """Counts rows of the numbers behind an attached chart or list, or takes the mean, median, smallest, largest or sum of a column, for rows that meet
     conditions and per group."""
     rows = context.tables.get(wanted.table)
     if rows is None:
-        raise ToolError(f"There is no attached table {wanted.table}. Attached: {', '.join(context.tables) or 'none'}")
+        raise ToolError(f"There is no attached chart {wanted.table}. Attached: {', '.join(context.tables) or 'none'}")
     return query_table(rows, [c.model_dump() for c in wanted.conditions], wanted.measure, wanted.column, wanted.by)
-
-
-class Nothing(BaseModel):
-    pass
-
-
-@tool("on_screen", lambda w: "What is open in ECHO")
-async def on_screen(context: Context, wanted: Nothing) -> dict:
-    """The model, dataset and clip that the person has open in ECHO. Only for questions that name ECHO or the screen besides
-    the attachment: what is open there has nothing to do with it."""
-    return {"model": f"{_title(context.model)} (id {context.model})" if context.model else None,
-            "dataset": f"{_label(context.dataset)} (id {context.dataset})" if context.dataset else None, "clip": context.file}
 
 
 @tool("not_in_echo", lambda w: "Models and datasets of ECHO")
@@ -736,8 +727,6 @@ def _schema(node: Any, parts: Optional[dict] = None) -> Any:
 def offered(context: Context) -> list[dict]:
     """The tools that are of use for this question, as language models are told about them"""
     left_out = set() if context.tables else {"table_question"}
-    if not context.is_apart:
-        left_out.add("on_screen")
     if not guide.is_there():
         left_out.add("read_guide")
     return [{"type": "function", "function": {"name": t.name, "description": t.about, "parameters": _schema(t.arguments.model_json_schema())}}

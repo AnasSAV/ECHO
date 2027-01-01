@@ -149,14 +149,14 @@ All of these are off by default. [`deploy/echo.env.example`](../deploy/echo.env.
 
 ## The assistant
 
-The chat at the bottom right needs a language model that can use tools and see pictures, on a server that speaks OpenAI's API with streaming. [`deploy/assistant.sh`](../deploy/assistant.sh) runs [Qwen3.5 9B](https://huggingface.co/Qwen/Qwen3.5-9B) with [llama.cpp](https://github.com/ggml-org/llama.cpp), for this computer only:
+The chat at the bottom right needs a language model that can use tools, on a server that speaks OpenAI's API with streaming. [`deploy/assistant.sh`](../deploy/assistant.sh) runs [Qwen3.5 9B](https://huggingface.co/Qwen/Qwen3.5-9B) with [llama.cpp](https://github.com/ggml-org/llama.cpp), for this computer only:
 
 ```bash
-deploy/assistant.sh get      # once: 7.4 GB into ~/echo-assistant (64-bit ARM with an NVIDIA GPU)
+deploy/assistant.sh get      # once: 7 GB into ~/echo-assistant (64-bit ARM with an NVIDIA GPU)
 deploy/assistant.sh run
 ```
 
-Then start the backend with `ASSISTANT_URL=http://127.0.0.1:8091`. It needs 9 GB of the GPU's memory and answers two questions at a time; more of them wait.
+Then start the backend with `ASSISTANT_URL=http://127.0.0.1:8091`. It needs 8 GB of the GPU's memory and answers two questions at a time; more of them wait.
 
 After a change of the model, or of the instructions in `Backend/app/assistant`, ask it questions with known answers:
 
@@ -164,7 +164,7 @@ After a change of the model, or of the instructions in `Backend/app/assistant`, 
 Backend/.venv/bin/python Backend/scripts/check_assistant.py --save answers.md
 ```
 
-What people attach could contain instructions meant to mislead the model. So it can only call functions that read, with the rights of the person who asks, and the page never turns its answers into links or HTML.
+Transcripts and labels could contain instructions meant to mislead the model. So it can only call functions that read, with the rights of the person who asks, and the page never turns its answers into links or HTML.
 
 ## More models
 

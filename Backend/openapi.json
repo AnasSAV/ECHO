@@ -33,8 +33,14 @@
     "type": "object"
    },
    "AssistantAttachment": {
-    "description": "What a question is about. `result`: something ECHO can look up, as the tool and its arguments.\n`file`: the text of a table, or of what is on screen. `picture`: a data URL.",
+    "description": "The chart or result of ECHO that a question is about. `result`: the server looks it up again, with a tool and\nits arguments. `chart`: the numbers behind something that only the page has.",
     "properties": {
+     "about": {
+      "default": "",
+      "description": "Of a chart: how to read it, and what it comes to",
+      "maxLength": 4000,
+      "type": "string"
+     },
      "arguments": {
       "additionalProperties": true,
       "default": {},
@@ -42,14 +48,14 @@
      },
      "content": {
       "default": "",
-      "maxLength": 12000000,
+      "description": "Of a chart: its numbers as CSV",
+      "maxLength": 2000000,
       "type": "string"
      },
      "kind": {
       "enum": [
        "result",
-       "file",
-       "picture"
+       "chart"
       ],
       "type": "string"
      },
@@ -60,7 +66,7 @@
      },
      "note": {
       "default": "",
-      "description": "Where a file or picture comes from, if it was taken from ECHO",
+      "description": "Of a chart: where in ECHO it was, with which model and dataset",
       "maxLength": 500,
       "type": "string"
      },

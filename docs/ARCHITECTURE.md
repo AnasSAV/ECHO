@@ -47,7 +47,7 @@ A language model on a server of its own (`ASSISTANT_URL`) answers questions in a
 - `tools.py` has what it can look up. The tools call the same functions as the page, with the request of the person who asks, so they see no more than that person and use the stored results. All of them only read.
 - `conversation.py` has the instructions and the loop, with limits on rounds, lookups and time. The answer is sent as events: what is being looked up, numbered sources, and the text piece by piece.
 - `numbers.py` looks for numbers in the answer that none of the sources has. The model gets one chance to correct them, and what stays is pointed out.
-- `files.py` reads attachments. Pictures are drawn anew, so only their pixels reach the model.
+- `charts.py` reads the numbers behind charts that people ask about. The page sends them with a few sentences on what they come to (`Frontend/src/lib/chartNumbers.ts`), as small models judge numbers badly. Results are only named, and looked up again on the server.
 
 The conversation lives in the browser, which sends it along with each question. The server stores and logs nothing of it.
 

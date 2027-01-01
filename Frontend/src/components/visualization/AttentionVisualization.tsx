@@ -2,12 +2,15 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Fragment } from "react";
+import { AskButton } from "@/components/assistant/AskButton";
 import { LineChart } from "@/components/charts/LineChart";
 import { HowToRead } from "@/components/common/HelpTip";
 import { useAttention } from "@/hooks/useAttention";
 import { DEFAULT_HEAD, type AttentionData, type HeadChoice } from "@/lib/attention";
+import { chartAttachment } from "@/lib/assistant";
 import type { AudioSelection } from "@/lib/audioFiles";
 import { inkOnShade, shade, useChartColors } from "@/lib/chartColors";
+import { textOf, wordAttentionNumbers } from "@/lib/chartNumbers";
 import { percent } from "@/lib/evaluation";
 import { isTranscription, modelLabel } from "@/lib/models";
 import { LayerHeadSelect } from "./LayerHeadSelect";
@@ -22,6 +25,14 @@ interface AttentionVisualizationProps {
   head?: HeadChoice;
   onHeadChange?: (head: HeadChoice) => void;
 }
+
+const MATRIX_HELP = (
+  <>
+    <p>Pick a word on the left and read along its row: the numbers say how much of its attention goes to each earlier word, in percent.</p>
+    <p>A stronger colour means more attention, compared with the strongest link between two different words. The grey diagonal is a word looking at itself.</p>
+    <p>Many heads look mostly at the start of the transcript; that is normal and says little. Try other layers and heads to find one that links words.</p>
+  </>
+);
 
 /** Attention of a transcription model. */
 export const AttentionVisualization = ({ selectedFile, model, dataset, wordIndex = null, onWordChange, head = DEFAULT_HEAD, onHeadChange }: AttentionVisualizationProps) => {
@@ -58,11 +69,11 @@ export const AttentionVisualization = ({ selectedFile, model, dataset, wordIndex
           <CardHeader>
             <div className="flex flex-wrap items-center gap-3">
               <CardTitle className="text-xs">Word-to-Word Attention Matrix</CardTitle>
-              <HowToRead chart="Word-to-Word Attention Matrix">
-                <p>Pick a word on the left and read along its row: the numbers say how much of its attention goes to each earlier word, in percent.</p>
-                <p>A stronger colour means more attention, compared with the strongest link between two different words. The grey diagonal is a word looking at itself.</p>
-                <p>Many heads look mostly at the start of the transcript; that is normal and says little. Try other layers and heads to find one that links words.</p>
-              </HowToRead>
+              <HowToRead chart="Word-to-Word Attention Matrix">{MATRIX_HELP}</HowToRead>
+              <AskButton title="Word-to-word attention" className="ml-auto" attachment={() => {
+                const numbers = wordAttentionNumbers(attentionData);
+                return chartAttachment(`Attention between words, layer ${attentionData.layer}, head ${head.head}`, numbers, `${numbers.about} How to read it: ${textOf(MATRIX_HELP)}`);
+              }} />
             </div>
             <p className="text-xs text-muted-foreground">
               Each row shows where a word's attention goes, in percent. Whisper writes from left to right,

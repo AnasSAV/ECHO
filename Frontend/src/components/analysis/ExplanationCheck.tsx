@@ -81,6 +81,7 @@ export const ExplanationCheck = ({ model, method, wordIndex, reference }: Explan
             points={result.removed.map(share => percent(share, 0))}
             xLabel="Share of the clip silenced"
             yLabel="Probability"
+            about={`${verdict.title}. ${verdict.text} Average loss of probability: ${percent(result.important_drop)} against ${percent(result.random_drop)} at random.`}
             yMax={1}
             format={value => percent(value, 0)}
             help={

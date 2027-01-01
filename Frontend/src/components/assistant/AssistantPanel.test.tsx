@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { beforeEach, expect, it, vi } from "vitest";
 import { AssistantProvider } from "@/contexts/AssistantContext";
 import { getJson } from "@/lib/api";
-import { resultAttachment, tableAttachment } from "@/lib/assistant";
+import { chartAttachment, resultAttachment } from "@/lib/assistant";
 import { AskButton } from "./AskButton";
 import { AssistantPanel } from "./AssistantPanel";
 
@@ -23,15 +23,15 @@ function answers(...events: object[]) {
     },
   })));
 }
-const DONE = { type: "done", unsupported: [], from_picture: false, cut_off: false };
+const DONE = { type: "done", unsupported: [], cut_off: false };
 const SOURCE = { type: "source", number: 1, title: "Results of Whisper Base", tool: "dataset_results", arguments: { model: "whisper-base", dataset: "librispeech" } };
 const lastBody = () => JSON.parse(fetched.mock.lastCall![1].body);
 
 async function openPanel() {
   render(
     <AssistantProvider view={view}>
-      <AskButton about="these results" attachment={() => resultAttachment("My results", "dataset_results", { model: "whisper-base" })} />
-      <AskButton about="this chart" attachment={() => tableAttachment("My chart", { columns: ["a", "b"], rows: [[1, 2.5]] })} />
+      <AskButton title="these results" attachment={() => resultAttachment("My results", "dataset_results", { model: "whisper-base" })} />
+      <AskButton title="this chart" attachment={() => chartAttachment("My chart", { columns: ["a", "b"], rows: [[1, 2.5]] }, "It goes up.")} />
       <AssistantPanel view={view} onOpenView={onOpenView} />
     </AssistantProvider>,
   );
@@ -53,7 +53,7 @@ beforeEach(() => {
 
 it("shows nothing on servers without an assistant", async () => {
   vi.mocked(getJson).mockResolvedValue({ offered: false, ready: false, model: "" } as never);
-  render(<AssistantProvider view={view}><AskButton about="x" attachment={() => null} /><AssistantPanel view={view} onOpenView={onOpenView} /></AssistantProvider>);
+  render(<AssistantProvider view={view}><AskButton title="x" attachment={() => null} /><AssistantPanel view={view} onOpenView={onOpenView} /></AssistantProvider>);
   await waitFor(() => expect(getJson).toHaveBeenCalled());
   expect(screen.queryByRole("button")).toBeNull();
 });
@@ -124,7 +124,8 @@ it("keeps attachments for the next question, and sends what was said before", as
   askFor("Second?");
   await within(panel).findByText("Two.");
   expect(lastBody().messages.map((m: { text: string }) => m.text)).toEqual(["First?", "One.", "Second?"]);
-  expect(lastBody().attachments).toEqual([expect.objectContaining({ kind: "file", name: "My chart.csv", note: "ECHO's results tab, with model whisper-base and dataset common-voice", content: "a,b\r\n1,2.5\r\n" })]);
+  expect(lastBody().attachments).toEqual([{ kind: "chart", name: "My chart", arguments: {}, uploads: {}, about: "It goes up.", content: "a,b\r\n1,2.5\r\n",
+    note: "ECHO with the model Whisper Base, the dataset Common Voice and the tab results" }]);
 });
 
 it("points out numbers without a source", async () => {
@@ -154,11 +155,35 @@ it("can be stopped", async () => {
   expect(await within(panel).findByText("Stopped.")).toBeInTheDocument();
 });
 
-it("refuses files it can't read", async () => {
+it("makes room for what is added after a question", async () => {
   const panel = await openPanel();
-  const add = (file: File) => fireEvent.change(within(panel).getByLabelText("Files to attach"), { target: { files: [file] } });
-  add(new File(["x"], "clip.wav", { type: "audio/wav" }));
-  add(new File(["a,b"], "table.csv", { type: "text/csv" }));
-  expect(await within(panel).findByText("table.csv")).toBeInTheDocument();
-  expect(within(panel).queryByText("clip.wav")).toBeNull();
+  const added = () => within(within(panel).getByRole("list", { name: "What the question is about" })).getAllByRole("listitem").map(item => item.textContent);
+  answers({ type: "text", text: "One." }, DONE);
+  askFor("First?");
+  await within(panel).findByRole("button", { name: "Copy" });
+  expect(added()).toEqual(["My results"]); // a follow-up is about the same
+  fireEvent.click(screen.getByRole("button", { name: "Ask about this chart" }));
+  expect(added()).toEqual(["My chart"]);
+  fireEvent.click(screen.getByRole("button", { name: "Ask about these results" }));
+  expect(added()).toEqual(["My chart", "My results"]); // to compare them
+});
+
+it("offers what is on the page and what other tabs have, and no files", async () => {
+  const panel = await openPanel();
+  fireEvent.click(within(panel).getByRole("button", { name: "Remove My results" }));
+  const choose = async (name: string) => {
+    fireEvent.keyDown(within(panel).getByRole("button", { name: "Add a chart or result" }), { key: "Enter" });
+    const menu = await screen.findByRole("menu");
+    const names = within(menu).getAllByRole("menuitem").map(item => item.textContent);
+    fireEvent.click(within(menu).getByRole("menuitem", { name }));
+    return names;
+  };
+  // Not the results again, as their tab is open
+  expect(await choose("this chart")).toEqual(["these results", "this chart", "All transcription models compared", "Layers of Whisper Base on Common Voice"]);
+  await choose("All transcription models compared");
+  answers({ type: "text", text: "Yes." }, DONE);
+  askFor("Is it the best?");
+  await within(panel).findByText("Yes.");
+  expect(lastBody().attachments).toMatchObject([{ kind: "chart", name: "My chart" }, { kind: "result", tool: "best_model", arguments: { kind: "transcription" } }]);
+  expect(panel.querySelector("input[type=file]")).toBeNull();
 });

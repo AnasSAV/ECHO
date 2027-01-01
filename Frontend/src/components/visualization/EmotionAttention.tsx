@@ -6,6 +6,7 @@ import { useAttention } from "@/hooks/useAttention";
 import type { EmotionAttentionData, HeadChoice } from "@/lib/attention";
 import { audioReference, type AudioSelection } from "@/lib/audioFiles";
 import { shade, useChartColors, type ChartColors } from "@/lib/chartColors";
+import { momentAttentionNumbers } from "@/lib/chartNumbers";
 import { percent } from "@/lib/evaluation";
 import { LayerHeadSelect } from "./LayerHeadSelect";
 
@@ -42,7 +43,7 @@ const AttentionMap = ({ data, filename }: { data: EmotionAttentionData; filename
   const height = TOP + SIZE + BOTTOM;
 
   return (
-    <ChartFrame title="Which moment looks at which" svgRef={svgRef} filename={filename} help={
+    <ChartFrame title="Which moment looks at which" svgRef={svgRef} filename={filename} data={() => momentAttentionNumbers(data)} help={
       <>
         <p>Both axes are the time in the clip. Pick a moment on the left and read along its row: strongly coloured cells are the moments it looks at.</p>
         <p>A diagonal line means that moments look at themselves and their neighbours. A vertical line means that the whole clip looks at one moment, which then has much influence.</p>
@@ -121,7 +122,7 @@ export const EmotionAttention = ({ selectedFile, model, dataset, head, onHeadCha
             <LineChart
               title="Where this head looks, over the whole clip"
               filename={`${name}_received`}
-              points={data.received.map((_, i) => `${data.times[i].toFixed(1)} s`)}
+              points={data.received.map((_, i) => `${data.times[i].toFixed(2)} s`)}
               xLabel="Time in the clip" yLabel="Share of the attention" atLeast={0.01}
               format={value => percent(value, 1)}
               help={<p>The higher the line, the more the rest of the clip looks at that moment on average. Peaks are the moments this head finds most useful for the judgement.</p>}

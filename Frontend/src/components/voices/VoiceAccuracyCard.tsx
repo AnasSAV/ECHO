@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { postJson } from "@/lib/api";
-import { tableAttachment } from "@/lib/assistant";
+import { chartAttachment } from "@/lib/assistant";
 import { useChartColors } from "@/lib/chartColors";
 import type { DatasetRow } from "@/lib/datasetRows";
 import { datasetLabel, variedSample } from "@/lib/datasets";
@@ -159,8 +159,8 @@ export const VoiceAccuracyCard = ({ model, dataset, rows }: { model: string; dat
             </Button>
             {measured && (
               <>
-                <AskButton about="how well voices are told apart" className="ml-auto" attachment={() => tableAttachment(
-                  `How well voices are recognised in ${datasetLabel(dataset)}`, accuracyTable(measured.accuracy))} />
+                <AskButton title="How well voices are told apart" className="ml-auto" attachment={() => chartAttachment(
+                  `How well voices are recognised in ${datasetLabel(dataset)}`, accuracyTable(measured.accuracy), `All rates are shares from 0 to 1, each with its range. ${describeAccuracy(measured.accuracy)}`)} />
                 <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => exportAccuracy(measured.accuracy)}>
                   <Download className="mr-1 h-3 w-3" />CSV
                 </Button>

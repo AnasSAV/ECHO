@@ -1045,21 +1045,29 @@ export interface components {
             type: string;
         };
         /**
-         * @description What a question is about. `result`: something ECHO can look up, as the tool and its arguments.
-         *     `file`: the text of a table, or of what is on screen. `picture`: a data URL.
+         * @description The chart or result of ECHO that a question is about. `result`: the server looks it up again, with a tool and
+         *     its arguments. `chart`: the numbers behind something that only the page has.
          */
         AssistantAttachment: {
+            /**
+             * @description Of a chart: how to read it, and what it comes to
+             * @default
+             */
+            about?: string;
             /** @default {} */
             arguments?: {
                 [key: string]: unknown;
             };
-            /** @default  */
+            /**
+             * @description Of a chart: its numbers as CSV
+             * @default
+             */
             content?: string;
             /** @enum {string} */
-            kind: "result" | "file" | "picture";
+            kind: "result" | "chart";
             name: string;
             /**
-             * @description Where a file or picture comes from, if it was taken from ECHO
+             * @description Of a chart: where in ECHO it was, with which model and dataset
              * @default
              */
             note?: string;
