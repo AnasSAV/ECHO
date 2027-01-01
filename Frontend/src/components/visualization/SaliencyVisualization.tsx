@@ -4,14 +4,17 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { RefreshCw } from "lucide-react";
 import { useState, useEffect, useRef, useMemo } from "react";
+import { AskButton } from "@/components/assistant/AskButton";
 import { HowToRead } from "@/components/common/HelpTip";
 import { JobStatus } from "@/components/common/JobStatus";
 import { useSaliency } from "@/hooks/useSaliency";
 import { useSamples } from "@/hooks/useSamples";
 import { useWidth } from "@/hooks/useWidth";
+import { clipArguments, resultAttachment } from "@/lib/assistant";
 import { audioReference, audioUrl as audioUrlFor, type AudioSelection } from "@/lib/audioFiles";
 import { loudness } from "@/lib/audioSamples";
 import { useChartColors } from "@/lib/chartColors";
+import { modelLabel } from "@/lib/models";
 import { methodFor, saliencyMethods } from "@/lib/saliency";
 import { ExplanationCheck } from "../analysis/ExplanationCheck";
 
@@ -259,6 +262,13 @@ export const SaliencyVisualization = ({ selectedFile, model, dataset, wordIndex 
                   ))}
                 </SelectContent>
               </Select>
+              {saliencyData && !loading && !error && model && dataset && (
+                <AskButton title="Saliency: what the output is based on" attachment={() => {
+                  const clip = clipArguments(selectedFile, dataset);
+                  return clip && resultAttachment(`Saliency of ${modelLabel(model)} for ${clip.args.file}`, "clip_explanation",
+                    { model, method: selectedMethod, ...(wordIndex == null ? {} : { word: wordIndex + 1 }), ...clip.args }, clip.uploads);
+                }} />
+              )}
               <Button size="sm" variant="outline" className="h-6" title="Compute again" aria-label="Compute again" disabled={loading}
                 onClick={recompute}>
                 <RefreshCw className="h-3 w-3" />

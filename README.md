@@ -30,6 +30,7 @@ Tools such as Google's [Learning Interpretability Tool](https://github.com/PAIR-
 
 - **Everything on one time axis.** Hear a word, see what the model wrote, which audio it depended on and where the model looked, all at the same moment.
 - **Results you can trust.** Explanations can be put to the test, percentages are calibrated on speech the model hasn't heard, and groups are only called different when chance doesn't explain it.
+- **Ask what it means.** Click **Ask** next to a chart and ask in your own words. The assistant looks things up in ECHO, names its sources, and says when the results can't tell.
 - **Yours to run.** Audio is analysed on your own machine, a GPU is optional, and you can bring your own data and your own Hugging Face models.
 
 ## Features
@@ -48,11 +49,15 @@ Tools such as Google's [Learning Interpretability Tool](https://github.com/PAIR-
 | **Voices** | Whether two clips are of the same person, who sounds alike, and how reliable that is |
 | **Models** | Whisper Base and Large v3, WavLM and Wav2Vec2, plus your own from Hugging Face, which the server only holds in memory |
 | **Data** | 24 datasets with about 63,000 clips in 11 languages to download, your own uploads, or the microphone |
+| **Assistant** | A chat about any chart, result or clip on the page, with its sources. Optional: it runs on [an open language model on your own computer](docs/DEPLOYMENT.md#the-assistant), and nothing you ask leaves it |
 | **Interface** | A tour, a "How to read this" note on every chart, dark mode, keyboard access, small screens, and links to what is on screen |
 
 ## Screenshots
 
 <table>
+  <tr>
+    <td colspan="2"><img src="docs/screenshots/assistant.webp" alt="The assistant in a chat window on top of the results of Whisper Base by accent. Asked whether it is worse for some accents, it says that the results don't show that, as chance can explain the differences"><br><b>Assistant:</b> ask about a chart, and get an answer with its source</td>
+  </tr>
   <tr>
     <td width="50%"><img src="docs/screenshots/saliency.webp" alt="The parts of a clip that the transcript depends on, with the most important words listed"><br><b>Saliency:</b> which audio the transcript depends on</td>
     <td width="50%"><img src="docs/screenshots/attention.webp" alt="A matrix of how much each word attends to the words before it"><br><b>Attention:</b> which words the model looks back at</td>
@@ -114,7 +119,9 @@ flowchart LR
     subgraph Backend["FastAPI backend"]
         Routes["<b>Routes</b><br/>one per feature"] --> Jobs["<b>Jobs</b><br/>on many files"] --> Models["<b>Models</b><br/>one thread each"]
         Routes --> Models
+        Routes --> Assistant["<b>Assistant</b><br/>looks things up"]
     end
+    Assistant -.-> LLM["<b>llama.cpp</b><br/>language model, optional"]
     Routes --- Redis[("<b>Redis</b><br/>sessions")]
     Jobs --- SQLite[("<b>SQLite</b><br/>results, jobs")]
     HF["<b>Hugging Face</b><br/>weights, on first use"] -.-> Models
@@ -133,14 +140,15 @@ The [architecture notes](docs/ARCHITECTURE.md) cover how work is queued, how job
 | Frontend | [React 18](https://react.dev), TypeScript, [Vite](https://vite.dev), [Tailwind CSS](https://tailwindcss.com) with [shadcn/ui](https://ui.shadcn.com), [TanStack Query](https://tanstack.com/query), [Plotly](https://plotly.com/javascript/) |
 | Backend | [FastAPI](https://fastapi.tiangolo.com), Python 3.11+, SQLite, [Redis](https://redis.io) |
 | Models | [PyTorch](https://pytorch.org), [Transformers](https://huggingface.co/docs/transformers), [Captum](https://captum.ai), [librosa](https://librosa.org) |
+| Assistant | [Qwen3.5 9B](https://huggingface.co/Qwen/Qwen3.5-9B) on [llama.cpp](https://github.com/ggml-org/llama.cpp), optional |
 | Quality | Strict TypeScript with types generated from the API, ESLint, [Vitest](https://vitest.dev), [pytest](https://pytest.org), a Docker test on every pull request |
 
 ## Project layout
 
 ```text
 Backend/
-  app/              FastAPI application: routes, jobs, models, analyses
-  scripts/          Datasets, training of the emotion classifier, API description
+  app/              FastAPI application: routes, jobs, models, analyses, the assistant
+  scripts/          Datasets, training of the emotion classifier, check of the assistant
   tests/            Backend tests
 Frontend/
   src/              React application, with its tests next to the components

@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { useWidth } from "@/hooks/useWidth";
 import { shade, useChartColors } from "@/lib/chartColors";
 import { columnLabel, percent } from "@/lib/evaluation";
-import { bestLayer, describeProperty, isKnown, knowledge, layerName, type Probe } from "@/lib/probe";
+import { bestLayer, describeProperty, isKnown, knowledge, layerName, layerTable, type Probe } from "@/lib/probe";
 import { ChartFrame } from "./ChartFrame";
 
 interface LayerMapProps {
@@ -39,7 +39,7 @@ export const LayerMap = ({ probe, selected, onSelect, filename }: LayerMapProps)
   };
 
   return (
-    <ChartFrame title="What can be read from each layer" svgRef={svgRef} filename={filename} help={
+    <ChartFrame title="What can be read from each layer" svgRef={svgRef} filename={filename} data={() => layerTable(probe)} help={
       <>
         <p>A model works in layers, and each one changes what the one before gave it. For every layer, a simple classifier tries to tell a property of the clip from the layer's output alone. If it succeeds, the layer holds that information in an easily readable form.</p>
         <p>The colour goes from guessing (0%) to always right (100%). An empty cell means that chance can do as well: the same was tried with shuffled labels.</p>

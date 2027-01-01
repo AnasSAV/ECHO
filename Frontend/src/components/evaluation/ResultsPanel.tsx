@@ -1,8 +1,10 @@
 import { useState } from "react";
 import { Download, FileText } from "lucide-react";
+import { AskButton } from "@/components/assistant/AskButton";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
+import { resultAttachment } from "@/lib/assistant";
 import { datasetLabel } from "@/lib/datasets";
 import { columnLabel, exportEvaluation, type EmotionResult, type Evaluation, type TranscriptResult } from "@/lib/evaluation";
 import { modelLabel } from "@/lib/models";
@@ -49,6 +51,8 @@ export const ResultsPanel = ({ model, dataset, evaluation, error, onFileSelect, 
     ? evaluation.files.filter(f => f.reference === cell.reference && f.predicted === cell.predicted)
     : group ? all.filter((_, i) => groupSplit?.members[i] === groupIndex)
     : all;
+  const filesTitle = cell ? `${cell.reference} predicted as ${cell.predicted}` : group ? `${columnLabel(groupSplit!.column)}: ${group.name}`
+    : evaluation.task === "transcription" ? "Worst files first" : "Mistakes first, the most confident at the top";
   const isComplete = evaluation.predicted_files >= evaluation.labelled_files;
 
   return (
@@ -58,6 +62,10 @@ export const ResultsPanel = ({ model, dataset, evaluation, error, onFileSelect, 
           <div className="flex items-center justify-between gap-2">
             <CardTitle className="text-sm">{modelLabel(model)} on {datasetLabel(dataset)}</CardTitle>
             <div className="flex gap-1.5">
+              {evaluation.files.length > 0 && (
+                <AskButton title="Overall results" attachment={() => resultAttachment(
+                  `Results of ${modelLabel(model)} on ${datasetLabel(dataset)}`, "dataset_results", { model, dataset })} />
+              )}
               <Button size="sm" variant="outline" className="h-6 text-xs" disabled={evaluation.files.length === 0} onClick={() => exportEvaluation(evaluation)}>
                 <Download className="h-3 w-3 mr-1" />CSV
               </Button>
@@ -106,9 +114,14 @@ export const ResultsPanel = ({ model, dataset, evaluation, error, onFileSelect, 
           <CardHeader className="pb-2">
             <div className="flex items-center justify-between">
               <CardTitle className="text-sm">
-                {cell ? `${cell.reference} predicted as ${cell.predicted}` : group ? `${columnLabel(groupSplit!.column)}: ${group.name}` : evaluation.task === "transcription" ? "Worst files first" : "Mistakes first, the most confident at the top"}
+                {filesTitle}
               </CardTitle>
-              {(cell || group) && <Button size="sm" variant="ghost" className="h-6 text-xs" onClick={showAll}>Show all files</Button>}
+              <div className="flex items-center gap-1.5">
+                <AskButton title={filesTitle} attachment={() => resultAttachment(
+                  `${modelLabel(model)} on ${datasetLabel(dataset)}: ${cell ? `${cell.reference} predicted as ${cell.predicted}` : group ? `files with ${columnLabel(groupSplit!.column).toLowerCase()} ${group.name}` : "worst files"}`, "find_files",
+                  { model, dataset, count: 12, ...(cell ? { label: cell.reference, predicted: cell.predicted } : group ? { column: groupSplit!.column, value: group.name } : {}) })} />
+                {(cell || group) && <Button size="sm" variant="ghost" className="h-6 text-xs" onClick={showAll}>Show all files</Button>}
+              </div>
             </div>
           </CardHeader>
           <CardContent className="overflow-x-auto">

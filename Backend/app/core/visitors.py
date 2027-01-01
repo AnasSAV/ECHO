@@ -19,7 +19,7 @@ from .settings import settings
 
 _MB = 1024 * 1024
 # Requests that make a model or the processor work while someone waits
-_WORK = ("/inferences/", "/saliency/", "/robustness", "/probe", "/voices/", "/perturb")
+_WORK = ("/inferences/", "/saliency/", "/robustness", "/probe", "/voices/", "/perturb", "/assistant/")
 _STORES = ("/upload", "/perturb")
 _MOST_WAITING = 40
 _MEASURE_UPLOADS_SECONDS = 60

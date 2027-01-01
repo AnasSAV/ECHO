@@ -231,7 +231,8 @@ export const AudioDataTable = ({ selectedRow, onRowSelect, searchQuery, model, d
       </div>
       
       {/* Pagination */}
-      <div className="border-t panel-border p-2 flex items-center justify-between">
+      {/* On narrow screens the button of the assistant is above its right end */}
+      <div className="border-t panel-border p-2 flex items-center justify-between max-[1099px]:pr-20">
         <div className="text-xs text-muted-foreground">
           Page {table.getState().pagination.pageIndex + 1} of {Math.max(1, table.getPageCount())}
         </div>

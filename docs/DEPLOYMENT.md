@@ -11,6 +11,7 @@ How to run ECHO for more people than yourself.
 - [What a server needs](#what-a-server-needs)
 - [Settings](#settings)
 - [Limits for a public server](#limits-for-a-public-server)
+- [The assistant](#the-assistant)
 - [More models](#more-models)
 - [Frontend and backend on different sites](#frontend-and-backend-on-different-sites)
 
@@ -43,13 +44,14 @@ deploy/install.sh                              # builds and starts it, for this 
 deploy/tunnel.sh echo.example.com              # puts it online; Cloudflare asks which domain to use
 ```
 
-It then runs as three services of your account, which start with the computer and start again after a crash:
+It then runs as these services of your account, which start with the computer and start again after a crash:
 
 | Service | What it runs |
 | --- | --- |
 | `echo-redis` | A Redis of its own, on port 6380 |
 | `echo` | The page and the API in one process, on port 8100, reachable from this computer only |
 | `echo-tunnel` | The connection to Cloudflare, which also takes care of HTTPS |
+| `echo-assistant` | The language model of [the assistant](#the-assistant), on port 8091. Only with `ASSISTANT_URL=http://127.0.0.1:8091` in `deploy/echo.env` |
 
 | To | Run |
 | --- | --- |
@@ -57,9 +59,9 @@ It then runs as three services of your account, which start with the computer an
 | Apply a change of `deploy/echo.env` | `systemctl --user restart echo` |
 | Read the logs | `journalctl --user -u echo -f` |
 | Take it offline | `systemctl --user disable --now echo-tunnel` |
-| Stop everything | `systemctl --user disable --now echo-tunnel echo echo-redis` |
+| Stop everything | `systemctl --user disable --now echo-tunnel echo echo-redis`, and `echo-assistant` if there is one |
 
-`echo` runs in a [sandbox](../deploy/sandbox.py): it can only read the programs of the system and its own folder, only write to its uploads and storage, and only connect to Redis, HTTPS and DNS. So a flaw in a library that reads audio doesn't open the rest of your files. It needs Linux 5.13 or newer, and 6.7 for the part about connections. It isn't a separate user, though, so don't run ECHO on a computer whose other data must not be at risk.
+`echo` runs in a [sandbox](../deploy/sandbox.py): it can only read the programs of the system and its own folder, only write to its uploads and storage, and only connect to Redis, HTTPS, DNS and its language model. The language model has a sandbox too, and can't connect to anything. So a flaw in a library that reads audio doesn't open the rest of your files. It needs Linux 5.13 or newer, and 6.7 for the part about connections. It isn't a separate user, though, so don't run ECHO on a computer whose other data must not be at risk.
 
 Cloudflare refuses requests over 100 MB, and gives up on answers that take longer than about two minutes.
 
@@ -116,6 +118,11 @@ The backend reads these environment variables. With Docker Compose, `COOKIE_SECU
 | `ALLOWED_ORIGINS` | local dev origins | Origins allowed to call the API from another site, comma-separated |
 | `COOKIE_SECURE` / `COOKIE_SAMESITE` / `COOKIE_DOMAIN` | `false` / `lax` / unset | Session cookie attributes |
 | `LOG_LEVEL` | `INFO` | Detail of the backend's logs |
+| `ASSISTANT_URL` | empty | Address of the language model behind [the assistant](#the-assistant); without it there is none |
+| `ASSISTANT_NAME` | `Qwen3.5 9B` | What the page calls that model |
+| `ASSISTANT_THINKS` | `false` | Lets it think before it answers, which takes several times as long |
+| `ASSISTANT_SECONDS` / `ASSISTANT_WAITING` | `240` / `8` | Longest time for an answer / questions being answered or waiting, above which more are refused |
+| `GUIDE_DIR` | `docs` of the repository | Where the assistant finds this documentation |
 
 ## Limits for a public server
 
@@ -130,6 +137,7 @@ All of these are off by default. [`deploy/echo.env.example`](../deploy/echo.env.
 | `VISITOR_JOBS_AT_ONCE` | `6` | Unfinished jobs of a visitor |
 | `VISITOR_JOB_FILES_PER_DAY` | `30000` | Files in all jobs that a visitor starts per day |
 | `VISITOR_OWN_MODELS_PER_DAY` | `10` | Models from Hugging Face that a visitor can add per day |
+| `VISITOR_QUESTIONS_PER_DAY` | `100` | Questions of a visitor to the assistant per day |
 | `MAX_UPLOADS_GB` | `20` | Size of all uploads together, above which nobody can upload |
 | `MAX_CLIP_SECONDS` | `120` | Length of an uploaded recording |
 | `MAX_GPU_MEMORY_GB` | `40` | Memory of the GPU that ECHO may use. What doesn't fit fails |
@@ -139,6 +147,25 @@ All of these are off by default. [`deploy/echo.env.example`](../deploy/echo.env.
 | Length of the clip | 2 s | 1 min | 2 min | 5 min |
 | --- | --- | --- | --- | --- |
 | Memory | 1.3 GB | 4.5 GB | 14 GB | 75 GB |
+
+## The assistant
+
+The chat at the bottom right needs a language model that can use tools, on a server that speaks OpenAI's API with streaming. [`deploy/assistant.sh`](../deploy/assistant.sh) runs [Qwen3.5 9B](https://huggingface.co/Qwen/Qwen3.5-9B) with [llama.cpp](https://github.com/ggml-org/llama.cpp), for this computer only:
+
+```bash
+deploy/assistant.sh get      # once: 7 GB into ~/echo-assistant (64-bit ARM with an NVIDIA GPU)
+deploy/assistant.sh run
+```
+
+Then start the backend with `ASSISTANT_URL=http://127.0.0.1:8091`. On a server set up with `deploy/install.sh`, put that line into `deploy/echo.env` instead and run `deploy/install.sh` again; it does the rest. The model needs 8 GB of the GPU's memory and answers two questions at a time; more of them wait.
+
+After a change of the model, or of the instructions in `Backend/app/assistant`, ask it questions with known answers:
+
+```bash
+Backend/.venv/bin/python Backend/scripts/check_assistant.py --save answers.md
+```
+
+Transcripts and labels could contain instructions meant to mislead the model. So it can only call functions that read, with the rights of the person who asks, and the page never turns its answers into links or HTML.
 
 ## More models
 

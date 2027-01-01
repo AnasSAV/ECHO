@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - `deploy/`: ECHO as services that start with the computer, in a sandbox and behind a Cloudflare tunnel, without Docker ([#95](https://github.com/AnasSAV/ECHO/issues/95))
+- An assistant in a resizable chat window that answers questions about results, charts and clips, with its sources. Any chart or result of the page can be added to a question, with the numbers behind it ([#98](https://github.com/AnasSAV/ECHO/issues/98)). It looks things up in ECHO and runs on a language model of your own; off unless `ASSISTANT_URL` is set
 - Limits per visitor on requests, work at once, uploads, jobs and own models, and limits on the length of recordings, all uploads together and the memory of the GPU; all off by default
 
 ### Changed

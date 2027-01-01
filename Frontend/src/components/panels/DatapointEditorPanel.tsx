@@ -7,7 +7,9 @@ import { Tooltip, TooltipContent, TooltipTrigger, TooltipProvider } from "@/comp
 import { AudioPlayer } from "../audio/AudioPlayer";
 import { WaveformViewer } from "../audio/WaveformViewer";
 import { PredictionDisplay } from "../predictions/PredictionDisplay";
+import { AskButton } from "@/components/assistant/AskButton";
 import { HelpTip } from "@/components/common/HelpTip";
+import { clipArguments, resultAttachment } from "@/lib/assistant";
 import { setPlaybackPosition } from "@/lib/playback";
 import WaveSurfer from "wavesurfer.js";
 import { audioUrl as audioUrlFor, uploadUrl } from "@/lib/audioFiles";
@@ -69,6 +71,8 @@ export const DatapointEditorPanel = ({
   const audioUrl = showPerturbed && perturbationResult?.success
     ? uploadUrl(perturbationResult.filename)
     : audioUrlFor(selectedFile, dataset);
+
+  const clip = clipArguments(selectedFile ?? selectedEmbeddingFile, dataset);
 
   // Get current file info (original or perturbed) with better data handling
   const currentFileInfo = (() => {
@@ -139,15 +143,17 @@ export const DatapointEditorPanel = ({
           </h2>
         </div>
 
-      <div className="flex-1 p-3 overflow-auto space-y-3">
+      <div className="flex-1 p-3 pb-20 overflow-auto space-y-3">
         {/* Sample Info - Top */}
         <Card>
           <CardHeader className="bg-panel-header">
             <div className="flex items-center justify-between">
               <CardTitle className="text-xs flex items-center gap-1.5">
                 Sample Info
-                
               </CardTitle>
+              {clip && !showPerturbed && (
+                <AskButton title="Facts about the selected clip" className="ml-auto" attachment={() => resultAttachment(`Facts about ${clip.args.file}`, "clip_sound", clip.args, clip.uploads)} />
+              )}
               {perturbationResult?.success && (
                 <div className="flex items-center gap-0.5 p-0.5 bg-muted border border-border rounded-md">
                   <Tooltip>
@@ -256,6 +262,7 @@ export const DatapointEditorPanel = ({
           selectedFile={selectedFile}
           selectedEmbeddingFile={selectedEmbeddingFile}
           model={model}
+          dataset={dataset}
           wav2vecPrediction={wav2vecPrediction}
           whisperPrediction={whisperPrediction}
           perturbedPredictions={perturbedPredictions}
@@ -263,6 +270,7 @@ export const DatapointEditorPanel = ({
           isLoadingPerturbed={isLoadingPerturbed}
           error={predictionError}
           showPerturbed={showPerturbed}
+          changes={perturbationResult?.applied_perturbations.filter(change => change.status === "applied").map(change => change.type.replace(/_/g, " "))}
         />
 
         {/* Audio Player & Waveform - Bottom */}

@@ -756,3 +756,47 @@ class JobStatus(BaseModel):
     done: int = Field(description="Files that are finished, including the failed ones")
     failed: int
     outcomes: list[JobOutcome] = Field(description="The finished files, without the first `after`")
+
+
+# --- The assistant ---
+
+class AssistantStatus(BaseModel):
+    offered: bool
+    ready: bool = Field(description="Its language model is loaded and answers")
+    model: str
+
+
+class AssistantMessage(BaseModel):
+    role: Literal["user", "assistant"]
+    text: str = Field(max_length=20_000)
+    sources: list[Annotated[str, Field(max_length=300)]] = Field([], max_length=20, description="Of an answer: titles of what was looked up for it")
+
+
+class AssistantAttachment(BaseModel):
+    """
+    The chart or result of ECHO that a question is about. `result`: the server looks it up again, with a tool and
+    its arguments. `chart`: the numbers behind something that only the page has.
+    """
+    kind: Literal["result", "chart"]
+    name: str = Field(min_length=1, max_length=200)
+    tool: Optional[str] = None
+    arguments: dict[str, Any] = {}
+    uploads: dict[str, str] = Field({}, max_length=2, description="Paths of the uploaded clips among the arguments, by name")
+    note: str = Field("", max_length=500, description="Of a chart: where in ECHO it was, with which model and dataset")
+    about: str = Field("", max_length=4_000, description="Of a chart: how to read it, and what it comes to")
+    content: str = Field("", max_length=2_000_000, description="Of a chart: its numbers as CSV")
+
+
+class AssistantView(BaseModel):
+    """What the person has on screen"""
+    model: Optional[str] = None
+    dataset: Optional[str] = None
+    tab: Optional[str] = None
+    file: Optional[str] = Field(None, description="Name of the selected clip")
+    file_path: Optional[str] = Field(None, description="Only for uploads")
+
+
+class AssistantQuestion(BaseModel):
+    messages: list[AssistantMessage] = Field(min_length=1, max_length=100, description="The conversation; the question comes last")
+    attachments: list[AssistantAttachment] = Field([], max_length=8)
+    view: AssistantView = AssistantView()

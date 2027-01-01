@@ -1,5 +1,10 @@
 type Cell = string | number | boolean | null | undefined;
 
+export interface Table {
+  columns: string[];
+  rows: Cell[][];
+}
+
 function csvCell(value: Cell): string {
   if (value === null || value === undefined) return "";
   let text = String(value);
@@ -28,8 +33,8 @@ export function downloadCsv(filename: string, columns: string[], rows: Cell[][])
   download(new Blob(["\ufeff", toCsv(columns, rows)], { type: "text/csv;charset=utf-8" }), filename);
 }
 
-/** Saves an SVG drawing as a PNG at twice its size. Parts marked data-live, such as the pointer's line, are left out. */
-export async function downloadPng(svg: SVGSVGElement, filename: string, background: string) {
+/** An SVG drawing as pixels, at twice its size. Parts marked data-live, such as the pointer's line, are left out. */
+async function drawChart(svg: SVGSVGElement, background: string): Promise<HTMLCanvasElement> {
   const { width, height } = svg.viewBox.baseVal;
   const copy = svg.cloneNode(true) as SVGSVGElement;
   copy.querySelectorAll("[data-live]").forEach(part => part.remove());
@@ -46,6 +51,11 @@ export async function downloadPng(svg: SVGSVGElement, filename: string, backgrou
   context.fillStyle = background;
   context.fillRect(0, 0, canvas.width, canvas.height);
   context.drawImage(image, 0, 0, canvas.width, canvas.height);
+  return canvas;
+}
+
+export async function downloadPng(svg: SVGSVGElement, filename: string, background: string) {
+  const canvas = await drawChart(svg, background);
   const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, "image/png"));
   if (!blob) throw new Error("The browser could not draw the image");
   download(blob, filename);

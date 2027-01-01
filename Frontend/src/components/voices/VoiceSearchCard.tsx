@@ -1,14 +1,17 @@
 import { useEffect, useState } from "react";
 import { Check, Download, X } from "lucide-react";
+import { AskButton } from "@/components/assistant/AskButton";
 import { HowToRead } from "@/components/common/HelpTip";
 import { JobStatus } from "@/components/common/JobStatus";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { postJson } from "@/lib/api";
+import { chartAttachment } from "@/lib/assistant";
 import type { AudioSelection } from "@/lib/audioFiles";
+import { textOf } from "@/lib/chartNumbers";
 import type { DatasetRow } from "@/lib/datasetRows";
 import { datasetLabel, variedSample } from "@/lib/datasets";
-import { clipOf, describeSearch, exportSearch, filesOf, type VoiceSearch } from "@/lib/voices";
+import { clipOf, describeSearch, exportSearch, filesOf, searchTable, type VoiceSearch } from "@/lib/voices";
 import { SizeSelect } from "./SizeSelect";
 import { useVoiceJob } from "./useVoiceJob";
 
@@ -18,6 +21,13 @@ interface Found extends VoiceSearch {
   clip: string;
 }
 const results = new Map<string, Found>();
+
+const HELP = (
+  <>
+    <p>The bar shows how alike the voices are, from 0 for not at all to 1 for identical. Two people usually reach about 0.1, and clips of one person 0.4 to 0.8.</p>
+    <p>The list always has a first place, also when the person isn't in the dataset at all. In a long list, some stranger will sound much alike: about 1 in 80 strangers seems like the same person when two clips are compared.</p>
+  </>
+);
 
 interface VoiceSearchCardProps {
   selection: AudioSelection;
@@ -61,9 +71,13 @@ export const VoiceSearchCard = ({ selection, model, dataset, rows, onFileSelect 
           </Button>
           {!selected && <span className="text-muted-foreground">Select a clip first.</span>}
           {found && (
-            <Button size="sm" variant="outline" className="ml-auto h-7 text-xs" onClick={() => exportSearch(found, found.clip, dataset)}>
-              <Download className="mr-1 h-3 w-3" />CSV
-            </Button>
+            <>
+              <AskButton title="Voices found" className="ml-auto" attachment={() => chartAttachment(`Voices like ${found.clip} in ${datasetLabel(dataset)}`, searchTable(found),
+                `The ${found.matches.length} clips most like ${found.clip}, among ${found.searched} other clips. ${summary ?? "The dataset doesn't say who speaks."} How to read it: ${textOf(HELP)}`)} />
+              <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => exportSearch(found, found.clip, dataset)}>
+                <Download className="mr-1 h-3 w-3" />CSV
+              </Button>
+            </>
           )}
         </div>
         {progress && <JobStatus label="Listening to the voices" done={progress.done} total={progress.total} onCancel={stop} />}
@@ -73,8 +87,7 @@ export const VoiceSearchCard = ({ selection, model, dataset, rows, onFileSelect 
             <div className="flex flex-wrap items-center gap-2">
               <p className="min-w-0 break-words text-xs">Most like <span className="font-mono">{found.clip}</span>, among {found.searched.toLocaleString("en")} other clips{summary ? `. ${summary}` : "."}</p>
               <HowToRead chart="Voices found">
-                <p>The bar shows how alike the voices are, from 0 for not at all to 1 for identical. Two people usually reach about 0.1, and clips of one person 0.4 to 0.8.</p>
-                <p>The list always has a first place, also when the person isn't in the dataset at all. In a long list, some stranger will sound much alike: about 1 in 80 strangers seems like the same person when two clips are compared.</p>
+                {HELP}
                 <p>Click a clip to select and hear it.</p>
               </HowToRead>
             </div>

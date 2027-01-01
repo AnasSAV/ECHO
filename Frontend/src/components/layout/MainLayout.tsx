@@ -5,6 +5,8 @@ import { AudioDatasetPanel } from "../panels/AudioDatasetPanel";
 import { DatapointEditorPanel } from "../panels/DatapointEditorPanel";
 import { PredictionPanel } from "../panels/PredictionPanel";
 import { EmbeddingProvider } from "../../contexts/EmbeddingContext";
+import { AssistantProvider } from "../../contexts/AssistantContext";
+import { AssistantPanel } from "../assistant/AssistantPanel";
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useEvaluation } from "@/hooks/useEvaluation";
 import { usePredictions } from "@/hooks/usePredictions";
@@ -275,10 +277,16 @@ export const MainLayout = () => {
       />
     ),
   };
+  // What the assistant is told about the screen
+  const viewedFile = selectedName ? selectedFile?.filename ?? selectedName : undefined;
+  const uploadPath = isUpload ? selectedFile?.file_path : undefined;
+  const assistantView = useMemo(() => ({ model, dataset, tab: tab ?? "timeline", file: viewedFile, file_path: uploadPath }),
+    [model, dataset, tab, viewedFile, uploadPath]);
   const sideways = <PanelResizeHandle aria-label="Resize the panels" className="w-1 bg-border transition-colors hover:bg-primary/40 focus-visible:bg-primary focus-visible:outline-none" />;
 
   return (
     <EmbeddingProvider>
+      <AssistantProvider view={assistantView}>
       <div className="flex h-screen flex-col bg-background supports-[height:100dvh]:h-dvh">
         <Toolbar
           apiData={apiData}
@@ -342,7 +350,12 @@ export const MainLayout = () => {
         )}
       </div>
       <AudioUploader onUploadSuccess={handleUploadSuccess} model={model} />
+      <AssistantPanel view={assistantView} onOpenView={query => {
+        openView(query);
+        if (isNarrow) setShownPanel("analysis");
+      }} />
       <Tour isOpen={isTourOpen} onClose={closeTour} onShowPanel={setShownPanel} />
+      </AssistantProvider>
     </EmbeddingProvider>
   );
 };

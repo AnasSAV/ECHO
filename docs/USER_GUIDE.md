@@ -4,11 +4,13 @@ What each part of ECHO shows, and how to read it. To get it running first, see [
 
 - [Find your way around](#find-your-way-around)
 - [The nine tabs](#the-nine-tabs)
+- [What the measures mean](#what-the-measures-mean)
 - [Labels for your own datasets](#labels-for-your-own-datasets)
 - [Your own model](#your-own-model)
 - [Results by group](#results-by-group)
 - [What the model has learned](#what-the-model-has-learned)
 - [Speaker identification](#speaker-identification)
+- [The assistant](#the-assistant)
 - [Save and share](#save-and-share)
 
 ## Find your way around
@@ -39,6 +41,13 @@ To use your own audio, choose *Upload* or *Record*, or drop files anywhere on th
 | **Voices** | [Whether two clips are of the same person](#speaker-identification), and which clips have the same voice |
 
 Click a word of a transcript to hear it, to see what it is based on, and to find its row in the attention matrix.
+
+## What the measures mean
+
+- **Word error rate**: the words that a transcript gets wrong, leaves out or adds, divided by the number of words that were really said. Lower is better. It exceeds 100% if there are more mistakes than words, which happens when a model adds many words that nobody said, or repeats itself
+- **Accuracy**: the share of clips for which the model names the emotion that the dataset gives. Higher is better. Compare it with the accuracy of always guessing the most common emotion
+- **Confidence**: how sure the model is of its answer. A model is too sure of itself if its confidence is higher, on average, than its accuracy
+- **On new recordings** a model usually does worse than on a dataset it was trained on. To know how well it works for yours, upload some of them with labels
 
 ## Labels for your own datasets
 
@@ -113,6 +122,25 @@ What to expect, as the share of right answers to "same person or not?" (guessing
 Noise and different microphones make it harder as well. The answers are no proof of who someone is.
 
 **Privacy:** a voice identifies a person. What ECHO works out about the voices in your own recordings stays in the server's memory, is forgotten an hour after its last use, and is never written to disk. Compare only recordings of people who agree to it; in many countries the law requires that.
+
+## The assistant
+
+The round button at the bottom right opens a chat about what is on screen. Drag the window's left or top edge, or its corner, to resize it; a double click brings back the usual size. The button is only there on servers that [run one](DEPLOYMENT.md#the-assistant).
+
+![The assistant answers a question about results by accent, with its source](screenshots/assistant.webp)
+
+Ask how good a model is, whether a difference between groups is real, why a clip was misheard, or how to read a chart. The assistant looks up the results in ECHO, and can compute what is missing for a clip, such as its saliency or how it holds up against noise. It only reads: it can't start work on a whole dataset, change or delete anything.
+
+To talk about a particular chart, list or result, choose it:
+
+- Click **Ask** next to it on the page: the plot of the dataset, the timeline, attention, saliency, results, groups, the list of files, a prediction, voices and so on
+- Or click **Add a chart or result** in the chat. It lists everything that is on the page now, and what the other tabs have for the same model, dataset and clip
+
+Choose several to compare them. What you chose stays for the next questions until you remove it, or choose something else after a question. The assistant gets the numbers behind a chart and not a picture of it, so it doesn't have to guess them. Only ECHO's own charts and results can be added, no files from your computer; upload recordings with **Upload** at the top.
+
+**How far to trust it:** the numbers in square brackets lead to the sources of an answer; click one to see the original. Every number in an answer is compared with the sources. If one is in none of them, the assistant has to correct itself, and if it stays, you are told. That finds numbers that were made up, but not a right number in the wrong place or a wrong explanation, so check what matters. Of 113 [questions with known answers](../Backend/scripts/check_assistant.py) it gets 106 to 110 right; the same question can come out differently the next time. Most of these questions were also used to improve it, so expect somewhat less from your own. What goes wrong most often is a wrong conclusion from right numbers, or a side remark that no source supports.
+
+**Privacy:** the language model runs on the ECHO server. Questions, charts and answers aren't sent to other companies, stored or logged. The conversation is gone when you close or reload the page.
 
 ## Save and share
 

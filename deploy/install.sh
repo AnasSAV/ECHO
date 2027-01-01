@@ -31,14 +31,27 @@ rm -rf Frontend/dist.old
 mv Frontend/dist.new Frontend/dist
 rm -rf Frontend/dist.old
 
+# The assistant, if the settings ask for one on this computer
+UNITS_WANTED=(echo-redis echo)
+if grep -qE '^ASSISTANT_URL=http://(127\.0\.0\.1|localhost):[0-9]+/?$' deploy/echo.env; then
+  echo "Language model of the assistant…"
+  ASSISTANT_DIR="$(sed -n 's/^ASSISTANT_DIR=//p' deploy/echo.env)" deploy/assistant.sh get
+  UNITS_WANTED+=(echo-assistant)
+fi
+
 echo "Services…"
 mkdir -p "$UNITS"
-for unit in echo-redis echo; do
+for unit in "${UNITS_WANTED[@]}"; do
   sed -e "s|@ROOT@|$ROOT|g" -e "s|@REDIS@|$(command -v redis-server)|g" "deploy/systemd/$unit.service" > "$UNITS/$unit.service"
 done
 systemctl --user daemon-reload
-systemctl --user enable --quiet echo-redis echo
+systemctl --user enable --quiet "${UNITS_WANTED[@]}"
 systemctl --user start echo-redis
+if [[ " ${UNITS_WANTED[*]} " == *" echo-assistant "* ]]; then
+  systemctl --user restart echo-assistant
+elif [ -f "$UNITS/echo-assistant.service" ]; then
+  systemctl --user disable --quiet --now echo-assistant   # was switched off in the settings
+fi
 systemctl --user restart echo
 # Without this, they would only run while you are logged in
 [ "$(loginctl show-user "$USER" -p Linger --value 2>/dev/null)" = yes ] || loginctl enable-linger ||

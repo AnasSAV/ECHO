@@ -34,6 +34,16 @@ class Settings(BaseSettings):
     OWN_MODEL_MAX_MB: int = 4096             # size of the weights
     OWN_MODEL_IDLE_SECONDS: int = 60 * 60    # without use before a model leaves the memory
 
+    # The assistant that answers questions about results. Address of a server that speaks the
+    # protocol of OpenAI's chat completions with tools and pictures, such as llama.cpp's; empty = not
+    # offered. Questions and attached files are sent there and nowhere else: see deploy/assistant.sh
+    ASSISTANT_URL: str = ""
+    ASSISTANT_NAME: str = "Qwen3.5 9B"       # shown to people
+    ASSISTANT_THINKS: bool = False           # lets the model think before it answers, which takes longer
+    ASSISTANT_SECONDS: int = 240             # longest time for one answer
+    ASSISTANT_WAITING: int = 8               # questions at once, of everyone together; more are refused
+    GUIDE_DIR: str = ""                      # the documentation it reads; the docs folder unless given
+
     # Longest stretch of audio the emotion model is explained on (memory grows with its square)
     MAX_SALIENCY_SECONDS: int = 12
     # Divides the scores of the built-in emotion models before they become probabilities, in place of
@@ -57,6 +67,7 @@ class Settings(BaseSettings):
     VISITOR_JOBS_AT_ONCE: int = 0            # running or paused
     VISITOR_JOB_FILES_PER_DAY: int = 0
     VISITOR_OWN_MODELS_PER_DAY: int = 0
+    VISITOR_QUESTIONS_PER_DAY: int = 0       # to the assistant
     MAX_UPLOADS_GB: float = 0                # of all visitors together
     # Length of an uploaded recording. The memory that the emotion models need grows with its square:
     # 1 minute takes 5 GB, 2 minutes 14 GB and 5 minutes 75 GB

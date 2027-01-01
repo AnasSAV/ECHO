@@ -15,7 +15,8 @@ const App = () => (
   <QueryClientProvider client={queryClient}>
     <TooltipProvider>
       <Toaster />
-      <Sonner />
+      {/* Not in the corner, where the assistant is */}
+      <Sonner position="bottom-center" />
       <BrowserRouter>
         <Routes>
           <Route path="/" element={<Index />} />

@@ -39,6 +39,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/assistant": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Assistant Status */
+        get: operations["assistant_status_assistant_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/assistant/ask": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask Assistant
+         * @description Answers the last message. What is looked up, the sources and the text arrive one by one.
+         */
+        post: operations["ask_assistant_assistant_ask_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/datasets": {
         parameters: {
             query?: never;
@@ -1007,6 +1044,76 @@ export interface components {
             status: string;
             type: string;
         };
+        /**
+         * @description The chart or result of ECHO that a question is about. `result`: the server looks it up again, with a tool and
+         *     its arguments. `chart`: the numbers behind something that only the page has.
+         */
+        AssistantAttachment: {
+            /**
+             * @description Of a chart: how to read it, and what it comes to
+             * @default
+             */
+            about?: string;
+            /** @default {} */
+            arguments?: {
+                [key: string]: unknown;
+            };
+            /**
+             * @description Of a chart: its numbers as CSV
+             * @default
+             */
+            content?: string;
+            /** @enum {string} */
+            kind: "result" | "chart";
+            name: string;
+            /**
+             * @description Of a chart: where in ECHO it was, with which model and dataset
+             * @default
+             */
+            note?: string;
+            tool?: string | null;
+            /**
+             * @description Paths of the uploaded clips among the arguments, by name
+             * @default {}
+             */
+            uploads?: {
+                [key: string]: string;
+            };
+        };
+        AssistantMessage: {
+            /** @enum {string} */
+            role: "user" | "assistant";
+            /**
+             * @description Of an answer: titles of what was looked up for it
+             * @default []
+             */
+            sources?: string[];
+            text: string;
+        };
+        AssistantQuestion: {
+            /** @default [] */
+            attachments?: components["schemas"]["AssistantAttachment"][];
+            /** @description The conversation; the question comes last */
+            messages: components["schemas"]["AssistantMessage"][];
+            /** @default {} */
+            view?: components["schemas"]["AssistantView"];
+        };
+        AssistantStatus: {
+            model: string;
+            offered: boolean;
+            /** @description Its language model is loaded and answers */
+            ready: boolean;
+        };
+        /** @description What the person has on screen */
+        AssistantView: {
+            dataset?: string | null;
+            /** @description Name of the selected clip */
+            file?: string | null;
+            /** @description Only for uploads */
+            file_path?: string | null;
+            model?: string | null;
+            tab?: string | null;
+        };
         AttentionMoment: {
             attention: number;
             time: number;
@@ -1912,6 +2019,50 @@ export interface operations {
                     "application/json": {
                         [key: string]: string | null;
                     }[];
+                };
+            };
+        };
+    };
+    assistant_status_assistant_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantStatus"];
+                };
+            };
+        };
+    };
+    ask_assistant_assistant_ask_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssistantQuestion"];
+            };
+        };
+        responses: {
+            /** @description Events, each a line of JSON after `data:` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": unknown;
                 };
             };
         };

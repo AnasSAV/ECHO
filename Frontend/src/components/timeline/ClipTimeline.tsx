@@ -3,6 +3,7 @@ import { ChartFrame } from "@/components/charts/ChartFrame";
 import { useWidth } from "@/hooks/useWidth";
 import { loudness, spectrogram, type Spectrogram } from "@/lib/audioSamples";
 import { shade, useChartColors, type ChartColors } from "@/lib/chartColors";
+import { timelineNumbers } from "@/lib/chartNumbers";
 import { percent } from "@/lib/evaluation";
 import { usePlaybackPosition } from "@/lib/playback";
 import { placeWords, spanAt, timeTicks, type Span, type TimedWord } from "@/lib/timeline";
@@ -161,6 +162,7 @@ export const ClipTimeline = ({
   return (
     <ChartFrame
       title="The clip on one timeline" svgRef={svgRef} filename={filename}
+      data={() => timelineNumbers({ duration, samples, words, hasWords, saliency: saliency.spans, attention: attention.spans })}
       help={
         <>
           <p>All rows share the time axis at the bottom, so whatever is above or below each other happens at the same moment.</p>
