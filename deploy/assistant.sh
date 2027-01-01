@@ -2,14 +2,17 @@
 # The language model behind ECHO's assistant, run by llama.cpp on this computer only:
 #
 #   deploy/assistant.sh get    downloads both (7 GB) to ~/echo-assistant, or $ASSISTANT_DIR
-#   deploy/assistant.sh run    starts it on http://127.0.0.1:8091, or $ASSISTANT_PORT
+#   deploy/assistant.sh run    starts it on http://127.0.0.1:8091, or the port in $ASSISTANT_URL
 #
 # Then set ASSISTANT_URL=http://127.0.0.1:8091 for ECHO. Needs about 8 GB of memory on an NVIDIA GPU.
 # Versions are fixed, and everything is checked against its fingerprint.
 set -euo pipefail
 
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DIR="${ASSISTANT_DIR:-$HOME/echo-assistant}"
-PORT="${ASSISTANT_PORT:-8091}"
+PORT="${ASSISTANT_URL:-http://127.0.0.1:8091}"
+PORT="${PORT%/}"
+PORT="${PORT##*:}"
 # Questions answered at the same time, and the room each of them has. More need more memory
 AT_ONCE="${ASSISTANT_AT_ONCE:-2}"
 TOKENS=32768
@@ -49,8 +52,14 @@ get() {
 run() {
   [ -f "$DIR/models/$MODEL" ] || { echo "Run '$0 get' first." >&2; exit 1; }
   export LD_LIBRARY_PATH="$DIR/cuda-$LLAMA"
+  mkdir -p "$DIR/cache"
+  export HOME="$DIR/cache" CUDA_CACHE_PATH="$DIR/cache/cuda" TMPDIR="$DIR/cache"
+  # Shut in with its own files and no connections, as it reads questions from strangers.
   # No page of its own, and nothing about the questions in the log
-  exec "$DIR/llama-$LLAMA/llama-server" --offline --no-ui --no-slots --log-verbosity 1 \
+  exec python3 "$ROOT/deploy/sandbox.py" \
+    --read /usr --read /bin --read /lib --read /lib64 --read /etc --read /sys --read /run/nvidia-persistenced \
+    --write /dev --write /proc --read "$(readlink -f "$DIR")" --write "$(readlink -f "$DIR/cache")" --bind "$PORT" -- \
+    "$DIR/llama-$LLAMA/llama-server" --offline --no-ui --no-slots --log-verbosity 1 \
     --host 127.0.0.1 --port "$PORT" --model "$DIR/models/$MODEL" --jinja \
     --n-gpu-layers all --parallel "$AT_ONCE" --ctx-size $((AT_ONCE * TOKENS)) --no-kv-unified --cache-ram 1024
 }

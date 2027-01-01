@@ -1,0 +1,15 @@
+[Unit]
+Description=Language model of ECHO's assistant
+StartLimitIntervalSec=0
+
+[Service]
+EnvironmentFile=@ROOT@/deploy/echo.env
+ExecStart=@ROOT@/deploy/assistant.sh run
+Restart=always
+RestartSec=5
+NoNewPrivileges=yes
+UMask=0077
+MemoryMax=16G
+
+[Install]
+WantedBy=default.target

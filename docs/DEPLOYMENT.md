@@ -44,13 +44,14 @@ deploy/install.sh                              # builds and starts it, for this 
 deploy/tunnel.sh echo.example.com              # puts it online; Cloudflare asks which domain to use
 ```
 
-It then runs as three services of your account, which start with the computer and start again after a crash:
+It then runs as these services of your account, which start with the computer and start again after a crash:
 
 | Service | What it runs |
 | --- | --- |
 | `echo-redis` | A Redis of its own, on port 6380 |
 | `echo` | The page and the API in one process, on port 8100, reachable from this computer only |
 | `echo-tunnel` | The connection to Cloudflare, which also takes care of HTTPS |
+| `echo-assistant` | The language model of [the assistant](#the-assistant), on port 8091. Only with `ASSISTANT_URL=http://127.0.0.1:8091` in `deploy/echo.env` |
 
 | To | Run |
 | --- | --- |
@@ -58,9 +59,9 @@ It then runs as three services of your account, which start with the computer an
 | Apply a change of `deploy/echo.env` | `systemctl --user restart echo` |
 | Read the logs | `journalctl --user -u echo -f` |
 | Take it offline | `systemctl --user disable --now echo-tunnel` |
-| Stop everything | `systemctl --user disable --now echo-tunnel echo echo-redis` |
+| Stop everything | `systemctl --user disable --now echo-tunnel echo echo-redis`, and `echo-assistant` if there is one |
 
-`echo` runs in a [sandbox](../deploy/sandbox.py): it can only read the programs of the system and its own folder, only write to its uploads and storage, and only connect to Redis, HTTPS and DNS. So a flaw in a library that reads audio doesn't open the rest of your files. It needs Linux 5.13 or newer, and 6.7 for the part about connections. It isn't a separate user, though, so don't run ECHO on a computer whose other data must not be at risk.
+`echo` runs in a [sandbox](../deploy/sandbox.py): it can only read the programs of the system and its own folder, only write to its uploads and storage, and only connect to Redis, HTTPS, DNS and its language model. The language model has a sandbox too, and can't connect to anything. So a flaw in a library that reads audio doesn't open the rest of your files. It needs Linux 5.13 or newer, and 6.7 for the part about connections. It isn't a separate user, though, so don't run ECHO on a computer whose other data must not be at risk.
 
 Cloudflare refuses requests over 100 MB, and gives up on answers that take longer than about two minutes.
 
@@ -156,7 +157,7 @@ deploy/assistant.sh get      # once: 7 GB into ~/echo-assistant (64-bit ARM with
 deploy/assistant.sh run
 ```
 
-Then start the backend with `ASSISTANT_URL=http://127.0.0.1:8091`. It needs 8 GB of the GPU's memory and answers two questions at a time; more of them wait.
+Then start the backend with `ASSISTANT_URL=http://127.0.0.1:8091`. On a server set up with `deploy/install.sh`, put that line into `deploy/echo.env` instead and run `deploy/install.sh` again; it does the rest. The model needs 8 GB of the GPU's memory and answers two questions at a time; more of them wait.
 
 After a change of the model, or of the instructions in `Backend/app/assistant`, ask it questions with known answers:
 
